@@ -24,7 +24,8 @@ public class EnumSetupTests
     [InlineData("""{ "eventType": 0 }""")]
     [InlineData("""{ "eventType": "999" }""")]
     [InlineData("""{ "eventType": "Teleport" }""")]
-    // Cut | Paste is Paste and Copy | Cut is CameraOff: read as a flag list, both would pass as another event.
+    // Read as flags, each list would pass as another event: Cut | Paste is Paste, Copy | Cut is CameraOff and
+    // Cut | PaperTampered is PhoneDetected.
     [InlineData("""{ "eventType": "Cut, Paste" }""")]
     [InlineData("""{ "eventType": "Copy, Cut" }""")]
     [InlineData("""{ "eventType": "Cut, PaperTampered" }""")]

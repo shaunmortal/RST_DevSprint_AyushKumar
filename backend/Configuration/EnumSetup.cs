@@ -19,9 +19,9 @@ public static class EnumSetup
 }
 
 /// <summary>
-/// JsonStringEnumConverter without numbers and without lists. On its own it reads "Cut, Paste" as Cut | Paste,
-/// which is Paste, and "Cut, PaperTampered" as 13, a value with no name, so a list is refused before it is read.
-/// Everything else, writing included, is left to the built-in converter.
+/// JsonStringEnumConverter without numbers and without lists. On its own it reads a list as its values OR-ed together:
+/// "Cut, Paste" becomes Paste and "Cut, PaperTampered" becomes PhoneDetected, another event, so a list is refused
+/// before it is read. Everything else, writing included, is left to the built-in converter.
 /// </summary>
 public sealed class SingleEnumNameConverter : JsonConverterFactory
 {
