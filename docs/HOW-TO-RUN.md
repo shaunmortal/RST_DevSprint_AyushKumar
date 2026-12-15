@@ -162,6 +162,9 @@ steps 5 and 6. It needs PostgreSQL, the packages of step 6 (`npm ci`) and a conn
 `E2E_DATABASE_CONNECTION_STRING`. **Every run first drops that database**, then the API creates it again with the demo
 data. To protect your data, the run refuses to start unless the database name ends with `_e2e`.
 
+Stop the API of step 5 first if it runs from the same folder: the run builds the API again into the same output folder,
+and Windows cannot replace files that are in use.
+
 ```bash
 export E2E_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Database=invigilo_e2e;Username=postgres;Password=<your-postgres-password>"
 # or reuse the connection string saved in user secrets (step 4) with another database name, without printing it:
@@ -173,8 +176,9 @@ npm run test:e2e -- exam.spec.js    # one file
 ```
 
 The tests run one at a time and are never retried. For a failed test, `npx playwright show-trace <path>` opens the
-recorded steps; the output names the file, in the git-ignored `frontend/test-results`. The database stays after a run;
-remove it with `dropdb -h localhost -U postgres invigilo_e2e`.
+recorded steps; the output names the file, in the git-ignored `frontend/test-results`. If the API does not start, for
+example because of a build error, `DEBUG=pw:webserver npm run test:e2e` shows its output. The database stays after a
+run; remove it with `dropdb -h localhost -U postgres invigilo_e2e`.
 
 ## 8. Postman
 
