@@ -61,7 +61,8 @@ All services are registered with **dependency injection** in `Program.cs` (scope
   The CSV question import checks every row with the same rules (`QuestionService.FindProblems`, which applies the
   `QuestionRequest` attributes through `RequestValidation`).
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409), concurrency conflicts and PostgreSQL unique or
-  foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
+  foreign-key violations (409) and text with a null character, which PostgreSQL cannot store (400), to ProblemDetails.
+  Unexpected errors are logged and return a generic 500 without internals.
 - **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that).
 
 ## Key design decisions
