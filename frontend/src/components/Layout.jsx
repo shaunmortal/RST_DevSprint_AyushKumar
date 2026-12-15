@@ -7,6 +7,7 @@ const NAV_BY_ROLE = {
   Admin: [
     ["/dashboard", "Dashboard"],
     ["/users", "Users"],
+    ["/student-groups", "Student groups"],
     ["/subjects", "Subjects"],
     ["/questions", "Questions"],
     ["/exams", "Exams"],
