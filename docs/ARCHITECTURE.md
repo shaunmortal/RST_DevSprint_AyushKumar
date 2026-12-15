@@ -349,26 +349,43 @@ Camera exams open with a system check, like a computer-based test centre, before
   for review with the other signals (2 points each); they never change marks and do not prove cheating. A failed
   microphone check is shown to the student with recovery steps rather than silently ignored.
 
+### 14. Long lists come in pages, on request
+
+Users, questions, results and the activity log take the same optional `page` and `pageSize` (`PageRequest`), and
+`Paging.ToPagedListAsync` is the only code that counts, skips and takes.
+
+- **Without the parameters nothing changes.** The question picker of the exam form, the totals on the results and
+  activity pages and the CSV exports need every row, so they still get the whole list.
+- **The total is a header.** `X-Total-Count` leaves the body the same JSON array with and without paging. CORS exposes
+  the header to the React app.
+- **Every sort ends with the id.** The questions of one CSV import share their creation time, and attempts that are
+  auto-submitted at the end of an exam share their submit time. SQL gives such rows no fixed order, so without the id a
+  row could be on two pages and another on none.
+- **In the browser**, `usePagedApi` goes back to page 1 when a filter changes and to the page before when the last row of
+  the last page was deleted. The rows stay on screen while the next page loads.
+- **Limit.** The database still reads the rows it skips, which is fine for the sizes of one school. A log with millions
+  of entries would need keyset paging (continue after the last time and id seen).
+
 ## Design patterns used
 
-| Pattern                          | Where                                                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Layered architecture             | Controllers → Services → `AppDbContext`                                                                                  |
-| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                                                           |
-| DTO pattern                      | `backend/Dtos` (records), mapping in services                                                                            |
-| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes                                 |
-| Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`), `AiSnapshotWorker` (queue reader)                           |
-| Producer/consumer queue          | Bounded `Channel<SnapshotJob>`: the upload writes, `AiSnapshotWorker` reads                                              |
-| Interface at a service boundary  | `ISnapshotClassifier`: Claude in production, a stub in the worker tests                                                  |
-| Publish/subscribe                | SignalR groups per exam and per attempt (`MonitorHub`, `MonitorNotifier`)                                                |
-| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                                                          |
-| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                                                             |
-| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `ExaminerActionRules`, `AiFlagRules`, `faceRules.js` (no I/O, unit tested) |
-| Throttle (first and last change) | `SignalThrottle.Next`, unit tested with an injected clock                                                                |
-| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks                                   |
-| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                                                   |
-| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                                                       |
-| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`, `useAiSnapshots`, `useLiveMonitor`               |
+| Pattern                          | Where                                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Layered architecture             | Controllers → Services → `AppDbContext`                                                                                   |
+| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                                                            |
+| DTO pattern                      | `backend/Dtos` (records), mapping in services                                                                             |
+| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes                                  |
+| Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`), `AiSnapshotWorker` (queue reader)                            |
+| Producer/consumer queue          | Bounded `Channel<SnapshotJob>`: the upload writes, `AiSnapshotWorker` reads                                               |
+| Interface at a service boundary  | `ISnapshotClassifier`: Claude in production, a stub in the worker tests                                                   |
+| Publish/subscribe                | SignalR groups per exam and per attempt (`MonitorHub`, `MonitorNotifier`)                                                 |
+| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                                                           |
+| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                                                              |
+| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `ExaminerActionRules`, `AiFlagRules`, `faceRules.js` (no I/O, unit tested)  |
+| Throttle (first and last change) | `SignalThrottle.Next`, unit tested with an injected clock                                                                 |
+| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks                                    |
+| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                                                    |
+| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                                                        |
+| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `usePagedApi`, `useExamMonitor`, `useFaceMonitor`, `useAiSnapshots`, `useLiveMonitor` |
 
 ## Security measures
 
@@ -420,16 +437,16 @@ Camera exams open with a system check, like a computer-based test centre, before
 
 ## Frontend structure
 
-| Folder / file           | Purpose                                                                                                                       |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `src/api/client.js`     | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message              |
-| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                                 |
-| `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                             |
-| `src/hooks/`            | `useApi` data loading, exam hooks (monitoring, face checks, AI snapshots, answers, review marks, countdown), live monitor hub |
-| `src/proctoring/`       | Face, phone and voice checks: the MediaPipe loader, pure rules (`faceRules.js`, `poseRules.js`, `voiceRules.js`) and tests    |
-| `src/pages/`            | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                                          |
-| `src/utils/timeZone.js` | Configured time zone; UTC ↔ exam form date-time inputs, unit tested in `timeZone.test.js`                                     |
-| `src/utils/format.js`   | Date, time and number formatting in the configured time zone                                                                  |
+| Folder / file           | Purpose                                                                                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/api/client.js`     | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message                                            |
+| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                                                               |
+| `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                                                           |
+| `src/hooks/`            | `useApi` data loading, `usePagedApi` for long lists, exam hooks (monitoring, face checks, AI snapshots, answers, review marks, countdown), live monitor hub |
+| `src/proctoring/`       | Face, phone and voice checks: the MediaPipe loader, pure rules (`faceRules.js`, `poseRules.js`, `voiceRules.js`) and tests                                  |
+| `src/pages/`            | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                                                                        |
+| `src/utils/timeZone.js` | Configured time zone; UTC ↔ exam form date-time inputs, unit tested in `timeZone.test.js`                                                                   |
+| `src/utils/format.js`   | Date, time and number formatting in the configured time zone                                                                                                |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.
