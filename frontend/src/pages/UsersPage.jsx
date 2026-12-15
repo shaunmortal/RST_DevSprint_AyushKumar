@@ -1,9 +1,16 @@
 import { useState } from "react";
 
-import { api, withQuery } from "../api/client.js";
+import { api } from "../api/client.js";
 import { useAuth } from "../auth/authContext.js";
-import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
-import { useApi } from "../hooks/useApi.js";
+import {
+  Badge,
+  EmptyState,
+  ErrorAlert,
+  Loading,
+  PageHeader,
+  Pagination,
+} from "../components/ui.jsx";
+import { usePagedApi } from "../hooks/usePagedApi.js";
 import { formatDateTime } from "../utils/format.js";
 import { UserFormModal } from "./admin/UserFormModal.jsx";
 import { useAction } from "./admin/helpers.js";
@@ -58,7 +65,13 @@ export default function UsersPage() {
   const [search, setSearch] = useState("");
   // null = closed, { user: null } = new user, { user } = edit that user
   const [dialog, setDialog] = useState(null);
-  const { data: users, error, loading, reload } = useApi(withQuery("/users", { role, search }));
+  const {
+    data: users,
+    error,
+    loading,
+    reload,
+    pagination,
+  } = usePagedApi("/users", { role, search });
   const status = useAction();
 
   function handleSearch(event) {
@@ -151,6 +164,7 @@ export default function UsersPage() {
           </table>
         </div>
       )}
+      <Pagination {...pagination} label="Pages of the user list" />
 
       {dialog && (
         <UserFormModal user={dialog.user} onClose={() => setDialog(null)} onSaved={handleSaved} />

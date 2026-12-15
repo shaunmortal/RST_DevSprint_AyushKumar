@@ -109,6 +109,15 @@ export async function api(path, { responseType = "json", ...options } = {}) {
   return responseType === "blob" ? response.blob() : response.json().catch(() => null);
 }
 
+/** Loads a page of a list: `path` has the page parameter. `total` counts the rows of all pages. */
+export async function apiPage(path, options) {
+  const response = await send(path, options);
+  return {
+    items: await response.json(),
+    total: Number(response.headers.get("X-Total-Count")),
+  };
+}
+
 /** `attachment; filename=a.csv; filename*=UTF-8''a.csv` → "a.csv" (the encoded name wins). */
 function fileNameFrom(disposition) {
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition ?? "");
