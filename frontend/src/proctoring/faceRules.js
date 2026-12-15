@@ -9,16 +9,16 @@ export const FACE_CHECK_MS = 1000;
 export const PHONE_CHECK_MS = 2000;
 
 /** No face, or a head turned away, must last this long before it is recorded. */
-export const FACE_MISSING_MS = 4000;
-export const LOOKING_AWAY_MS = 4000;
+const FACE_MISSING_MS = 4000;
+const LOOKING_AWAY_MS = 4000;
 
 /** Two or more faces must be seen in this many checks in a row. */
-export const MULTIPLE_FACES_CHECKS = 2;
+const MULTIPLE_FACES_CHECKS = 2;
 
 /** A phone counts when its score reaches PHONE_MIN_SCORE in PHONE_HITS of the last PHONE_WINDOW_CHECKS checks. */
-export const PHONE_MIN_SCORE = 0.5;
-export const PHONE_HITS = 2;
-export const PHONE_WINDOW_CHECKS = 3;
+const PHONE_MIN_SCORE = 0.5;
+const PHONE_HITS = 2;
+const PHONE_WINDOW_CHECKS = 3;
 
 /** Clean checks in a row that end an episode, so one long episode is recorded once. */
 export const CLEAN_CHECKS_TO_END = 3;
@@ -26,11 +26,11 @@ export const CLEAN_CHECKS_TO_END = 3;
 /** Single-face frames whose median pose becomes the student's own "looking at the screen" pose. */
 export const CALIBRATION_FRAMES = 5;
 /** Detector confidence a frame needs to be used for the calibration. */
-export const CALIBRATION_MIN_SCORE = 0.8;
+const CALIBRATION_MIN_SCORE = 0.8;
 
 /** Head turn either way, and head drop, beyond the calibrated pose that count as looking away. In eye distances. */
-export const MAX_YAW = 0.3;
-export const MAX_PITCH_DOWN = 0.12;
+const MAX_YAW = 0.3;
+const MAX_PITCH_DOWN = 0.12;
 
 /** How each event type starts. toleratedMisses lets "2 of the last 3" survive one clean check. */
 const START_RULES = {

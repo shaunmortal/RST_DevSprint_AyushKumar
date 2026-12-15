@@ -181,9 +181,9 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 own.Count == 0 ? null : own.Max(e => e.Last),
                 camera?.Count ?? 0,
                 camera?.Last,
+                now,
                 review.Priority,
-                review.Reasons,
-                now
+                review.Reasons
             );
         });
     }

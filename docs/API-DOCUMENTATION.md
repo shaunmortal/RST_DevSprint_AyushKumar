@@ -1,11 +1,13 @@
 # API Documentation
 
-Base URL (development): `http://localhost:5080/api`
+Base URL (development): `http://localhost:5080/api`, or `http://localhost:8080/api` when started with Docker Compose.
 Interactive documentation: **Swagger UI** at `http://localhost:5080/swagger` (Development only).
 Postman collection: [`docs/postman/ExamSphere.postman_collection.json`](postman/ExamSphere.postman_collection.json).
 
 All requests and responses use JSON. Enum values are sent as text (`"Student"`, `"Easy"`, `"TabHidden"`).
 All times are ISO 8601 in **UTC** (`...Z`); requests may use any offset (`2026-12-16T10:00:00+05:30`).
+Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`;
+responses under `/api` also carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 
 ## Authentication flow
 
@@ -27,7 +29,7 @@ sequenceDiagram
 1. `POST /api/auth/login` returns a JWT valid for **8 hours**. It carries the user id (`sub`), email, name and role.
 2. Send it on every request: `Authorization: Bearer <token>`.
 3. On every request the API also checks the database, so a deactivated user or a changed role is rejected at once (401).
-4. Login is limited to **10 attempts per minute per IP** (429 Too Many Requests).
+4. Login is limited to **10 attempts per minute per IP** by default (429 Too Many Requests, see [Rate limits](#rate-limits)).
 
 | Status | Meaning                                                             |
 | ------ | ------------------------------------------------------------------- |
@@ -37,7 +39,9 @@ sequenceDiagram
 
 ## Error format
 
-Every error is an RFC 7807 **ProblemDetails** object.
+Every error is an RFC 7807 **ProblemDetails** object, including `401`, `403` and unknown routes. Its `traceId` is also
+written in the API's log line for that request (`HTTP GET /api/... responded 404 in 3.1 ms (user 7, trace 00-...)`), so
+an error a user reports can be found in the server log.
 
 Business rule error:
 
@@ -74,8 +78,61 @@ Validation error (400) lists the invalid fields:
 | 413    | Camera clip larger than 3 MB                                                                   |
 | 415    | Camera clip that is not `video/webm` or `video/mp4`                                            |
 | 422    | Camera clip refused because the attempt reached its recording limit                            |
-| 429    | Too many login attempts or camera clip uploads                                                 |
+| 429    | A rate limit was reached (login, answer saves, activity events, camera clips)                  |
 | 500    | Unexpected error (logged on the server; no internal details are returned)                      |
+
+## Health checks
+
+For a load balancer or container platform. They are outside `/api`, anonymous and never rate limited.
+
+| Method | Path            | Checks                              | Status                      |
+| ------ | --------------- | ----------------------------------- | --------------------------- |
+| GET    | `/health/live`  | Nothing but the process itself      | `200`                       |
+| GET    | `/health/ready` | PostgreSQL accepts a new connection | `200`, `503` when unhealthy |
+
+`GET http://localhost:5080/health/ready` → `200 OK`
+
+```json
+{
+  "status": "Healthy",
+  "totalDurationMs": 4.6,
+  "checks": [{ "name": "database", "status": "Healthy", "durationMs": 4.1 }]
+}
+```
+
+Liveness checks no dependency, so a database outage takes instances out of rotation (readiness `503`) instead of
+getting them restarted. The database check gives up after 3 seconds. The body never contains exception messages or
+connection details.
+
+## Rate limits
+
+Each limit counts requests in a fixed one-minute window. Change them in the `RateLimits` configuration section, e.g. with
+the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to start if a value is not a positive number.
+
+| Endpoint                                   | Counted per | Setting                   | Default |
+| ------------------------------------------ | ----------- | ------------------------- | ------- |
+| `POST /auth/login`                         | Client IP   | `LoginPerMinute`          | 10      |
+| `PUT /student/attempts/{id}/answers`       | Student     | `AnswerSavesPerMinute`    | 120     |
+| `POST /student/attempts/{id}/activity`     | Student     | `ActivityEventsPerMinute` | 60      |
+| `POST /student/attempts/{id}/camera-clips` | Student     | `CameraClipsPerMinute`    | 12      |
+
+The exam page autosaves at most about 75 times a minute even when a student clicks non-stop, and an honest student
+causes only a few activity events in a whole exam, so the student limits only stop scripts and floods. A whole class
+behind one network address (a school lab) shares the login limit: raise `LoginPerMinute` before a large exam.
+
+A refused request gets `429 Too Many Requests` with a `Retry-After` header (seconds) and a ProblemDetails body:
+
+```json
+{
+  "title": "Too Many Requests",
+  "status": 429,
+  "detail": "Too many requests. Please wait a minute and try again.",
+  "traceId": "00-26e374289c0b57e9754a585769c6a782-14b5b9dc233ca0e2-00"
+}
+```
+
+The exam page keeps a refused answer and saves it again a few seconds later. A refused activity event is not retried;
+only a flood reaches that limit, and the events before it are stored.
 
 ---
 
@@ -156,6 +213,8 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 | POST   | `/questions`                                | Examiner                    | Create (`201`)                           |
 | PUT    | `/questions/{id}`                           | Examiner (owner)            | Update                                   |
 | DELETE | `/questions/{id}`                           | Examiner (owner)            | Delete (`204`)                           |
+| POST   | `/questions/import`                         | Examiner                    | Import a CSV file of questions (`201`)   |
+| GET    | `/questions/import/template`                | Examiner                    | CSV file with only the column headings   |
 
 `POST /questions`
 
@@ -193,6 +252,52 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 Rules: exactly 4 different, non-empty options (≤ 500 characters); `correctOptionIndex` 0-3; marks 1-100; text 5-2000 characters.
 Editing keeps the option ids. `409` when deleting a question used in an exam, changing the marks of a question in an exam,
 or editing a question in an exam that students already attempted. Students cannot call these endpoints (`403`).
+
+### Import questions from CSV
+
+`POST /questions/import` with `multipart/form-data` and one field `file`: a `.csv` file of at most 1 MB and 500
+questions, UTF-8 encoded (Excel: "CSV UTF-8"). The first row must be the column headings, exactly as in
+`GET /questions/import/template`; then one question per row. Blank rows are ignored.
+
+| Column           | Value                                                                  |
+| ---------------- | ---------------------------------------------------------------------- |
+| `Subject`        | Name of an existing subject (letter case is ignored)                   |
+| `Question`       | Question text, 5-2000 characters (quote it if it has commas or quotes) |
+| `Option A` - `D` | Four different options, 1-500 characters each                          |
+| `Correct option` | `A`, `B`, `C` or `D`                                                   |
+| `Marks`          | Whole number from 1 to 100                                             |
+| `Difficulty`     | `Easy`, `Medium` or `Hard`                                             |
+
+```text
+Subject,Question,Option A,Option B,Option C,Option D,Correct option,Marks,Difficulty
+Computer Science,"Which keyword, in C#, declares a constant?",const,static,var,let,A,2,Easy
+Mathematics,What is 25% of 80?,15,20,25,30,B,3,Medium
+```
+
+```bash
+curl -X POST http://localhost:5080/api/questions/import -H "Authorization: Bearer <examiner token>" -F "file=@questions.csv"
+```
+
+`201 Created` → `{ "importedCount": 2 }`. The questions belong to the examiner who uploaded them.
+
+Every row is checked with the same rules as `POST /questions`. The import is **all or nothing**: when any row is
+invalid, nothing is saved and the response lists the problems by line number (the header is line 1, at most 50):
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Nothing was imported because the file has 2 problems. Correct the file and upload it again.",
+  "rowErrors": [
+    { "line": 3, "message": "Subject \"Physics\" does not exist." },
+    { "line": 5, "message": "All four options must be different." }
+  ]
+}
+```
+
+Other `400` responses: not a `.csv` file, not UTF-8, malformed CSV (reported with its line), no questions below the
+headings, more than 500 questions, or a request body over 1 MB.
 
 ## Examinations (Admin, Examiner)
 
@@ -405,8 +510,8 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 webcam stopped or could not be started), `ConnectionLost` (the device had no connection; `durationSeconds` is how long
 it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed),
 and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`, `LookingAway`, `PhoneDetected`
-and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason). Only for your own attempt
-while it is in progress (`404` / `409` otherwise). The server stores its own receive time.
+and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason). Only for your own attempt while
+it is in progress (`404` / `409` otherwise). The server stores its own receive time.
 
 The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
 long the condition had lasted by then. No picture is sent:
@@ -455,10 +560,11 @@ body and `Content-Type: video/webm` or `video/mp4` (parameters such as `;codecs=
 
 ## Results
 
-| Method | Path               | Role                              | Description                      |
-| ------ | ------------------ | --------------------------------- | -------------------------------- |
-| GET    | `/results?examId=` | Admin (all), Examiner (own exams) | Results, optionally for one exam |
-| GET    | `/student/results` | Student                           | Own results, published only      |
+| Method | Path                      | Role                              | Description                      |
+| ------ | ------------------------- | --------------------------------- | -------------------------------- |
+| GET    | `/results?examId=`        | Admin (all), Examiner (own exams) | Results, optionally for one exam |
+| GET    | `/results/export?examId=` | Admin (all), Examiner (own exams) | One exam's results as a CSV file |
+| GET    | `/student/results`        | Student                           | Own results, published only      |
 
 Result item:
 
@@ -484,17 +590,36 @@ Result item:
 }
 ```
 
+### Results as CSV
+
+`GET /results/export?examId=1` → `200 OK` with `Content-Type: text/csv; charset=utf-8` and
+`Content-Disposition: attachment; filename=exam-1-results.csv`. One row per submitted attempt, built from the same
+query as `GET /results` (no separate scoring):
+
+```text
+Student,Email,Status,Started (UTC),Submitted (UTC),Obtained marks,Total marks,Percentage,Result,Correct,Wrong,Unanswered
+Rahul Verma,student1@examsphere.test,Submitted,2026-12-15T06:35:33Z,2026-12-15T06:40:10Z,2,15,13.33,Fail,1,1,4
+```
+
+`examId` is required (`400` without it); an exam that does not exist or belongs to another examiner returns `404`.
+
+**CSV format (all exports):** UTF-8 with a byte order mark (Excel shows names in any language correctly), CRLF line
+endings and RFC 4180 quoting. Times are UTC in ISO 8601 and numbers use a dot for decimals. A cell that starts with
+`=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet shows it as text instead of running
+it as a formula (CSV injection); this matters because activity details are sent by the student's browser.
+
 ## Monitoring and dashboard (Admin, Examiner)
 
 Examiners only see their own exams and the students assigned to them; admins see everything.
 
-| Method | Path                                             | Description                                                                    |
-| ------ | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| GET    | `/dashboard`                                     | Totals, exam status counts, per-exam participation and pass/fail, event counts |
-| GET    | `/monitoring/logs?examId=&studentId=&attemptId=` | Activity log entries, newest first (max 1000)                                  |
-| GET    | `/monitoring/exams/{examId}`                     | Live monitor: assigned students' attempts, progress, events, review priority   |
-| GET    | `/monitoring/attempts/{attemptId}/camera-clips`  | Camera clips of one attempt in recording order, without the videos             |
-| GET    | `/monitoring/camera-clips/{clipId}`              | Plays one camera clip: the video with its content type                         |
+| Method | Path                                                    | Description                                                                    |
+| ------ | ------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| GET    | `/dashboard`                                            | Totals, exam status counts, per-exam participation and pass/fail, event counts |
+| GET    | `/monitoring/logs?examId=&studentId=&attemptId=`        | Activity log entries, newest first (max 1000)                                  |
+| GET    | `/monitoring/logs/export?examId=&studentId=&attemptId=` | The same entries (same filters and limit) as a CSV file, `activity-logs.csv`   |
+| GET    | `/monitoring/exams/{examId}`                            | Live monitor: assigned students' attempts, progress, events, review priority   |
+| GET    | `/monitoring/attempts/{attemptId}/camera-clips`         | Camera clips of one attempt in recording order, without the videos             |
+| GET    | `/monitoring/camera-clips/{clipId}`                     | Plays one camera clip: the video with its content type                         |
 
 `GET /dashboard` (admin)
 
@@ -541,6 +666,13 @@ Examiners only see their own exams and the students assigned to them; admins see
 
 For examiners `totalExaminers` is `null` and `totalStudents` counts only students assigned to their exams.
 
+`GET /monitoring/logs/export?examId=1` returns a CSV file (format as described under [Results as CSV](#results-as-csv)):
+
+```text
+Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Device time (UTC)
+2026-12-15T06:41:16Z,C# and Web Basics Quiz,Ananya Gupta,student2@examsphere.test,TabHidden,Left the exam tab,Tab switch recorded (1). Leaving the exam is logged for the examiner.,5,2026-12-15T06:41:15Z
+```
+
 `GET /monitoring/exams/1` item:
 
 ```json
@@ -575,9 +707,9 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
   "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
   "cameraClipCount": 4,
   "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z",
+  "serverNowUtc": "2026-12-15T06:43:20.1Z",
   "reviewPriority": "High",
-  "reviewReasons": ["PhoneDetected", "TabHidden", "FullscreenExit"],
-  "serverNowUtc": "2026-12-15T06:43:20.1Z"
+  "reviewReasons": ["PhoneDetected", "TabHidden", "FullscreenExit"]
 }
 ```
 

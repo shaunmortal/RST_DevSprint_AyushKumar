@@ -35,6 +35,7 @@ public sealed class StudentController(
     /// out to change only the mark.
     /// </summary>
     [HttpPut("attempts/{attemptId:int}/answers")]
+    [EnableRateLimiting(RateLimitSetup.AnswerSavesPolicy)]
     public Task<SaveAnswersResponse> SaveAnswers(
         int attemptId,
         SaveAnswersRequest request,
@@ -50,6 +51,7 @@ public sealed class StudentController(
     /// Best-effort review signal only; it never changes marks.
     /// </summary>
     [HttpPost("attempts/{attemptId:int}/activity")]
+    [EnableRateLimiting(RateLimitSetup.ActivityEventsPolicy)]
     public async Task<IActionResult> RecordActivity(
         int attemptId,
         ActivityRequest request,
@@ -67,7 +69,7 @@ public sealed class StudentController(
     /// </summary>
     [HttpPost("attempts/{attemptId:int}/camera-clips")]
     [RequestSizeLimit(CameraClipRules.MaxClipBytes)]
-    [EnableRateLimiting(AuthenticationSetup.CameraClipRateLimitPolicy)]
+    [EnableRateLimiting(RateLimitSetup.CameraClipsPolicy)]
     public async Task<ActionResult<UploadCameraClipResponse>> UploadCameraClip(
         int attemptId,
         [FromQuery, Required] DateTimeOffset? startedAt,

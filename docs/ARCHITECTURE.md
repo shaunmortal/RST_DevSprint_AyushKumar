@@ -41,17 +41,21 @@ flowchart LR
 | Services      | `backend/Services`           | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.          |
 | Data access   | `backend/Data`               | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                   |
 | Models        | `backend/Models`             | EF Core entities and enums.                                                                        |
-| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, login rate limit.                |
+| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, configurable rate limits.        |
 | Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
 | Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
-| Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests for the pure rules (scoring, scheduling, camera clips, review priority, `.env`).       |
+| Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform, one structured log line per request.      |
+| Tests         | `tests/ExamSphere.Api.Tests` | Unit tests for the pure rules, and integration tests that run the API against PostgreSQL.          |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
 **asynchronous** and receives the request's `CancellationToken`.
 
 ## Request pipeline
 
-`UseExceptionHandler` → (Development: Swagger) → `UseCors` → `UseRateLimiter` → `UseAuthentication` → `UseAuthorization` → controllers.
+`UseSecurityHeaders` → `RequestLoggingMiddleware` → `UseExceptionHandler` → `UseStatusCodePages` → (Development:
+Swagger) → `UseCors` → `UseAuthentication` → `UseAuthorization` → `UseRateLimiter` → controllers and health endpoints.
+The request log sits outside the exception handler so it records the final status code of errors too, and the rate
+limiter runs after authentication so it can count requests per student.
 
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
   the token is also checked against the database, so a **deactivated user or a changed role is rejected immediately**,
@@ -60,9 +64,16 @@ All services are registered with **dependency injection** in `Program.cs` (scope
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
   Objects owned by someone else return **404**, so their existence is not revealed.
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
+  The CSV question import checks every row with the same rules (`QuestionService.FindProblems`, which applies the
+  `QuestionRequest` attributes through `RequestValidation`).
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409/422), concurrency conflicts and PostgreSQL unique or
-  foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
-- **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that).
+  foreign-key violations (409) and text with a null character, which PostgreSQL cannot store (400), to ProblemDetails.
+  Unexpected errors are logged and return a generic 500 without internals.
+  `UseStatusCodePages` turns empty error responses (401, 403, unknown routes) into ProblemDetails as well, so every
+  error carries a `traceId`.
+- **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
+  startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per student.
+  The defaults are far above what the exam page sends. A refused request gets 429 ProblemDetails with `Retry-After`.
 
 ## Key design decisions
 
@@ -167,7 +178,8 @@ For exams with `RequireCamera`, `useFaceMonitor` feeds the camera stream to a hi
 models on it in the browser: the BlazeFace short-range face detector about once a second, and the EfficientDet-Lite0
 object detector, limited to the "cell phone" class, every 2 seconds. Detecting on the device means no extra video is
 uploaded, the server needs no GPU and its load does not grow with the number of students, and the checks keep running
-while the connection is down: their events wait in the same retry queue as the other activity events.
+while the connection is down: their events wait in their own retry queue, built like the one for the other activity
+events, and are sent when the connection returns.
 
 - **Rules as pure functions.** `frontend/src/proctoring/faceRules.js` turns detections into events without any browser
   API, so it is unit tested with Node's built-in test runner. Each condition is an episode: it starts only after the
@@ -179,9 +191,10 @@ while the connection is down: their events wait in the same retry queue as the o
   confident, roughly frontal frames give the student's own baseline, so a webcam above or beside the screen is not
   "looking away". Looking up is not counted.
 - **Loaded only when needed.** `@mediapipe/tasks-vision` is imported with `import()` only on camera exams, so other
-  pages never download it; the WebAssembly runtime and the models come from jsDelivr and Google's model storage. The
-  version is pinned exactly (`0.10.35`) because the runtime must match the JavaScript API, and because releases from
-  1.0.0 on also send usage metrics to Google.
+  pages never download it. Vite serves the WebAssembly runtime from the npm package itself (`?url` imports), so it is
+  always the build the JavaScript API expects and no CDN can swap it; only the two models, which are not in the
+  package, come from Google's model storage. The version is pinned exactly (`0.10.35`) because releases from 1.0.0 on
+  also send usage metrics to Google.
 - **Failure is recorded, not enforced.** If the files cannot be loaded or a check throws, one `FaceCheckOff` event with
   the reason is recorded, the student sees "Face check unavailable" and the exam continues. A blocked download must
   never cost a student their exam.
@@ -198,6 +211,24 @@ while the connection is down: their events wait in the same retry queue as the o
 - A question used in an exam cannot be deleted or change its marks; once students attempted an exam with it, it cannot be edited.
 - An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
 
+### 9. Tested against a real database
+
+Besides the unit tests for the pure rules, `tests/ExamSphere.Api.Tests/Integration` runs the real API in memory
+(`WebApplicationFactory<Program>`) and calls it over HTTP like the frontend does. Each test run creates its own
+PostgreSQL database (`examsphere_it_<random>`); the migrations build it, the demo users are seeded, and it is dropped
+at the end. PostgreSQL is used instead of an in-memory provider because the rules depend on it: row locks, the `xmin`
+row version, unique indexes and `timestamptz`. The server's `TimeProvider` is replaced by a clock the tests set, so a
+10:00-11:00 exam runs in seconds. Only `GetUtcNow` is replaced, so the auto-submit timer still ticks in real time, and
+tokens are still issued on the real clock because JwtBearer checks their lifetime against it. Each test creates its
+own subject, questions and exam through the API, and the tests run one at a time because they share the clock.
+
+### 10. CSV import is all or nothing
+
+`POST /api/questions/import` reads the whole file first, checks every row with the rules of a single question and
+reports each problem with its line number. Only a file without problems is saved, with one `SaveChanges` call, which
+runs in one transaction. A failed import leaves the question bank unchanged, so the corrected file can simply be
+uploaded again.
+
 ## Design patterns used
 
 | Pattern                          | Where                                                                                    |
@@ -212,30 +243,59 @@ while the connection is down: their events wait in the same retry queue as the o
 | Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `faceRules.js` (no I/O, unit tested)       |
 | State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks   |
 | Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                   |
-| Injected clock                   | `TimeProvider` so time-based logic is testable                                           |
+| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                       |
 | React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`                   |
 
 ## Security measures
 
 - Passwords hashed with PBKDF2 (`PasswordHasher<User>`); hashes are never returned by the API.
-- Same error message for unknown email and wrong password; login rate limit.
+- Same error message for unknown email and wrong password; rate limits on login (per IP) and on the endpoints an exam
+  page calls repeatedly (per student).
 - JWT secret is read from the environment and must be at least 32 characters; the app refuses to start otherwise.
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
+- Uploads are limited to 1 MB (`[RequestSizeLimit]`), must be `.csv` files with valid UTF-8 and at most 500 questions.
+- CSV exports put a `'` in front of cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return, so text
+  entered by users (for example activity details sent by the browser) cannot run as a spreadsheet formula.
+- Security headers on every response, error responses included (`SecurityHeaders`): `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. Responses under `/api` also get
+  `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, which a JSON API never needs to relax; Swagger UI
+  is outside `/api`, so its scripts and styles still load.
 - HTTPS redirection and HSTS outside Development.
+
+## Operations
+
+- **Health checks**: `GET /health/live` answers as long as the process runs; `GET /health/ready` also opens a database
+  connection (`DatabaseHealthCheck`, 3-second timeout) and returns `503` while PostgreSQL is unreachable. A load
+  balancer should send traffic by readiness and restart by liveness, so a database outage does not restart every
+  instance. Both are anonymous and never rate limited, and the body holds only statuses and durations.
+- **Containers**: `backend/Dockerfile` publishes the API in the SDK image and runs it on the ASP.NET Core runtime image
+  as the non-root `app` user, with a `HEALTHCHECK` on `/health/live`; `frontend/Dockerfile` serves the Vite build from
+  unprivileged nginx. `docker-compose.yml` is a local demo, not a production deployment: it starts PostgreSQL, then the
+  API in Development (migrations and demo data) once `pg_isready` succeeds, then the web app once `/health/ready` is
+  healthy. Secrets come only from a git-ignored `.env`, and the ports are bound to `127.0.0.1`. The API runs under
+  `tini`: as process 1, a crashed .NET process would keep running instead of stopping the container.
+- **Request log**: `RequestLoggingMiddleware` writes one structured line per request with a `LoggerMessage`
+  source-generated method: method, path, status code, elapsed milliseconds, user id (or `anonymous`) and trace id, e.g.
+  `HTTP GET /api/users/99999 responded 404 in 38.1 ms (user 1, trace 00-6196a2aa...-00)`. The trace id is the `traceId`
+  of the ProblemDetails body, so an error a user reports can be found in the log. Health probes are not logged, and
+  EF Core's per-query SQL lines are turned down to warnings in `appsettings.json`.
+- **Load test**: `benchmarks/ExamSphere.LoadTest` drives a whole exam for N students at once through the public API
+  and times the auto-submit of abandoned attempts. Results, bottlenecks and production notes are in
+  [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Frontend structure
 
-| Folder / file         | Purpose                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, ProblemDetails → readable errors, offline message   |
-| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                          |
-| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)      |
-| `src/hooks/`          | `useApi` data loading; exam hooks (monitoring, face checks, answers, marks, countdown) |
-| `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests  |
-| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`   |
-| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                      |
+| Folder / file         | Purpose                                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message |
+| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                    |
+| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                |
+| `src/hooks/`          | `useApi` data loading and exam hooks (monitoring, face checks, answers, review marks, countdown)                 |
+| `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests                            |
+| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                             |
+| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                                                |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.

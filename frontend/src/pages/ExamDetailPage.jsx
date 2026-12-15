@@ -33,7 +33,7 @@ function ResultsTab({ examId, resultsPublished }) {
           : "Results are hidden from students until you publish them."}
       </p>
       <ErrorAlert error={error} />
-      {data && <ResultsView results={data} />}
+      {data && <ResultsView results={data} examId={examId} />}
     </>
   );
 }
