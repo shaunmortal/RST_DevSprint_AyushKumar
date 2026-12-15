@@ -2,11 +2,26 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const TICK_MS = 1000;
 
+/** Server time now, from the last server timestamp plus the time elapsed since it arrived. */
+function estimateServerNow(sync) {
+  // The larger of the two clocks: setting the device clock back cannot add time (the monotonic
+  // clock wins), and a laptop sleep, which pauses the monotonic clock on some systems, still
+  // counts (the device clock wins). Setting the clock forward only shows less time.
+  const elapsed = Math.max(performance.now() - sync.monotonicMs, Date.now() - sync.deviceMs);
+  return sync.serverMs + elapsed;
+}
+
+function clockSync(serverNowUtc) {
+  return {
+    serverMs: Date.parse(serverNowUtc),
+    monotonicMs: performance.now(),
+    deviceMs: Date.now(),
+  };
+}
+
 /**
- * Countdown to `deadlineUtc` measured on the server's clock, so a wrong device clock cannot add time.
- * offset = server time - monotonic time; remaining = deadline - (monotonic now + offset).
- * performance.now() is used instead of Date.now(), so changing the device clock mid-exam does not
- * move the timer. The server finalizes the attempt at the deadline on its own.
+ * Countdown to `deadlineUtc` measured on the server's clock, so a wrong device clock cannot add
+ * time. It is display only: the server finalizes the attempt at the deadline on its own.
  *
  * Returns { remainingMs, syncClock(serverNowUtc) }. `onExpire` runs once when the time reaches zero.
  */
@@ -14,7 +29,7 @@ export function useServerCountdown(deadlineUtc, serverNowUtc, onExpire) {
   const [remainingMs, setRemainingMs] = useState(() =>
     Math.max(0, Date.parse(deadlineUtc) - Date.parse(serverNowUtc)),
   );
-  const offsetRef = useRef(0);
+  const syncRef = useRef(null);
   const onExpireRef = useRef(onExpire);
 
   useEffect(() => {
@@ -22,11 +37,11 @@ export function useServerCountdown(deadlineUtc, serverNowUtc, onExpire) {
   }, [onExpire]);
 
   useEffect(() => {
-    offsetRef.current = Date.parse(serverNowUtc) - performance.now();
+    syncRef.current = clockSync(serverNowUtc);
     const deadline = Date.parse(deadlineUtc);
     let expired = false;
     const timer = setInterval(() => {
-      const remaining = Math.max(0, deadline - (performance.now() + offsetRef.current));
+      const remaining = Math.max(0, deadline - estimateServerNow(syncRef.current));
       setRemainingMs(remaining);
       if (remaining === 0 && !expired) {
         expired = true;
@@ -36,9 +51,9 @@ export function useServerCountdown(deadlineUtc, serverNowUtc, onExpire) {
     return () => clearInterval(timer);
   }, [deadlineUtc, serverNowUtc]);
 
-  /** Re-measures the offset from a fresh server timestamp (e.g. from each save response). */
+  /** Starts again from a fresh server timestamp (e.g. from each save response). */
   const syncClock = useCallback((serverNow) => {
-    offsetRef.current = Date.parse(serverNow) - performance.now();
+    syncRef.current = clockSync(serverNow);
   }, []);
 
   return { remainingMs, syncClock };
