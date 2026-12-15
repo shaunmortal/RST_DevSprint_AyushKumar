@@ -61,7 +61,8 @@ public sealed class StudentController(
 
     /// <summary>
     /// Uploads one webcam clip. The body is the video itself (video/webm or video/mp4, at most 3 MB).
-    /// Accepted during the attempt and up to 10 minutes after the submit, for clips that arrive late.
+    /// Only for exams that require the camera; accepted during the attempt and up to 10 minutes after the
+    /// submit, for clips that arrive late.
     /// </summary>
     [HttpPost("attempts/{attemptId:int}/camera-clips")]
     [RequestSizeLimit(CameraClipRules.MaxClipBytes)]

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { Badge, EmptyState, ErrorAlert, Loading, Modal, PageHeader } from "../components/ui.jsx";
@@ -113,8 +113,7 @@ function ExamCard({ exam, onStart }) {
   );
 }
 
-function StartModal({ exam, cameraCheck, onCancel, onConfirm }) {
-  const [consent, setConsent] = useState(false);
+function StartModal({ exam, consent, onConsentChange, cameraCheck, onCancel, onConfirm }) {
   const needsConsent = Boolean(exam?.requireCamera) && !consent;
   return (
     <Modal
@@ -178,7 +177,7 @@ function StartModal({ exam, cameraCheck, onCancel, onConfirm }) {
               <input
                 type="checkbox"
                 checked={consent}
-                onChange={(event) => setConsent(event.target.checked)}
+                onChange={(event) => onConsentChange(event.target.checked)}
               />
               I agree that my webcam is recorded during this exam.
             </label>
@@ -190,7 +189,8 @@ function StartModal({ exam, cameraCheck, onCancel, onConfirm }) {
           )}
           {cameraCheck.error && (
             <div className="alert alert-error" role="alert">
-              {cameraCheck.error} The exam has not started, so your time is not running.
+              {cameraCheck.error} Your attempt has not started yet, but the exam still closes at{" "}
+              {formatDateTime(exam.endAtUtc)}.
             </div>
           )}
         </div>
@@ -202,7 +202,11 @@ function StartModal({ exam, cameraCheck, onCancel, onConfirm }) {
 export default function MyExamsPage() {
   const { data: exams, error, loading, refreshing, reload } = useApi("/student/exams");
   const [examToStart, setExamToStart] = useState(null);
+  const [consent, setConsent] = useState(false);
   const [cameraCheck, setCameraCheck] = useState(NO_CAMERA_CHECK);
+  // The Start click whose camera check is running. Cancelling or leaving the page clears it,
+  // so a camera answer that arrives afterwards cannot start the exam.
+  const pendingStartRef = useRef(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -210,9 +214,21 @@ export default function MyExamsPage() {
     return () => clearInterval(timer);
   }, [reload]);
 
+  useEffect(() => {
+    return () => {
+      pendingStartRef.current = null;
+    };
+  }, []);
+
   function chooseExam(exam) {
+    setConsent(false);
     setCameraCheck(NO_CAMERA_CHECK);
     setExamToStart(exam);
+  }
+
+  function cancelStart() {
+    pendingStartRef.current = null;
+    setExamToStart(null);
   }
 
   async function startExam() {
@@ -220,8 +236,13 @@ export default function MyExamsPage() {
     enterFullscreen(); // must happen inside the click; the exam screen keeps the same page
     if (exam.requireCamera) {
       // Ask for the camera before the attempt (and its timer) starts.
+      const thisStart = {};
+      pendingStartRef.current = thisStart;
       setCameraCheck({ checking: true, error: null });
       const status = await requestCameraPermission();
+      if (pendingStartRef.current !== thisStart) {
+        return; // cancelled, or the page was left, during the check
+      }
       if (status !== "on") {
         setCameraCheck({ checking: false, error: CAMERA_HELP[status] });
         return;
@@ -256,10 +277,11 @@ export default function MyExamsPage() {
         ))}
       </div>
       <StartModal
-        key={examToStart?.examId ?? "none"}
         exam={examToStart}
+        consent={consent}
+        onConsentChange={setConsent}
         cameraCheck={cameraCheck}
-        onCancel={() => setExamToStart(null)}
+        onCancel={cancelStart}
         onConfirm={startExam}
       />
     </>

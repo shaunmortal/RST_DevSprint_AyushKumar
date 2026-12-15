@@ -30,7 +30,11 @@ public sealed record ActivityLogDto(
     DateTime? ClientTimeUtc
 );
 
-/// <summary>One assigned student in the live exam monitor.</summary>
+/// <summary>
+/// One assigned student in the live exam monitor. LastCameraClipAtUtc is when the latest clip arrived and
+/// ServerNowUtc is when this response was made, both by the server clock, so the page can tell that video
+/// stopped arriving without trusting the student's or the examiner's device clock.
+/// </summary>
 public sealed record StudentMonitorDto(
     int StudentId,
     string StudentName,
@@ -45,7 +49,8 @@ public sealed record StudentMonitorDto(
     IReadOnlyDictionary<ActivityType, int> EventCounts,
     DateTime? LastEventAtUtc,
     int CameraClipCount,
-    DateTime? LastCameraClipAtUtc
+    DateTime? LastCameraClipAtUtc,
+    DateTime ServerNowUtc
 );
 
 /// <summary>An uploaded camera clip. The times are the recording span as accepted by the server.</summary>

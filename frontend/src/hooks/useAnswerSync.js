@@ -52,10 +52,14 @@ function createSaveQueue({ attemptId, pending: restored, onStatus, onSaved, onCl
   let timer = null;
   let chain = Promise.resolve();
   let stopped = false;
+  // The last save could not reach the server. Retries and new answers do not prove the
+  // connection is back, so the status stays "offline" until a save succeeds.
+  let unreachable = false;
 
   const countPending = () => Object.keys(pending).length;
   const hasPending = () => countPending() > 0;
-  const report = (status) => onStatus({ status, pendingCount: countPending() });
+  const report = (status) =>
+    onStatus({ status: unreachable ? "offline" : status, pendingCount: countPending() });
 
   function schedule(delayMs) {
     clearTimeout(timer);
@@ -70,7 +74,8 @@ function createSaveQueue({ attemptId, pending: restored, onStatus, onSaved, onCl
       onClosed(error);
       return;
     }
-    report(error.status === 0 ? "offline" : "failed");
+    unreachable = error.status === 0;
+    report(unreachable ? "offline" : "failed");
     schedule(RETRY_DELAY_MS);
   }
 
@@ -92,6 +97,7 @@ function createSaveQueue({ attemptId, pending: restored, onStatus, onSaved, onCl
       if (stopped) {
         return;
       }
+      unreachable = false;
       // Keep only the answers that were changed again while this request was running.
       pending = Object.fromEntries(
         Object.entries(pending).filter(([questionId, value]) => batch[questionId] !== value),
@@ -141,8 +147,9 @@ function createSaveQueue({ attemptId, pending: restored, onStatus, onSaved, onCl
  * debounced batch; failures are retried every few seconds and when the connection comes back.
  * After a refresh, answers that never reached the server are restored from the device and sent.
  *
- * status: "saved" | "pending" | "saving" | "offline" | "failed"; pendingCount: answers kept on this
- * device that the server has not confirmed yet.
+ * status: "saved" | "pending" | "saving" | "offline" | "failed" ("offline" lasts until a save
+ * reaches the server again); pendingCount: answers kept on this device that the server has not
+ * confirmed yet.
  * onClosed(error) runs when the server refuses answers because the attempt is finished (409).
  */
 export function useAnswerSync({ attemptId, questions, onSaved, onClosed }) {

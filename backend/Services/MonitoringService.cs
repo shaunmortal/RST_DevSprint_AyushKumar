@@ -142,7 +142,8 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 Last = g.Max(l => l.RecordedAtUtc),
             })
             .ToListAsync(cancellationToken);
-        // Counted in the database: the clip videos themselves are never loaded here.
+        // Counted in the database: the clip videos themselves are never loaded here. The latest receive time,
+        // not the recorded span, tells whether video is still arriving: it is the server's clock, not the device's.
         var clips = await db
             .CameraClips.Where(c => c.Attempt.ExaminationId == examId)
             .GroupBy(c => c.AttemptId)
@@ -150,9 +151,10 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             {
                 AttemptId = g.Key,
                 Count = g.Count(),
-                Last = g.Max(c => c.RecordedToUtc),
+                Last = g.Max(c => c.ReceivedAtUtc),
             })
             .ToDictionaryAsync(c => c.AttemptId, cancellationToken);
+        var now = clock.GetUtcNow().UtcDateTime;
 
         return students.ConvertAll(student =>
         {
@@ -173,7 +175,8 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 CountByType(own.Select(e => (e.EventType, e.Count))),
                 own.Count == 0 ? null : own.Max(e => e.Last),
                 camera?.Count ?? 0,
-                camera?.Last
+                camera?.Last,
+                now
             );
         });
     }
