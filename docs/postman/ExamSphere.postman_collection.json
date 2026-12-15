@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "ExamSphere API",
-    "description": "ExamSphere - Online Examination & Monitoring System.\n\nRun the folders in order against a running API (see docs/HOW-TO-RUN.md). baseUrl and healthUrl must point to the same server. Tokens and ids are stored in collection variables automatically. Every run creates its own subject, questions and exams, so the collection can be run again. Includes negative cases: no token (401), wrong role (403), invalid input (400), starting an exam before its scheduled start (403) and submitting a finalized attempt (409).\n\nThe login endpoint allows 10 requests per minute per IP; wait a minute between full runs.",
+    "description": "ExamSphere - Online Examination & Monitoring System.\n\nRun the folders in order against a running API (see docs/HOW-TO-RUN.md). baseUrl and healthUrl must point to the same server. Tokens and ids are stored in collection variables automatically. Every run creates its own subject, questions and exams, so the collection can be run again. Includes negative cases: no token (401), wrong role (403), invalid input (400), starting an exam before its scheduled start or after its window closed (403) and submitting a finalized attempt (409). The window-closed check signs in as student2 and uses the ended exam from the demo seed data.\n\nThe login endpoint allows 10 requests per minute per IP; wait a minute between full runs.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -196,6 +196,47 @@
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
                   "pm.collectionVariables.set(\"studentToken\", pm.response.json().token);",
                   "pm.collectionVariables.set(\"studentId\", pm.response.json().user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as student2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"student2@examsphere.test\",\n  \"password\": \"Student@123\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"student2Token\", pm.response.json().token);"
                 ]
               }
             }
@@ -1239,6 +1280,168 @@
           ]
         },
         {
+          "name": "Get question",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/questions/{{questionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "questions",
+                "{{questionId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"The updated question with one correct option\", () => { const b = pm.response.json(); pm.expect(b.id).to.eql(Number(pm.collectionVariables.get(\"questionId\"))); pm.expect(b.text).to.include(\"compile-time constant\"); pm.expect(b.options.filter(o => o.isCorrect).length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create question to delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/questions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "questions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": {{subjectId}},\n  \"text\": \"Which C# collection stores key-value pairs?\",\n  \"marks\": 1,\n  \"difficulty\": \"Easy\",\n  \"options\": [\"Dictionary<TKey, TValue>\", \"List<T>\", \"Queue<T>\", \"Stack<T>\"],\n  \"correctOptionIndex\": 0\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"spareQuestionId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete question",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/questions/{{spareQuestionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "questions",
+                "{{spareQuestionId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get deleted question (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/questions/{{spareQuestionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "questions",
+                "{{spareQuestionId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Download question import template",
           "request": {
             "method": "GET",
@@ -1708,7 +1911,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Only the examiner's two questions\", () => pm.expect(pm.response.json().length).to.eql(2));"
+                  "pm.test(\"Only the examiner's four questions: two created, two imported from CSV\", () => pm.expect(pm.response.json().length).to.eql(4));"
                 ]
               }
             }
@@ -1883,6 +2086,276 @@
               }
             }
           ]
+        },
+        {
+          "name": "Create draft exam",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/exams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "exams"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman Draft Exam {{runId}}\",\n  \"description\": \"Created by the Postman collection\",\n  \"subjectId\": {{subjectId}},\n  \"questionIds\": [{{questionId}}, {{questionId2}}],\n  \"passingMarks\": 2,\n  \"startAt\": \"{{futureStart}}\",\n  \"endAt\": \"{{futureEnd}}\",\n  \"durationMinutes\": 30,\n  \"studentIds\": [],\n  \"isPublished\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"draftExamId\", pm.response.json().exam.id);",
+                  "pm.test(\"Unpublished and nobody assigned\", () => { const e = pm.response.json().exam; pm.expect(e.isPublished).to.eql(false); pm.expect(e.assignedCount).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update exam",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/exams/{{draftExamId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "exams",
+                "{{draftExamId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman Draft Exam {{runId}} (edited)\",\n  \"description\": \"Edited by the Postman collection\",\n  \"subjectId\": {{subjectId}},\n  \"questionIds\": [{{questionId2}}, {{questionId}}],\n  \"passingMarks\": 3,\n  \"startAt\": \"{{futureStart}}\",\n  \"endAt\": \"{{futureEnd}}\",\n  \"durationMinutes\": 45,\n  \"studentIds\": [],\n  \"isPublished\": false,\n  \"wrongAnswerPenalty\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Title, duration, marking and question order changed\", () => { const b = pm.response.json(); pm.expect(b.exam.title).to.include(\"(edited)\"); pm.expect(b.exam.durationMinutes).to.eql(45); pm.expect(b.exam.wrongAnswerPenalty).to.eql(1); pm.expect(b.questions.map(q => q.questionId)).to.eql([Number(pm.collectionVariables.get(\"questionId2\")), Number(pm.collectionVariables.get(\"questionId\"))]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assign students",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/exams/{{draftExamId}}/students",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "exams",
+                "{{draftExamId}}",
+                "students"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"studentIds\": [{{studentId}}]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"The student is assigned\", () => pm.expect(pm.response.json().students.map(s => s.id)).to.eql([Number(pm.collectionVariables.get(\"studentId\"))]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish exam",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/exams/{{draftExamId}}/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "exams",
+                "{{draftExamId}}",
+                "publish"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isPublished\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Published\", () => pm.expect(pm.response.json().exam.isPublished).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete exam",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/exams/{{draftExamId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "exams",
+                "{{draftExamId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get deleted exam (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/exams/{{draftExamId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "exams",
+                "{{draftExamId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -1963,6 +2436,89 @@
                 "exec": [
                   "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));",
                   "pm.test(\"Message: has not started yet\", () => pm.expect(pm.response.json().detail).to.include(\"has not started yet\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find an ended exam (student2)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/student/exams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "student",
+                "exams"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{student2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const ended = pm.response.json().find(e => e.status === \"Completed\" && e.attemptId === null);",
+                  "pm.test(\"An exam whose window closed, never started by student2 (seed data)\", () => pm.expect(ended).to.be.an(\"object\"));",
+                  "pm.test(\"It ended before the server time\", () => pm.expect(Date.parse(ended.endAtUtc)).to.be.below(Date.parse(pm.response.headers.get(\"Date\"))));",
+                  "pm.collectionVariables.set(\"endedExamId\", ended ? ended.examId : \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start exam after its window closed (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/student/exams/{{endedExamId}}/attempt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "student",
+                "exams",
+                "{{endedExamId}}",
+                "attempt"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{student2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Message: has ended\", () => pm.expect(pm.response.json().detail).to.include(\"has ended\"));"
                 ]
               }
             }
@@ -3510,6 +4066,10 @@
       "value": ""
     },
     {
+      "key": "student2Token",
+      "value": ""
+    },
+    {
       "key": "runId",
       "value": ""
     },
@@ -3538,11 +4098,23 @@
       "value": ""
     },
     {
+      "key": "spareQuestionId",
+      "value": ""
+    },
+    {
       "key": "examId",
       "value": ""
     },
     {
       "key": "upcomingExamId",
+      "value": ""
+    },
+    {
+      "key": "draftExamId",
+      "value": ""
+    },
+    {
+      "key": "endedExamId",
       "value": ""
     },
     {

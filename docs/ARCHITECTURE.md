@@ -98,6 +98,12 @@ The browser's clock can be wrong or changed by the student, so it is never trust
   clock back mid-exam cannot add time, and a laptop sleep still counts. It is **display only**: when it reaches zero the
   page first asks the server for its time (resuming the attempt), so a device clock set forward cannot end an attempt
   early; with time left the countdown is corrected and carries on.
+- Times are **stored in UTC** (`timestamptz`) and the API returns UTC. The React app shows them, and reads the exam
+  form's date-time inputs, in **one configured time zone**: `REACT_APP_TIME_ZONE` (an IANA name such as `Asia/Kolkata`),
+  or the browser's zone when it is empty or invalid, so everyone sees the same clock whatever their laptop is set to.
+  `src/utils/timeZone.js` converts with the offset in force on each date, so a daylight-saving change before the exam
+  does not shift it. Like the browser's own local time, a time skipped when clocks go forward moves forward by the jump
+  and a time that happens twice means the first one. The conversions are unit tested (`npm test`).
 - An examiner edit, unpublish or delete locks the exam row (`FOR UPDATE`), and a student start holds a shared lock
   (`FOR SHARE`) from its window check to its insert. An edit made at the same moment as a start therefore waits for it
   and then sees the attempt (the exam is frozen), or the start waits and reads the new window. No student can keep a
@@ -293,6 +299,11 @@ and the page re-reads `GET /api/monitoring/exams/{examId}`.
 - Same error message for unknown email and wrong password; rate limits on login (per IP) and on the endpoints an exam
   page calls repeatedly (per student).
 - JWT secret is read from the environment and must be at least 32 characters; the app refuses to start otherwise.
+- The React app keeps the JWT in `sessionStorage`, not `localStorage`: it is dropped when the tab is closed instead of
+  staying on a shared computer for 8 hours, and each tab signs in on its own, so an admin and a student can be shown
+  side by side. Like any browser storage it is readable by the page's own scripts, so XSS is stopped at the source:
+  React escapes all output and the app never injects raw HTML. Unsent answers stay in `localStorage` on purpose, so
+  they survive a browser crash.
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
@@ -330,15 +341,16 @@ and the page re-reads `GET /api/monitoring/exams/{examId}`.
 
 ## Frontend structure
 
-| Folder / file         | Purpose                                                                                                          |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message |
-| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                    |
-| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                |
-| `src/hooks/`          | `useApi` data loading, exam hooks (monitoring, face checks, answers, review marks, countdown), live monitor hub  |
-| `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests                            |
-| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                             |
-| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                                                |
+| Folder / file           | Purpose                                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/api/client.js`     | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message |
+| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                    |
+| `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                |
+| `src/hooks/`            | `useApi` data loading, exam hooks (monitoring, face checks, answers, review marks, countdown), live monitor hub  |
+| `src/proctoring/`       | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests                            |
+| `src/pages/`            | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                             |
+| `src/utils/timeZone.js` | Configured time zone; UTC ↔ exam form date-time inputs, unit tested in `timeZone.test.js`                        |
+| `src/utils/format.js`   | Date, time and number formatting in the configured time zone                                                     |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.

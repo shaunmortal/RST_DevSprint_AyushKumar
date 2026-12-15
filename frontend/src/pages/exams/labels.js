@@ -1,5 +1,7 @@
 // Display labels and small helpers shared by the exam, results and activity pages.
 
+import { TIME_ZONE } from "../../utils/timeZone.js";
+
 export const EVENT_LABELS = {
   TabHidden: "Tab switch",
   WindowBlur: "Focus lost",
@@ -61,7 +63,10 @@ export const FINISHED_ATTEMPT_BADGES = {
 export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "danger" };
 
 /** Time of day with seconds ("10:42:30 AM") for the live monitor and camera clips. */
-export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
+  timeStyle: "medium",
+  timeZone: TIME_ZONE,
+});
 
 export const REVIEW_NOTE =
   "Monitoring is best-effort. Browser events, face and phone checks and the review priority are review signals only: they never change marks and do not prove cheating.";

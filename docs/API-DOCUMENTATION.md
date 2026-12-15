@@ -324,7 +324,7 @@ Examiners manage their own exams; admins can see and manage all exams, and creat
 | PUT    | `/exams/{id}/students`        | Admin, Examiner | Replace assigned students `{ studentIds: [..] }`              |
 | PATCH  | `/exams/{id}/publish`         | Admin, Examiner | `{ "isPublished": true }`                                     |
 | PATCH  | `/exams/{id}/results-publish` | Admin, Examiner | `{ "isPublished": true }` - students can see their marks      |
-| DELETE | `/exams/{id}`                 | Admin, Examiner | Delete (only before the first attempt)                        |
+| DELETE | `/exams/{id}`                 | Admin, Examiner | Delete (`204`, only before the first attempt)                 |
 
 `POST /exams`
 
@@ -529,12 +529,13 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
 webcam stopped or could not be started), `ConnectionLost` (the device had no connection; `durationSeconds` is how long
-it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed),
-and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`, `LookingAway`, `PhoneDetected`
-and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason). Only for your own attempt while
-it is in progress (`404` / `409` otherwise). The server stores its own receive time. `ExaminerWarning` and
-`ExaminerEndedAttempt` are written by the server for the examiner's actions; posting them returns `400`, as does any
-value that is not an event type name (a number such as `99`, or a list of names such as `"Cut, Paste"`).
+it lasted, sent once it is back online), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark
+or the paper lock removed; `details` says what), and from the AI face and phone checks of camera exams: `FaceMissing`,
+`MultipleFaces`, `LookingAway`, `PhoneDetected` and `FaceCheckOff` (the checks could not run on the device; `details`
+gives the reason). Only for your own attempt while it is in progress (`404` / `409` otherwise). The server stores its
+own receive time. `ExaminerWarning` and `ExaminerEndedAttempt` are written by the server for the examiner's actions;
+posting them returns `400`, as does any value that is not an event type name (a number such as `99`, or a list of names
+such as `"Cut, Paste"`).
 
 The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
 long the condition had lasted by then. No picture is sent:

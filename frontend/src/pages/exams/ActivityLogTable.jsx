@@ -1,7 +1,12 @@
+import { TIME_ZONE } from "../../utils/timeZone.js";
 import { EVENT_LABELS } from "./labels.js";
 
 // Activity needs seconds, so this uses its own format instead of formatDateTime.
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+const timeFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "medium",
+  timeZone: TIME_ZONE,
+});
 
 function formatTime(utc) {
   return utc ? timeFormat.format(new Date(utc)) : "—";

@@ -4,6 +4,7 @@ import { useAuth } from "../auth/authContext.js";
 import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { formatDateTime } from "../utils/format.js";
+import { TIME_ZONE } from "../utils/timeZone.js";
 
 function ExamTable({ exams, showCreator }) {
   return (
@@ -64,16 +65,14 @@ export default function ExamsPage() {
   const { user } = useAuth();
   const isExaminer = user.role === "Examiner";
   const { data: exams, error, loading } = useApi("/exams");
+  const scope = isExaminer ? "Exams you have created." : "All exams in the system.";
 
   if (loading) {
     return <Loading />;
   }
   return (
     <>
-      <PageHeader
-        title="Exams"
-        subtitle={isExaminer ? "Exams you have created." : "All exams in the system."}
-      >
+      <PageHeader title="Exams" subtitle={`${scope} Times in ${TIME_ZONE}.`}>
         <Link to="/exams/new" className="btn btn-primary">
           Create exam
         </Link>
