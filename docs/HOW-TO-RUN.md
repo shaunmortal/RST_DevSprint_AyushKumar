@@ -26,6 +26,9 @@ git clone https://github.com/shaunmortal/RST_DevSprint_AyushKumar.git
 cd RST_DevSprint_AyushKumar
 ```
 
+If Git says `Repository not found`, sign in with a GitHub account that has access to the repository, or use
+**Code > Download ZIP** on GitHub.
+
 ## 3. Database
 
 Only a running PostgreSQL server and a user that can create databases are needed. **The API creates the `invigilo`
@@ -147,7 +150,7 @@ tests need a PostgreSQL server and a user that can create databases, given in `T
 database name in it does not matter). Without that variable they are reported as skipped and only the unit tests run.
 
 ```bash
-export TEST_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>"
+export TEST_DATABASE_CONNECTION_STRING='Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>'
 # or reuse the connection string saved in user secrets (step 4), without printing it:
 export TEST_DATABASE_CONNECTION_STRING="$(cd backend && dotnet user-secrets list | sed -n 's/^DATABASE_CONNECTION_STRING = //p')"
 
@@ -174,7 +177,7 @@ Stop the API of step 5 first if it runs from the same folder: the run builds the
 and Windows cannot replace files that are in use.
 
 ```bash
-export E2E_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Database=invigilo_e2e;Username=postgres;Password=<your-postgres-password>"
+export E2E_DATABASE_CONNECTION_STRING='Host=localhost;Port=5432;Database=invigilo_e2e;Username=postgres;Password=<your-postgres-password>'
 # or reuse the connection string saved in user secrets (step 4) with another database name, without printing it:
 export E2E_DATABASE_CONNECTION_STRING="$(cd backend && dotnet user-secrets list | sed -n 's/^DATABASE_CONNECTION_STRING = //p' | sed -E 's/Database=[^;]*/Database=invigilo_e2e/')"
 
@@ -213,7 +216,8 @@ are in [BENCHMARKS.md](BENCHMARKS.md).
 ## 11. Run with Docker
 
 A **local demo setup, not a production deployment**: one command builds and starts PostgreSQL 18, the API and the web
-app. Only Docker with Compose v2 is needed (Docker Desktop, or Colima on macOS). In the repository root:
+app. Only Docker with Compose v2 is needed (Docker Desktop, or Colima on macOS), and it must be running: `docker info`
+shows no error. In the repository root:
 
 ```bash
 printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > .env
@@ -261,37 +265,40 @@ depends on those keys.
 
 ## Troubleshooting
 
-| Problem                                                        | Fix                                                                                                                                              |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DATABASE_CONNECTION_STRING is not set` on start               | Create `backend/.env` (step 4) or set the user secret.                                                                                           |
-| `JWT_SECRET must be set and at least 32 characters long`       | Use a longer secret, e.g. `openssl rand -base64 48`.                                                                                             |
-| `role "postgres" does not exist`                               | Set `Username=` in the connection string to your PostgreSQL user (Homebrew: your macOS account name).                                            |
-| `password authentication failed for user "postgres"`           | Wrong password in the connection string. Test it with `psql -U postgres -h localhost`.                                                           |
-| `Connection refused` on port 5432                              | PostgreSQL is not running. Start the service (pgAdmin, `brew services start postgresql`, or the Windows service).                                |
-| `A compatible .NET SDK was not found`                          | Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Other versions can stay installed.                                 |
-| `Repository not found` on `git clone`                          | The repository is private: sign in to GitHub with an account that has access to it.                                                              |
-| `npm.ps1 cannot be loaded because running scripts is disabled` | Windows PowerShell: type `npm.cmd` instead of `npm`, or use Git Bash.                                                                            |
-| `Port 5173 is already in use`                                  | Another project's web server is running. Stop it, then run `npm run dev` again: the API accepts only this address.                               |
-| `Failed to bind to address http://127.0.0.1:5080`              | Another program uses the port. Stop it, or set another `API_PORT` in `backend/.env` and the same port in `REACT_APP_API_URL` in `frontend/.env`. |
-| Address already in use on 5000                                 | macOS AirPlay Receiver uses port 5000; the API uses 5080 by default. Change `API_PORT` if 5080 is also taken.                                    |
-| Browser shows "Cannot reach the server"                        | Start the API and check `REACT_APP_API_URL` in `frontend/.env`; restart `npm run dev` after changing it.                                         |
-| CORS error in the browser console                              | `FRONTEND_ORIGIN` must match the address of the React app exactly (scheme, host and port).                                                       |
-| `429 Too Many Requests` on login                               | More than 10 logins per minute from one IP. Wait a minute, or raise `RateLimits__LoginPerMinute`.                                                |
-| Logged out right after a deactivation or new role or password  | Expected: tokens are re-checked against the database on every request.                                                                           |
-| `dotnet ef` not found                                          | Run `dotnet tool restore` in the repository root.                                                                                                |
-| `ANTHROPIC_API_KEY is not set` on start                        | Set `ANTHROPIC_API_KEY` in `backend/.env`, or remove the `AiProctoring__Enabled` setting.                                                        |
-| `The Anthropic API rejected the API key` in the log            | Check `ANTHROPIC_API_KEY`, then restart the API: the AI review pauses until a restart. Exams are not affected.                                   |
-| "Face check unavailable" on a camera exam                      | Allow `storage.googleapis.com`: the face and phone models could not download. The exam still works.                                              |
-| System check: camera or microphone "permission denied"         | Allow both for the site (the icon left of the address bar, or the browser's site settings), then reload the page.                                |
-| macOS: the browser is never allowed the camera or microphone   | System Settings > Privacy & Security > Camera (and Microphone): turn the browser on, then restart the browser.                                   |
-| System check: no camera or no microphone found                 | Connect the device, or choose it in the browser's site settings. A camera exam cannot start without both.                                        |
-| System check: the camera or microphone is in use               | Close other apps or tabs that use it (video calls, a second exam tab), then reload the page.                                                     |
-| Camera and microphone never start on another computer          | Browsers allow them only on `https://` or `http://localhost`: serve the app over HTTPS.                                                          |
-| Integration tests are reported as skipped                      | Set `TEST_DATABASE_CONNECTION_STRING` (step 7, Integration tests).                                                                               |
-| An `invigilo_it_...` database was left behind                  | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                                               |
-| A user reports an error                                        | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.                                     |
-| Docker: `required variable ... is missing a value`             | Create `.env` in the repository root with both secrets (section 11).                                                                             |
-| Docker: `dependency failed to start`                           | `docker compose logs api` shows why the API stopped, e.g. a `JWT_SECRET` shorter than 32 characters.                                             |
-| Docker: `password authentication failed` in the API log        | The volume keeps the first password: run `docker compose down -v` (deletes the data) and start again.                                            |
-| Docker: `port is already allocated`                            | Set `DOCKER_API_PORT` or `DOCKER_WEB_PORT` in `.env`, then run `docker compose up --build --wait`.                                               |
-| Docker: the web app cannot reach the API                       | Open `http://localhost:3000`, not `127.0.0.1`: the API allows only that origin (CORS).                                                           |
+| Problem                                                                                 | Fix                                                                                                                                              |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_CONNECTION_STRING is not set` on start                                        | Create `backend/.env` (step 4) or set the user secret.                                                                                           |
+| `JWT_SECRET must be set and at least 32 characters long`                                | Use a longer secret, e.g. `openssl rand -base64 48`.                                                                                             |
+| `role "postgres" does not exist`                                                        | Set `Username=` in the connection string to your PostgreSQL user (Homebrew: your macOS account name).                                            |
+| `password authentication failed for user "postgres"`                                    | Wrong password in the connection string. Test it with `psql -U postgres -h localhost`.                                                           |
+| `Format of the initialization string does not conform`                                  | The password contains `;` or starts with a quote. Put it in single quotes in the connection string: `Password='my;password'`.                    |
+| `Connection refused` on port 5432                                                       | PostgreSQL is not running. Start the service (pgAdmin, `brew services start postgresql`, or the Windows service).                                |
+| `A compatible .NET SDK was not found`                                                   | Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Other versions can stay installed.                                 |
+| `Repository not found` on `git clone`                                                   | The repository is private: sign in to GitHub with an account that has access to it.                                                              |
+| `npm.ps1 cannot be loaded because running scripts is disabled`                          | Windows PowerShell: type `npm.cmd` instead of `npm`, or use Git Bash.                                                                            |
+| `Port 5173 is already in use`                                                           | Another project's web server is running. Stop it, then run `npm run dev` again: the API accepts only this address.                               |
+| `Failed to bind to address http://127.0.0.1:5080`                                       | Another program uses the port. Stop it, or set another `API_PORT` in `backend/.env` and the same port in `REACT_APP_API_URL` in `frontend/.env`. |
+| Address already in use on 5000                                                          | macOS AirPlay Receiver uses port 5000; the API uses 5080 by default. Change `API_PORT` if 5080 is also taken.                                    |
+| Browser shows "Cannot reach the server"                                                 | Start the API and check `REACT_APP_API_URL` in `frontend/.env`; restart `npm run dev` after changing it.                                         |
+| CORS error in the browser console                                                       | `FRONTEND_ORIGIN` must match the address of the React app exactly (scheme, host and port).                                                       |
+| `429 Too Many Requests` on login                                                        | More than 10 logins per minute from one IP. Wait a minute, or raise `RateLimits__LoginPerMinute`.                                                |
+| Logged out right after a deactivation or new role or password                           | Expected: tokens are re-checked against the database on every request.                                                                           |
+| `dotnet ef` not found                                                                   | Run `dotnet tool restore` in the repository root.                                                                                                |
+| `ANTHROPIC_API_KEY is not set` on start                                                 | Set `ANTHROPIC_API_KEY` in `backend/.env`, or remove the `AiProctoring__Enabled` setting.                                                        |
+| `The Anthropic API rejected the API key` in the log                                     | Check `ANTHROPIC_API_KEY`, then restart the API: the AI review pauses until a restart. Exams are not affected.                                   |
+| "Face check unavailable" on a camera exam                                               | Allow `storage.googleapis.com`: the face and phone models could not download. The exam still works.                                              |
+| System check: camera or microphone "permission denied"                                  | Allow both for the site (the icon left of the address bar, or the browser's site settings), then reload the page.                                |
+| macOS: the browser is never allowed the camera or microphone                            | System Settings > Privacy & Security > Camera (and Microphone): turn the browser on, then restart the browser.                                   |
+| System check: no camera or no microphone found                                          | Connect the device, or choose it in the browser's site settings. A camera exam cannot start without both.                                        |
+| System check: the camera or microphone is in use                                        | Close other apps or tabs that use it (video calls, a second exam tab), then reload the page.                                                     |
+| Camera and microphone never start on another computer                                   | Browsers allow them only on `https://` or `http://localhost`: serve the app over HTTPS.                                                          |
+| Integration tests are reported as skipped                                               | Set `TEST_DATABASE_CONNECTION_STRING` (step 7, Integration tests).                                                                               |
+| An `invigilo_it_...` database was left behind                                           | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                                               |
+| A user reports an error                                                                 | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.                                     |
+| Docker: `required variable ... is missing a value`                                      | Create `.env` in the repository root with both secrets (section 11).                                                                             |
+| Docker: `Cannot connect to the Docker daemon`, or the pipe `docker_engine` is not found | Docker is not running. Start Docker Desktop (or `colima start`) and wait until it is ready.                                                      |
+| Docker: `unexpected character ... in variable name`                                     | PowerShell's `>` saved `.env` as UTF-16. Delete the file and use the PowerShell line of section 11.                                              |
+| Docker: `dependency failed to start`                                                    | `docker compose logs api` shows why the API stopped, e.g. a `JWT_SECRET` shorter than 32 characters.                                             |
+| Docker: `password authentication failed` in the API log                                 | The volume keeps the first password: run `docker compose down -v` (deletes the data) and start again.                                            |
+| Docker: `port is already allocated` or `Ports are not available`                        | Set `DOCKER_API_PORT` or `DOCKER_WEB_PORT` in `.env`, then run `docker compose up --build --wait`.                                               |
+| Docker: the web app cannot reach the API                                                | Open `http://localhost:3000`, not `127.0.0.1`: the API allows only that origin (CORS).                                                           |
