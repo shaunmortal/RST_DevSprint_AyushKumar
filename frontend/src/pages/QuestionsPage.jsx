@@ -5,7 +5,7 @@ import { useAuth } from "../auth/authContext.js";
 import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { QuestionFormModal } from "./admin/QuestionFormModal.jsx";
-import { QuestionImportModal } from "./admin/QuestionImportModal.jsx";
+import { CsvImportModal } from "./admin/CsvImportModal.jsx";
 import { ConfirmModal } from "./admin/forms.jsx";
 import { DIFFICULTIES, OPTION_LETTERS, withQuery } from "./admin/helpers.js";
 import { DIFFICULTY_TONES } from "./exams/labels.js";
@@ -119,8 +119,8 @@ export default function QuestionsPage() {
     setDialog(null);
     reload();
   }
-  function handleImported(count) {
-    setNotice(`Imported ${count} ${count === 1 ? "question" : "questions"}.`);
+  function handleImported(message) {
+    setNotice(message);
     handleSaved();
   }
 
@@ -210,7 +210,16 @@ export default function QuestionsPage() {
         />
       )}
       {dialog?.mode === "import" && (
-        <QuestionImportModal onClose={close} onImported={handleImported} />
+        <CsvImportModal
+          path="/questions/import"
+          item="question"
+          maxRows={500}
+          onClose={close}
+          onImported={handleImported}
+        >
+          One question per row, below the column headings of the template. Subjects must already
+          exist; the correct option is a letter from A to D.
+        </CsvImportModal>
       )}
       {dialog?.mode === "delete" && (
         <ConfirmModal

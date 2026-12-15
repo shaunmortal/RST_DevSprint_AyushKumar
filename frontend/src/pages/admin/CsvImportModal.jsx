@@ -1,22 +1,11 @@
 import { useState } from "react";
 
 import { api } from "../../api/client.js";
+import { countLabel } from "../../utils/format.js";
 import { DownloadButton } from "./DownloadButton.jsx";
+import { csvFileError } from "./csvFile.js";
 import { Field, FormModal } from "./forms.jsx";
 import { useAction } from "./helpers.js";
-
-// Mirrors MaxImportBytes in backend/Controllers/QuestionsController.cs.
-const MAX_FILE_BYTES = 1024 * 1024;
-
-function fileError(file) {
-  if (!file) {
-    return "Choose a CSV file.";
-  }
-  if (!file.name.toLowerCase().endsWith(".csv")) {
-    return "Only .csv files can be imported.";
-  }
-  return file.size > MAX_FILE_BYTES ? "The file must be at most 1 MB." : undefined;
-}
 
 /** The problems the server found, by line of the file. */
 function RowErrors({ rowErrors }) {
@@ -44,31 +33,42 @@ function RowErrors({ rowErrors }) {
   );
 }
 
-/** Uploads a CSV file of questions. If any row is invalid nothing is imported and the problems are listed. */
-export function QuestionImportModal({ onClose, onImported }) {
+/**
+ * Uploads a CSV file to `path`, e.g. "/questions/import"; its empty template is served below that path. `item` is
+ * what one row holds, e.g. "question", and `children` explains the columns. If any row is invalid nothing is
+ * imported and the problems are listed; otherwise `onImported` gets the message to show.
+ */
+export function CsvImportModal({ path, item, maxRows, onClose, onImported, children }) {
   const [file, setFile] = useState(null);
   const [fileProblem, setFileProblem] = useState();
+  const [failures, setFailures] = useState(0);
   const { run, busy, error } = useAction();
   const rowErrors = error?.problem?.rowErrors ?? [];
 
-  function handleSubmit() {
-    const problem = fileError(file);
+  async function handleSubmit() {
+    const problem = csvFileError(file);
     setFileProblem(problem);
     if (problem) {
       return;
     }
     const body = new FormData();
     body.append("file", file);
-    run(async () => {
-      const result = await api("/questions/import", { method: "POST", body });
-      onImported(result.importedCount);
+    const imported = await run(async () => {
+      const result = await api(path, { method: "POST", body });
+      onImported(`Imported ${countLabel(result.importedCount, item)}.`);
     });
+    if (!imported) {
+      // Empties the file input, so the corrected file is chosen again: a browser cannot read a file
+      // that was changed after it was chosen.
+      setFile(null);
+      setFailures((count) => count + 1);
+    }
   }
 
   return (
     <FormModal
-      formId="question-import-form"
-      title="Import questions from CSV"
+      formId="csv-import-form"
+      title={`Import ${item}s from CSV`}
       error={error}
       busy={busy}
       submitLabel="Import"
@@ -76,23 +76,23 @@ export function QuestionImportModal({ onClose, onImported }) {
       onClose={onClose}
     >
       <p className="muted">
-        One question per row, below the column headings of the template. Subjects must already
-        exist; the correct option is a letter from A to D. In Excel, save the file as &quot;CSV
-        UTF-8&quot;. If any row has a problem, no questions are imported.
+        {children} In Excel, save the file as &quot;CSV UTF-8&quot;. If any row has a problem,
+        nothing is imported.
       </p>
       <div>
-        <DownloadButton path="/questions/import/template" className="btn btn-sm">
+        <DownloadButton path={`${path}/template`} className="btn btn-sm">
           Download template
         </DownloadButton>
       </div>
       <Field
-        id="question-import-file"
+        id="csv-import-file"
         label="CSV file"
         error={fileProblem}
-        hint="At most 1 MB and 500 questions."
+        hint={`At most 1 MB and ${countLabel(maxRows, item)}.`}
       >
         {(props) => (
           <input
+            key={failures}
             {...props}
             type="file"
             accept=".csv,text/csv"
