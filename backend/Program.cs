@@ -57,6 +57,7 @@ builder.Services.AddScoped<ResultService>();
 builder.Services.AddScoped<AttemptFinalizer>();
 builder.Services.AddScoped<AttemptService>();
 builder.Services.AddScoped<MonitoringService>();
+builder.Services.AddScoped<CameraClipService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
 
@@ -85,9 +86,10 @@ else
 }
 
 app.UseCors();
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+// After authentication, so limits can be counted per logged-in user.
+app.UseRateLimiter();
 
 app.MapControllers();
 

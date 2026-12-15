@@ -118,6 +118,7 @@ public static class DbSeeder
                 StartAtUtc = start,
                 EndAtUtc = end,
                 DurationMinutes = minutes,
+                RequireCamera = true,
                 IsPublished = true,
                 CreatedAtUtc = now,
                 Questions = questions

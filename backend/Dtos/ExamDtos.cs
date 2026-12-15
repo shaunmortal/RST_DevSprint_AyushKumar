@@ -16,7 +16,8 @@ public sealed record ExamRequest(
     [Required] DateTimeOffset? EndAt,
     [Range(1, 1440)] int? DurationMinutes,
     IReadOnlyList<int>? StudentIds,
-    bool IsPublished
+    bool IsPublished,
+    bool RequireCamera
 );
 
 public sealed record AssignStudentsRequest([Required] IReadOnlyList<int> StudentIds);
@@ -33,6 +34,7 @@ public sealed record ExamSummaryDto(
     DateTime StartAtUtc,
     DateTime EndAtUtc,
     int? DurationMinutes,
+    bool RequireCamera,
     int TotalMarks,
     int PassingMarks,
     int QuestionCount,

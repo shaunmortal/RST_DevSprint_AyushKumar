@@ -43,7 +43,21 @@ public sealed record StudentMonitorDto(
     int AnsweredCount,
     int QuestionCount,
     IReadOnlyDictionary<ActivityType, int> EventCounts,
-    DateTime? LastEventAtUtc
+    DateTime? LastEventAtUtc,
+    int CameraClipCount,
+    DateTime? LastCameraClipAtUtc
+);
+
+/// <summary>An uploaded camera clip. The times are the recording span as accepted by the server.</summary>
+public sealed record UploadCameraClipResponse(long Id, DateTime RecordedFromUtc, DateTime RecordedToUtc, int SizeBytes);
+
+/// <summary>A camera clip in the examiner's list, without the video (fetched one clip at a time).</summary>
+public sealed record CameraClipDto(
+    long Id,
+    DateTime RecordedFromUtc,
+    DateTime RecordedToUtc,
+    int SizeBytes,
+    string ContentType
 );
 
 public sealed record ExamStatsDto(

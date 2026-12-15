@@ -37,6 +37,9 @@ public class Examination
     /// <summary>Students can see their result only after the examiner publishes results.</summary>
     public bool ResultsPublished { get; set; }
 
+    /// <summary>Students must keep their webcam on; the browser uploads short clips for the examiner.</summary>
+    public bool RequireCamera { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public List<ExamQuestion> Questions { get; set; } = [];

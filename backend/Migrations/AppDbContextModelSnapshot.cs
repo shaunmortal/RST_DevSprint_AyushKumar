@@ -22,6 +22,45 @@ namespace ExamSphere.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ExamSphere.Api.Models.CameraClip", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AttemptId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("RecordedFromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("RecordedToUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AttemptId", "RecordedFromUtc");
+
+                    b.ToTable("CameraClips");
+                });
+
             modelBuilder.Entity("ExamSphere.Api.Models.ExamActivityLog", b =>
                 {
                     b.Property<long>("Id")
@@ -217,6 +256,9 @@ namespace ExamSphere.Api.Migrations
 
                     b.Property<int>("PassingMarks")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("RequireCamera")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("ResultsPublished")
                         .HasColumnType("boolean");
@@ -419,6 +461,17 @@ namespace ExamSphere.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("ExamSphere.Api.Models.CameraClip", b =>
+                {
+                    b.HasOne("ExamSphere.Api.Models.ExamAttempt", "Attempt")
+                        .WithMany()
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Attempt");
                 });
 
             modelBuilder.Entity("ExamSphere.Api.Models.ExamActivityLog", b =>

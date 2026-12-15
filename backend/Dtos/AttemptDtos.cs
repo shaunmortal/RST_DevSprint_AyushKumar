@@ -15,6 +15,7 @@ public sealed record StudentExamDto(
     DateTime StartAtUtc,
     DateTime EndAtUtc,
     int? DurationMinutes,
+    bool RequireCamera,
     int TotalMarks,
     int PassingMarks,
     int QuestionCount,
@@ -49,6 +50,7 @@ public sealed record AttemptDto(
     DateTime StartedAtUtc,
     DateTime DeadlineUtc,
     DateTime ServerNowUtc,
+    bool RequireCamera,
     IReadOnlyList<AttemptQuestionDto> Questions
 );
 

@@ -25,6 +25,8 @@ public sealed partial class ApiExceptionHandler(
         var (status, detail) = exception switch
         {
             ApiException api => (api.StatusCode, api.Message),
+            // Raised by the server while reading a request body, e.g. 413 when it is above [RequestSizeLimit].
+            BadHttpRequestException badRequest => (badRequest.StatusCode, badRequest.Message),
             DbUpdateConcurrencyException => (
                 StatusCodes.Status409Conflict,
                 "This record was changed by another request. Refresh and try again."

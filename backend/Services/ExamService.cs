@@ -205,6 +205,7 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         exam.StartAtUtc = startUtc;
         exam.EndAtUtc = endUtc;
         exam.DurationMinutes = request.DurationMinutes;
+        exam.RequireCamera = request.RequireCamera;
         exam.PassingMarks = request.PassingMarks;
         exam.TotalMarks = totalMarks;
         SyncQuestions(exam, questions);
@@ -362,6 +363,7 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
                 Exam.StartAtUtc,
                 Exam.EndAtUtc,
                 Exam.DurationMinutes,
+                Exam.RequireCamera,
                 Exam.TotalMarks,
                 Exam.PassingMarks,
                 QuestionCount,
