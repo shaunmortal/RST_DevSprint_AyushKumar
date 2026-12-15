@@ -99,7 +99,7 @@ public sealed class AttemptService(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // Shared lock on the exam row from the window check to the insert. Starts do not block each
-        // other; an examiner edit (FOR UPDATE, see ExamService.EnsureNoAttemptsAsync) waits for it.
+        // other; an examiner change (FOR UPDATE, see ExamService.LockExamAsync) waits for it.
         await db.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM \"Examinations\" WHERE \"Id\" = {examId} FOR SHARE",
             cancellationToken
@@ -155,6 +155,12 @@ public sealed class AttemptService(
         CancellationToken cancellationToken
     )
     {
+        // Model validation does not look inside the list, so refuse a null item before taking any lock.
+        if (request.Answers.Any(a => a is null))
+        {
+            throw ApiException.BadRequest("Each answer must be an object with a questionId.");
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var attempt = await LockOpenAttemptAsync(attemptId, studentId, transaction, cancellationToken);
         await ValidateAnswersAsync(attempt.ExaminationId, request.Answers, cancellationToken);

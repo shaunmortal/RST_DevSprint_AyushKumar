@@ -37,6 +37,18 @@ public abstract class IntegrationTest(ApiFactory api)
     protected Task<LoggedInUser> StudentAsync(int number) =>
         api.LoginAsync($"student{number}@examsphere.test", StudentPassword);
 
+    /// <summary>The admin creates a new account with this role, and it logs in.</summary>
+    protected async Task<LoggedInUser> NewUserAsync(UserRole role)
+    {
+        const string password = "NewUser@123";
+        var email = $"new-{Guid.NewGuid():N}@examsphere.test";
+        var admin = (await AdminAsync()).Client;
+        await admin
+            .PostAsJsonAsync("api/users", new CreateUserRequest($"New {role}", email, password, role), ApiJson.Options)
+            .ReadAsync<UserDto>();
+        return await api.LoginAsync(email, password);
+    }
+
     /// <summary>
     /// The examiner creates and publishes, at 09:00, an exam open from 10:00 to 11:00 with three new
     /// questions worth 2, 3 and 5 marks (10 in total, <see cref="PassingMarks"/> to pass).

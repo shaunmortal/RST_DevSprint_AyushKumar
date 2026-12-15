@@ -21,7 +21,8 @@ public sealed class SubjectsController(SubjectService subjectService) : Controll
     public async Task<ActionResult<SubjectDto>> Create(SubjectRequest request, CancellationToken cancellationToken)
     {
         var subject = await subjectService.CreateAsync(request, cancellationToken);
-        return Created($"/api/subjects/{subject.Id}", subject);
+        // No Location header: there is no GET /api/subjects/{id}; clients read the list.
+        return StatusCode(StatusCodes.Status201Created, subject);
     }
 
     [HttpPut("{id:int}")]

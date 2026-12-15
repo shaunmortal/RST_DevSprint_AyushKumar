@@ -26,8 +26,10 @@ public sealed class RateLimitOptions
     public int CameraClipsPerMinute { get; set; } = 12;
 
     /// <summary>
-    /// Answer saves per student. The exam page saves 0.8 s after the last click and one request at a time, so one tab
-    /// sends at most about 75 a minute even when clicking non-stop; 120 leaves room for a second tab and retries.
+    /// Answer saves per student. Answers are saved 0.8 s after the last click, one request at a time, but each
+    /// review-mark change is sent at once on its own, and "Mark for Review &amp; Next" saves without the delay. A
+    /// student clicking that about three times a second can pass 120 within a minute; a refused save is retried
+    /// every 5 s until the window resets.
     /// </summary>
     [Range(1, int.MaxValue, ErrorMessage = PositiveNumberMessage)]
     public int AnswerSavesPerMinute { get; set; } = 120;

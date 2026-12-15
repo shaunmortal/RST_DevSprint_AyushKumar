@@ -6,7 +6,7 @@
 | ---------- | ------------------------------ | ------------------ |
 | .NET SDK   | 10.0 (pinned in `global.json`) | `dotnet --version` |
 | PostgreSQL | 14 or newer (tested on 18)     | `psql --version`   |
-| Node.js    | 20 or newer (tested on 24+)    | `node --version`   |
+| Node.js    | 22.22 or newer (tested on 24+) | `node --version`   |
 | npm        | 10 or newer                    | `npm --version`    |
 | Git        | any recent version             | `git --version`    |
 

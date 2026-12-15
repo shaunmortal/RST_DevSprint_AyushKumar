@@ -28,11 +28,8 @@ public sealed class ResultService(AppDbContext db)
         CancellationToken cancellationToken
     )
     {
-        var results = db.ExamResults.AsQueryable();
-        if (user.Role != UserRole.Admin)
-        {
-            results = results.Where(r => r.Attempt.Examination.CreatedById == user.Id);
-        }
+        var visibleExamIds = db.Examinations.VisibleTo(user).Select(e => e.Id);
+        var results = db.ExamResults.Where(r => visibleExamIds.Contains(r.Attempt.ExaminationId));
         if (examId is not null)
         {
             var examVisible = await db.Examinations.VisibleTo(user).AnyAsync(e => e.Id == examId, cancellationToken);
