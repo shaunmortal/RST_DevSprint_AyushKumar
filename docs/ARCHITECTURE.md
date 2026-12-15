@@ -53,7 +53,8 @@ All services are registered with **dependency injection** in `Program.cs` (scope
 
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
   the token is also checked against the database, so a **deactivated user or a changed role is rejected immediately**,
-  even with a token that has not expired yet.
+  even with a token that has not expired yet. A login with an unknown email still verifies a password hash, so it
+  takes as long as a wrong password and response times do not reveal which emails have an account.
 - **Authorization**: role-based (`Admin`, `Examiner`, `Student`) on every controller, plus **ownership checks in the
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
   Objects owned by someone else return **404**, so their existence is not revealed. Every exam belongs to an examiner,

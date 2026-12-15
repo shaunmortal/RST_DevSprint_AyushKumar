@@ -111,6 +111,8 @@ Validation error (400) lists the invalid fields:
 ```
 
 Errors: `400` invalid email format / missing password, `401` "Invalid email or password.", `403` deactivated account, `429`.
+An unknown email and a wrong password get the same `401` and take the same time (the password is checked against a
+stand-in hash), so neither the message nor the response time reveals which emails have an account.
 
 ## Users (Admin only)
 
