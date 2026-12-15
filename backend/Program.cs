@@ -1,6 +1,13 @@
+using System.Text.Json.Serialization;
+
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Data;
+using ExamSphere.Api.Errors;
+using ExamSphere.Api.Models;
+using ExamSphere.Api.Security;
+using ExamSphere.Api.Services;
 
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 EnvFile.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
@@ -25,16 +32,41 @@ if (!string.IsNullOrWhiteSpace(apiPort))
     builder.WebHost.UseUrls($"http://localhost:{port}");
 }
 
+// Only the React app may call the API from a browser.
+var frontendOrigin = builder.Configuration["FRONTEND_ORIGIN"] ?? "http://localhost:5173";
+
+// Data access, time and password hashing
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddControllers();
-builder.Services.AddOpenApi();
+builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+
+// Security
+builder.Services.AddExamSphereAuthentication(JwtOptions.FromConfiguration(builder.Configuration));
+builder.Services.AddCors(options =>
+    options.AddDefaultPolicy(policy => policy.WithOrigins(frontendOrigin).AllowAnyHeader().AllowAnyMethod())
+);
+
+// Business services
+builder.Services.AddSingleton<TokenService>();
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<UserService>();
+
+// API plumbing: centralized errors, JSON enums as text, Swagger
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder
+    .Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddExamSphereSwagger();
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
+
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.UseSwagger();
+    app.UseSwaggerUI(options => options.DocumentTitle = "ExamSphere API");
     await DbSeeder.MigrateAndSeedAsync(app.Services);
 }
 else
@@ -43,6 +75,9 @@ else
     app.UseHttpsRedirection();
 }
 
+app.UseCors();
+app.UseRateLimiter();
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
