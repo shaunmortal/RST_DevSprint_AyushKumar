@@ -1,0 +1,289 @@
+import { useRef, useState } from "react";
+
+import { api } from "../../api/client.js";
+import { ErrorAlert, Modal } from "../../components/ui.jsx";
+import { isAnswered, useAnswerSync } from "../../hooks/useAnswerSync.js";
+import {
+  enterFullscreen,
+  FULLSCREEN_SUPPORTED,
+  useExamMonitor,
+  useIsFullscreen,
+} from "../../hooks/useExamMonitor.js";
+import { useServerCountdown } from "../../hooks/useServerCountdown.js";
+import { countLabel, formatCountdown } from "../../utils/format.js";
+import { QuestionNavigator, QuestionView } from "./QuestionPanel.jsx";
+
+const WARNING_REMAINING_MS = 5 * 60 * 1000;
+const DANGER_REMAINING_MS = 60 * 1000;
+
+const SAVE_STATUS_TEXT = {
+  saved: "All answers saved",
+  pending: "Saving...",
+  saving: "Saving...",
+  offline: "Offline – answers kept on this device, will retry",
+  failed: "Could not save – answers kept on this device, will retry",
+};
+
+const NOT_SAVED_MESSAGE =
+  "Some answers are not saved on the server yet. Check your connection and submit again.";
+
+/** At the deadline the server finalizes the attempt itself, so the student never needs to act. */
+function timeOverMessage(error) {
+  return error.status === 409
+    ? "Time is over. Your exam was submitted automatically."
+    : "Time is over. The server submits your exam automatically at the deadline, but this device could not reach it to confirm.";
+}
+
+function timerTone(remainingMs) {
+  if (remainingMs <= DANGER_REMAINING_MS) {
+    return "danger";
+  }
+  return remainingMs <= WARNING_REMAINING_MS ? "warning" : "";
+}
+
+function MonitorWarning({ warning, isFullscreen, onDismiss }) {
+  const { counts } = warning;
+  const blocked = counts.Copy + counts.Cut + counts.Paste + counts.ContextMenu;
+  return (
+    <div className="alert alert-warning monitor-warning" role="alert">
+      <div>
+        <strong>{warning.message}</strong>
+        <div className="small">
+          Recorded so far: {countLabel(counts.TabHidden, "tab switch", "tab switches")},{" "}
+          {countLabel(counts.WindowBlur, "focus loss", "focus losses")},{" "}
+          {countLabel(counts.FullscreenExit, "full-screen exit")},{" "}
+          {countLabel(blocked, "copy/paste/right-click attempt")}. These are review signals for your
+          examiner.
+        </div>
+      </div>
+      <div className="actions">
+        {FULLSCREEN_SUPPORTED && !isFullscreen && (
+          <button type="button" className="btn btn-sm" onClick={enterFullscreen}>
+            Return to full screen
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onDismiss}>
+          Dismiss
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SubmitModal({ open, answeredCount, total, submitting, error, onCancel, onConfirm }) {
+  const unanswered = total - answeredCount;
+  return (
+    <Modal
+      open={open}
+      title="Submit your exam?"
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onCancel} disabled={submitting}>
+            Keep working
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onConfirm}
+            disabled={submitting}
+          >
+            {submitting ? "Submitting..." : "Submit exam"}
+          </button>
+        </>
+      }
+    >
+      <p>
+        You have answered <strong>{answeredCount}</strong> of <strong>{total}</strong> questions.
+      </p>
+      {unanswered > 0 && (
+        <div className="alert alert-warning">
+          {unanswered} {unanswered === 1 ? "question is" : "questions are"} not answered and will
+          get zero marks.
+        </div>
+      )}
+      <p className="muted">After you submit, you cannot change your answers.</p>
+      <ErrorAlert error={error} />
+    </Modal>
+  );
+}
+
+/** The exam in progress: server timer, autosaved answers, navigation, monitoring and submit. */
+export function ExamSession({ attempt, onFinished }) {
+  const { attemptId, questions } = attempt;
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [warning, setWarning] = useState(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+  const [timeUp, setTimeUp] = useState(false);
+  const submittingRef = useRef(false);
+  const finishedRef = useRef(false);
+  const isFullscreen = useIsFullscreen();
+
+  const { remainingMs, syncClock } = useServerCountdown(
+    attempt.deadlineUtc,
+    attempt.serverNowUtc,
+    handleTimeUp,
+  );
+  const sync = useAnswerSync({
+    attemptId,
+    questions,
+    onSaved: handleSaved,
+    onClosed: handleClosed,
+  });
+  useExamMonitor({ attemptId, enabled: !submitting && !timeUp, onWarning: setWarning });
+
+  const answeredCount = questions.filter((q) => isAnswered(sync.answers[q.questionId])).length;
+  const question = questions[currentIndex];
+  const locked = submitting || timeUp;
+
+  function finish(outcome) {
+    if (finishedRef.current) {
+      return;
+    }
+    finishedRef.current = true;
+    sync.discard();
+    onFinished(outcome);
+  }
+
+  function handleSaved(response) {
+    syncClock(response.serverNowUtc);
+  }
+
+  function handleClosed(error) {
+    finish({ kind: "closed", message: error.message });
+  }
+
+  function handleTimeUp() {
+    setTimeUp(true);
+    setConfirmOpen(false);
+    submitExam(true);
+  }
+
+  async function submitExam(auto) {
+    if (submittingRef.current || finishedRef.current) {
+      return;
+    }
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmitError(null);
+    await sync.flush(); // send the last answers first
+    if (finishedRef.current) {
+      return; // the server closed the attempt while the answers were being saved
+    }
+    if (!auto && sync.hasPending()) {
+      submittingRef.current = false;
+      setSubmitting(false);
+      setSubmitError(NOT_SAVED_MESSAGE);
+      return;
+    }
+    try {
+      const response = await api(`/student/attempts/${attemptId}/submit`, { method: "POST" });
+      finish({ kind: "submitted", response });
+    } catch (error) {
+      // 409: the server has already finalized the attempt (deadline passed or already submitted).
+      if (error.status === 409 || auto) {
+        finish({ kind: "closed", message: auto ? timeOverMessage(error) : error.message });
+        return;
+      }
+      submittingRef.current = false;
+      setSubmitting(false);
+      setSubmitError(error);
+    }
+  }
+
+  return (
+    <div className="exam-page">
+      <header className="exam-header">
+        <div className="exam-header-inner">
+          <div className="exam-title">
+            <h1>{attempt.title}</h1>
+            <div className="small muted">
+              Answered {answeredCount} of {questions.length} ·{" "}
+              <output className={`save-status ${sync.status}`}>
+                {SAVE_STATUS_TEXT[sync.status]}
+              </output>
+            </div>
+          </div>
+          <div className={`exam-timer ${timerTone(remainingMs)}`}>
+            <span className="small">Time left</span>
+            <strong>{formatCountdown(remainingMs / 1000)}</strong>
+          </div>
+          <div className="actions">
+            {FULLSCREEN_SUPPORTED && !isFullscreen && (
+              <button type="button" className="btn" onClick={enterFullscreen}>
+                Enter full screen
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setConfirmOpen(true)}
+              disabled={locked}
+            >
+              Submit exam
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {(timeUp || warning) && (
+        <div className="exam-alerts">
+          {timeUp ? (
+            <div className="alert alert-warning" role="alert">
+              Time is over. Submitting your answers...
+            </div>
+          ) : (
+            <MonitorWarning
+              warning={warning}
+              isFullscreen={isFullscreen}
+              onDismiss={() => setWarning(null)}
+            />
+          )}
+        </div>
+      )}
+
+      <main className="exam-body">
+        <aside className="card exam-sidebar">
+          <QuestionNavigator
+            questions={questions}
+            answers={sync.answers}
+            currentIndex={currentIndex}
+            onSelect={setCurrentIndex}
+          />
+          {attempt.instructions && (
+            <details className="exam-instructions-box">
+              <summary>Instructions</summary>
+              <p>{attempt.instructions}</p>
+            </details>
+          )}
+          <p className="small muted">
+            Tab switches, focus loss, full-screen exits and copy/paste attempts are recorded for
+            your examiner to review.
+          </p>
+        </aside>
+        <QuestionView
+          question={question}
+          index={currentIndex}
+          total={questions.length}
+          selectedOptionId={sync.answers[question.questionId] ?? null}
+          disabled={locked}
+          onAnswer={sync.selectAnswer}
+          onPrevious={() => setCurrentIndex((index) => index - 1)}
+          onNext={() => setCurrentIndex((index) => index + 1)}
+        />
+      </main>
+
+      <SubmitModal
+        open={confirmOpen}
+        answeredCount={answeredCount}
+        total={questions.length}
+        submitting={submitting}
+        error={submitError}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => submitExam(false)}
+      />
+    </div>
+  );
+}

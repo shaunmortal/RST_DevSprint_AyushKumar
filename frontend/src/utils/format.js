@@ -42,3 +42,8 @@ export function formatPercent(value) {
 export function humanize(text) {
   return text ? text.replace(/([a-z])([A-Z])/g, "$1 $2") : "";
 }
+
+/** "1 tab switch", "2 tab switches". */
+export function countLabel(count, singular, plural = `${singular}s`) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
