@@ -46,19 +46,19 @@ flowchart LR
 
 ## Backend layers
 
-| Layer         | Folder                       | Responsibility                                                                                                                    |
-| ------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Controllers   | `backend/Controllers`        | Routing, `[Authorize(Roles = ...)]`, model validation, HTTP status codes. No business logic.                                      |
-| DTOs          | `backend/Dtos`               | Request/response records with validation attributes. Entities are never returned directly.                                        |
-| Services      | `backend/Services`           | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.                                         |
-| Data access   | `backend/Data`               | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                                                  |
-| Models        | `backend/Models`             | EF Core entities and enums.                                                                                                       |
-| AI proctoring | `backend/AiProctoring`       | Optional AI webcam review: settings, upload rules, snapshot queue, worker and Claude client.                                      |
-| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, configurable rate limits.                                       |
-| Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails.                                |
-| Hubs          | `backend/Hubs`               | SignalR hub of the live monitor: who may listen to which exam or attempt.                                                         |
-| Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                                                 |
-| Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform, one structured log line per request.                                     |
+| Layer         | Folder                     | Responsibility                                                                                                                    |
+| ------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Controllers   | `backend/Controllers`      | Routing, `[Authorize(Roles = ...)]`, model validation, HTTP status codes. No business logic.                                      |
+| DTOs          | `backend/Dtos`             | Request/response records with validation attributes. Entities are never returned directly.                                        |
+| Services      | `backend/Services`         | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.                                         |
+| Data access   | `backend/Data`             | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                                                  |
+| Models        | `backend/Models`           | EF Core entities and enums.                                                                                                       |
+| AI proctoring | `backend/AiProctoring`     | Optional AI webcam review: settings, upload rules, snapshot queue, worker and Claude client.                                      |
+| Security      | `backend/Security`         | JWT options and validation, role constants, current-user helpers, configurable rate limits.                                       |
+| Errors        | `backend/Errors`           | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails.                                |
+| Hubs          | `backend/Hubs`             | SignalR hub of the live monitor: who may listen to which exam or attempt.                                                         |
+| Configuration | `backend/Configuration`    | `.env` loading and Swagger setup.                                                                                                 |
+| Diagnostics   | `backend/Diagnostics`      | Health checks for a load balancer or container platform, one structured log line per request.                                     |
 | Tests         | `tests/Invigilo.Api.Tests` | Unit tests for the pure rules, the AI review worker and Claude client, and integration tests that run the API against PostgreSQL. |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
