@@ -225,7 +225,9 @@ Examiners manage their own exams; admins can see and manage all exams.
   "isPublished": true,
   "requireCamera": true,
   "wrongAnswerPenalty": 1,
-  "unansweredPenalty": 0
+  "unansweredPenalty": 0,
+  "shuffleQuestions": true,
+  "shuffleOptions": true
 }
 ```
 
@@ -243,6 +245,8 @@ Examiners manage their own exams; admins can see and manage all exams.
   "endAtUtc": "2026-12-16T06:30:00Z",
   "durationMinutes": 30,
   "requireCamera": true,
+  "shuffleQuestions": true,
+  "shuffleOptions": true,
   "totalMarks": 6,
   "passingMarks": 3,
   "wrongAnswerPenalty": 1,
@@ -266,6 +270,11 @@ it in short clips for the examiner (see [Camera clips](#camera-clips)).
 `wrongAnswerPenalty` and `unansweredPenalty` (optional, 0-100, default `0`): the marking rules. Each wrong answer and each
 unanswered question loses that many marks; with the default `0` they get zero marks. The total never goes below 0. Both
 are also on every `/student/exams` item, so students see the rules before they start.
+
+`shuffleQuestions` and `shuffleOptions` (optional, default `false`): each student gets the questions, and the options of
+every question, in their own random order. The order comes from a random seed stored on the attempt when it starts, so
+a resume shows the same paper. Only the order changes: question and option ids stay the same, so answers, scoring and
+results work as before, and staff views keep the examiner's order.
 
 ## Attempts and answers (Student)
 
@@ -318,6 +327,9 @@ are also on every `/student/exams` item, so students see the rules before they s
 - `deadlineUtc` = earlier of (start + duration) and the exam's end time, calculated by the server.
 - `serverNowUtc` lets the browser correct its countdown for a wrong device clock.
 - `selectedOptionId` and `markedForReview` are the student's saved answer and review mark, so a refresh shows them again.
+- Questions and options come in this student's order (shuffled when the exam has `shuffleQuestions` or
+  `shuffleOptions`); `displayOrder` is the question's position on the student's paper. Every resume returns the same
+  order.
 - `requireCamera`: the exam page records the webcam (also on every `/student/exams` item, so the browser can ask for the
   camera before the attempt starts).
 - Errors: `403` "This exam has not started yet." / "This exam has ended. It can no longer be started.",

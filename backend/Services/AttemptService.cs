@@ -111,6 +111,7 @@ public sealed class AttemptService(
             StartedAtUtc = now,
             DeadlineUtc = ExamSchedule.AttemptDeadline(now, exam.EndAtUtc, exam.DurationMinutes),
             Status = AttemptStatus.InProgress,
+            ShuffleSeed = AttemptShuffle.NewSeed(),
         };
         db.ExamAttempts.Add(attempt);
         // Two tabs starting at once: the unique (exam, student) index rejects the second with 409.
@@ -265,7 +266,6 @@ public sealed class AttemptService(
             .Select(eq => new
             {
                 eq.QuestionId,
-                eq.DisplayOrder,
                 eq.Question.Text,
                 eq.Question.Marks,
                 Options = eq
@@ -274,31 +274,39 @@ public sealed class AttemptService(
                     .ToList(),
             })
             .ToListAsync(cancellationToken);
+        // Staff views keep the examiner's order; only this student's copy is reordered.
+        var exam = attempt.Examination;
+        var paper = exam.ShuffleQuestions ? AttemptShuffle.Questions(questions, attempt.ShuffleSeed) : questions;
 
         return new AttemptDto(
             attempt.Id,
             attempt.ExaminationId,
-            attempt.Examination.Title,
-            attempt.Examination.Description,
+            exam.Title,
+            exam.Description,
             attempt.Status,
             attempt.StartedAtUtc,
             attempt.DeadlineUtc,
             Now,
-            attempt.Examination.RequireCamera,
-            attempt.Examination.UnansweredPenalty,
-            questions.ConvertAll(q =>
-            {
-                var answer = saved.GetValueOrDefault(q.QuestionId);
-                return new AttemptQuestionDto(
-                    q.QuestionId,
-                    q.DisplayOrder,
-                    q.Text,
-                    q.Marks,
-                    q.Options,
-                    answer?.SelectedOptionId,
-                    answer?.MarkedForReview ?? false
-                );
-            })
+            exam.RequireCamera,
+            exam.UnansweredPenalty,
+            paper
+                .Select((q, index) =>
+                {
+                    var answer = saved.GetValueOrDefault(q.QuestionId);
+                    var options = exam.ShuffleOptions
+                        ? AttemptShuffle.Options(q.Options, attempt.ShuffleSeed, q.QuestionId)
+                        : q.Options;
+                    return new AttemptQuestionDto(
+                        q.QuestionId,
+                        index + 1,
+                        q.Text,
+                        q.Marks,
+                        options,
+                        answer?.SelectedOptionId,
+                        answer?.MarkedForReview ?? false
+                    );
+                })
+                .ToList()
         );
     }
 }

@@ -31,6 +31,7 @@ public sealed record StudentExamDto(
 /// <summary>Option as shown to a student: no IsCorrect flag.</summary>
 public sealed record AttemptOptionDto(int Id, string Text);
 
+/// <summary>One question as shown to a student. DisplayOrder is its position on this student's paper (1, 2, 3...).</summary>
 public sealed record AttemptQuestionDto(
     int QuestionId,
     int DisplayOrder,
@@ -44,6 +45,7 @@ public sealed record AttemptQuestionDto(
 /// <summary>
 /// Everything the exam screen needs, including saved answers so the page can be refreshed.
 /// ServerNowUtc lets the browser correct its countdown for a wrong device clock.
+/// Questions and options are in this student's order, which is shuffled when the exam asks for it.
 /// </summary>
 public sealed record AttemptDto(
     int AttemptId,
