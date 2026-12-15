@@ -252,6 +252,7 @@ erDiagram
 | Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                                                       |
 | Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                                                           |
 | Security headers                                          | `backend/Security/SecurityHeaders.cs`: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` on every response, strict CSP on `/api`                                  |
+| Request log and error tracing                             | `RequestLoggingMiddleware`: one structured line per request (method, path, status, ms, user, trace id); the same `traceId` is in every error body                                  |
 
 Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
@@ -266,7 +267,7 @@ Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHI
 │   ├── Data/                     AppDbContext and seed data
 │   ├── Migrations/               EF Core migrations
 │   ├── Security/                 JWT, roles, current user
-│   ├── Diagnostics/              Health checks
+│   ├── Diagnostics/              Health checks, request log
 │   └── Errors/                   Central exception handling
 ├── tests/ExamSphere.Api.Tests/   xUnit tests
 ├── frontend/                     React + Vite app

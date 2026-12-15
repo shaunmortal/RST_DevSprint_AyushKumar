@@ -75,7 +75,11 @@ builder.Services.AddExamSphereHealthChecks();
 var app = builder.Build();
 
 app.UseSecurityHeaders();
+// Outside the exception handler, so the line shows the final status code of errors too.
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseExceptionHandler();
+// Empty error responses (401, 403, unknown routes) also become ProblemDetails with a traceId.
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {

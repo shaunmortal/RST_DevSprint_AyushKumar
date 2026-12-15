@@ -42,7 +42,7 @@ flowchart LR
 | Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, configurable rate limits.        |
 | Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
 | Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
-| Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform.                                           |
+| Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform, one structured log line per request.      |
 | Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests for the pure rules (scoring, scheduling, `.env` parsing).                              |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
@@ -50,9 +50,10 @@ All services are registered with **dependency injection** in `Program.cs` (scope
 
 ## Request pipeline
 
-`UseSecurityHeaders` → `UseExceptionHandler` → (Development: Swagger) → `UseCors` → `UseAuthentication` →
-`UseAuthorization` → `UseRateLimiter` → controllers and health endpoints. The rate limiter runs after authentication so
-it can count requests per student.
+`UseSecurityHeaders` → `RequestLoggingMiddleware` → `UseExceptionHandler` → `UseStatusCodePages` → (Development:
+Swagger) → `UseCors` → `UseAuthentication` → `UseAuthorization` → `UseRateLimiter` → controllers and health endpoints.
+The request log sits outside the exception handler so it records the final status code of errors too, and the rate
+limiter runs after authentication so it can count requests per student.
 
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
   the token is also checked against the database, so a **deactivated user or a changed role is rejected immediately**,
@@ -63,6 +64,8 @@ it can count requests per student.
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409), concurrency conflicts and PostgreSQL unique or
   foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
+  `UseStatusCodePages` turns empty error responses (401, 403, unknown routes) into ProblemDetails as well, so every
+  error carries a `traceId`.
 - **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
   startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per student.
   The defaults are far above what the exam page sends. A refused request gets 429 ProblemDetails with `Retry-After`.
@@ -193,6 +196,11 @@ this can stop a determined student with a second device; it raises the effort an
   connection (`DatabaseHealthCheck`, 3-second timeout) and returns `503` while PostgreSQL is unreachable. A load
   balancer should send traffic by readiness and restart by liveness, so a database outage does not restart every
   instance. Both are anonymous and never rate limited, and the body holds only statuses and durations.
+- **Request log**: `RequestLoggingMiddleware` writes one structured line per request with a `LoggerMessage`
+  source-generated method: method, path, status code, elapsed milliseconds, user id (or `anonymous`) and trace id, e.g.
+  `HTTP GET /api/users/99999 responded 404 in 38.1 ms (user 1, trace 00-6196a2aa...-00)`. The trace id is the `traceId`
+  of the ProblemDetails body, so an error a user reports can be found in the log. Health probes are not logged, and
+  EF Core's per-query SQL lines are turned down to warnings in `appsettings.json`.
 
 ## Frontend structure
 

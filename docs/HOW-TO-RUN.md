@@ -138,3 +138,4 @@ dotnet run --launch-profile http     # recreates the schema and the demo data
 | `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute, or raise `RateLimits__LoginPerMinute`.                 |
 | Logged out right after a user was deactivated or changed role | Expected: tokens are re-checked against the database on every request.                                            |
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |
+| A user reports an error                                       | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.      |

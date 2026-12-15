@@ -39,7 +39,9 @@ sequenceDiagram
 
 ## Error format
 
-Every error is an RFC 7807 **ProblemDetails** object.
+Every error is an RFC 7807 **ProblemDetails** object, including `401`, `403` and unknown routes. Its `traceId` is also
+written in the API's log line for that request (`HTTP GET /api/... responded 404 in 3.1 ms (user 7, trace 00-...)`), so
+an error a user reports can be found in the server log.
 
 Business rule error:
 
