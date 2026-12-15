@@ -27,13 +27,12 @@ public sealed class CameraClipService(AppDbContext db, AttemptFinalizer finalize
         CancellationToken cancellationToken
     )
     {
-        if (!CameraClipRules.IsAllowedContentType(contentType))
-        {
-            throw new ApiException(
+        var storedContentType =
+            CameraClipRules.NormalizeContentType(contentType)
+            ?? throw new ApiException(
                 StatusCodes.Status415UnsupportedMediaType,
                 "Send the camera clip as video/webm or video/mp4."
             );
-        }
         var data = await ReadClipAsync(body, cancellationToken);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -54,7 +53,7 @@ public sealed class CameraClipService(AppDbContext db, AttemptFinalizer finalize
             RecordedFromUtc = fromUtc,
             RecordedToUtc = toUtc,
             ReceivedAtUtc = now,
-            ContentType = contentType,
+            ContentType = storedContentType,
             SizeBytes = data.Length,
             Data = data,
         };
