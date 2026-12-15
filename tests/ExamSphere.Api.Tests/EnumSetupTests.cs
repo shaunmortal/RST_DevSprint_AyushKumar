@@ -1,12 +1,8 @@
-using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Dtos;
 using ExamSphere.Api.Models;
-
-using Microsoft.AspNetCore.Mvc.ModelBinding;
-using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 
 namespace ExamSphere.Api.Tests;
 
@@ -28,33 +24,25 @@ public class EnumSetupTests
     [InlineData("""{ "eventType": 0 }""")]
     [InlineData("""{ "eventType": "999" }""")]
     [InlineData("""{ "eventType": "Teleport" }""")]
-    public void NumericOrUnknownEventType_IsRejected(string json) =>
+    // Cut | Paste is Paste and Copy | Cut is CameraOff: read as a flag list, both would pass as another event.
+    [InlineData("""{ "eventType": "Cut, Paste" }""")]
+    [InlineData("""{ "eventType": "Copy, Cut" }""")]
+    [InlineData("""{ "eventType": "Cut, PaperTampered" }""")]
+    public void NumericUnknownOrCombinedEventType_IsRejected(string json) =>
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ActivityRequest>(json, ApiJson));
 
     [Fact]
-    public void CombinedEventTypeNames_FailModelValidation()
+    public void EnumValuesAndDictionaryKeys_AreWrittenAsNames()
     {
-        // The JSON converter turns this list into 13, a value with no name.
-        var combined = JsonSerializer
-            .Deserialize<ActivityRequest>("""{ "eventType": "Cut, PaperTampered" }""", ApiJson)!
-            .EventType;
-        var validator = EnumValidatorFor(typeof(ActivityRequest), nameof(ActivityRequest.EventType));
+        var response = new
+        {
+            EventType = ActivityType.Paste,
+            EventCounts = new Dictionary<ActivityType, int> { [ActivityType.Cut] = 2 },
+        };
 
-        Assert.False(validator.IsValid(combined));
-        Assert.True(validator.IsValid(ActivityType.Cut));
-    }
+        var json = JsonSerializer.Serialize(response, ApiJson);
 
-    private static EnumDataTypeAttribute EnumValidatorFor(Type model, string propertyName)
-    {
-        var property = model.GetProperty(propertyName)!;
-        var context = new ValidationMetadataProviderContext(
-            ModelMetadataIdentity.ForProperty(property, property.PropertyType, model),
-            ModelAttributes.GetAttributesForProperty(model, property)
-        );
-
-        new DefinedEnumValidationProvider().CreateValidationMetadata(context);
-
-        return Assert.Single(context.ValidationMetadata.ValidatorMetadata.OfType<EnumDataTypeAttribute>());
+        Assert.Equal("""{"eventType":"Paste","eventCounts":{"Cut":2}}""", json);
     }
 
     private static JsonSerializerOptions CreateApiJsonOptions()

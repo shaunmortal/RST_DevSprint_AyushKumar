@@ -1,44 +1,73 @@
-using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-
-using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 
 namespace ExamSphere.Api.Configuration;
 
 /// <summary>
-/// Enums travel as their names ("TabHidden"), and a request may only use a value the enum defines. A value
+/// Enums travel as their names ("TabHidden"), and a request may only use a name the enum defines. A value
 /// without a name, such as 999, would otherwise be stored and break every page that reads it back.
 /// </summary>
 public static class EnumSetup
 {
-    /// <summary>JSON enums as names, plus a model validation check that each value is defined.</summary>
+    /// <summary>JSON enums as single names.</summary>
     public static IMvcBuilder AddEnumsAsNames(this IMvcBuilder mvc) =>
-        mvc.AddMvcOptions(options => options.ModelMetadataDetailsProviders.Add(new DefinedEnumValidationProvider()))
-            .AddJsonOptions(options => ConfigureJson(options.JsonSerializerOptions));
+        mvc.AddJsonOptions(options => ConfigureJson(options.JsonSerializerOptions));
 
-    /// <summary>Enums are written and read as names; a number such as "eventType": 999 is refused.</summary>
+    /// <summary>Enums are written and read as names; a number such as "eventType": 999 or a list is refused.</summary>
     public static void ConfigureJson(JsonSerializerOptions options) =>
-        options.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
+        options.Converters.Add(new SingleEnumNameConverter());
 }
 
 /// <summary>
-/// Puts [EnumDataType] on every enum a request can carry, so only defined values pass model validation (400).
-/// The JSON converter still turns a list of names such as "Cut, PaperTampered" into one number with no name.
+/// JsonStringEnumConverter without numbers and without lists. On its own it reads "Cut, Paste" as Cut | Paste,
+/// which is Paste, and "Cut, PaperTampered" as 13, a value with no name, so a list is refused before it is read.
+/// Everything else, writing included, is left to the built-in converter.
 /// </summary>
-public sealed class DefinedEnumValidationProvider : IValidationMetadataProvider
+public sealed class SingleEnumNameConverter : JsonConverterFactory
 {
-    public void CreateValidationMetadata(ValidationMetadataProviderContext context)
+    private readonly JsonStringEnumConverter names = new(allowIntegerValues: false);
+
+    public override bool CanConvert(Type typeToConvert) => typeToConvert.IsEnum;
+
+    public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+        (JsonConverter)
+            Activator.CreateInstance(
+                typeof(SingleName<>).MakeGenericType(typeToConvert),
+                names.CreateConverter(typeToConvert, options)
+            )!;
+
+    private sealed class SingleName<T>(JsonConverter<T> inner) : JsonConverter<T>
+        where T : struct, Enum
     {
-        var type = Nullable.GetUnderlyingType(context.Key.ModelType) ?? context.Key.ModelType;
-        if (type.IsEnum)
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            context.ValidationMetadata.ValidatorMetadata.Add(
-                new EnumDataTypeAttribute(type)
-                {
-                    ErrorMessage = $"{{0}} must be one of: {string.Join(", ", Enum.GetNames(type))}.",
-                }
-            );
+            RefuseList(ref reader);
+            return inner.Read(ref reader, typeToConvert, options);
+        }
+
+        public override T ReadAsPropertyName(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options
+        )
+        {
+            RefuseList(ref reader);
+            return inner.ReadAsPropertyName(ref reader, typeToConvert, options);
+        }
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            inner.Write(writer, value, options);
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            inner.WriteAsPropertyName(writer, value, options);
+
+        private static void RefuseList(ref Utf8JsonReader reader)
+        {
+            var isText = reader.TokenType is JsonTokenType.String or JsonTokenType.PropertyName;
+            if (isText && reader.GetString()!.Contains(','))
+            {
+                throw new JsonException($"Send one {typeof(T).Name} name, not a list.");
+            }
         }
     }
 }
