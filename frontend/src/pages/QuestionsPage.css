@@ -1,58 +1,41 @@
-/* Question cards (list) and the option editor (QuestionFormModal). */
+/* Question bank table and the option editor (QuestionFormModal). The class names stay apart from
+   the student exam screen's (.question-*, .option, .option-letter): all page styles share one
+   bundle, so equal names would leak rules from one screen into the other. */
 
-.question-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.question-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.question-text {
-  margin: 0;
-  font-weight: 500;
+.bank-text {
+  font-weight: 600;
   white-space: pre-wrap;
 }
 
-.option-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* Options in two columns (A B / C D), like a printed question paper. */
+.bank-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 0.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.15rem 1.25rem;
+  max-width: 40rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.option {
+.bank-options li {
   display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
+  align-items: baseline;
+  gap: 0.35rem;
 }
 
-.option-text {
-  flex: 1;
-}
-
-.option-letter {
+.bank-letter {
   font-weight: 600;
   color: var(--color-muted);
 }
 
-.option-correct {
-  border-color: #bfe6d4;
-  background: var(--color-success-soft);
+.bank-correct {
+  color: var(--color-success);
+  font-weight: 600;
 }
 
-.option-correct .option-letter {
-  color: var(--color-success);
+.bank-correct .bank-letter {
+  color: inherit;
 }
 
 .option-fieldset {
@@ -65,7 +48,6 @@
 }
 
 .option-fieldset legend {
-  padding: 0;
   margin-bottom: 0.2rem;
 }
 
@@ -76,8 +58,19 @@
   gap: 0.6rem;
 }
 
+.option-edit-letter {
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
 .option-edit-error {
   grid-column: 3;
+}
+
+@media (width <= 800px) {
+  .bank-options {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Problems of a rejected CSV import: scrolls so the dialog buttons stay in view. */

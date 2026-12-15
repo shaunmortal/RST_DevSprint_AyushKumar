@@ -8,42 +8,39 @@ import { QuestionFormModal } from "./admin/QuestionFormModal.jsx";
 import { QuestionImportModal } from "./admin/QuestionImportModal.jsx";
 import { ConfirmModal } from "./admin/forms.jsx";
 import { DIFFICULTIES, OPTION_LETTERS, withQuery } from "./admin/helpers.js";
+import { DIFFICULTY_TONES } from "./exams/labels.js";
 import "./QuestionsPage.css";
 
-const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "danger" };
-
-function QuestionCard({ question, canEdit, onEdit, onDelete }) {
+function QuestionRow({ question, canEdit, onEdit, onDelete }) {
   return (
-    <article className="card question-card">
-      <div className="question-meta">
-        <Badge tone="info">{question.subjectName}</Badge>
+    <tr>
+      <td>
+        <div className="bank-text">{question.text}</div>
+        <ol className="bank-options">
+          {question.options.map((option, index) => (
+            <li key={option.id} className={option.isCorrect ? "bank-correct" : undefined}>
+              <span className="bank-letter">{OPTION_LETTERS[index]}.</span> {option.text}
+              {option.isCorrect && <Badge tone="success">Correct</Badge>}
+            </li>
+          ))}
+        </ol>
+      </td>
+      <td>{question.subjectName}</td>
+      <td>
         <Badge tone={DIFFICULTY_TONES[question.difficulty]}>{question.difficulty}</Badge>
-        <span className="muted small">
-          {question.marks} {question.marks === 1 ? "mark" : "marks"}
-        </span>
-        <span className="spacer" />
-        {canEdit && (
-          <div className="actions">
-            <button type="button" className="btn btn-sm" onClick={onEdit}>
-              Edit
-            </button>
-            <button type="button" className="btn btn-sm btn-danger" onClick={onDelete}>
-              Delete
-            </button>
-          </div>
-        )}
-      </div>
-      <p className="question-text">{question.text}</p>
-      <ol className="option-list">
-        {question.options.map((option, index) => (
-          <li key={option.id} className={option.isCorrect ? "option option-correct" : "option"}>
-            <span className="option-letter">{OPTION_LETTERS[index]}</span>
-            <span className="option-text">{option.text}</span>
-            {option.isCorrect && <Badge tone="success">Correct</Badge>}
-          </li>
-        ))}
-      </ol>
-    </article>
+      </td>
+      <td className="num">{question.marks}</td>
+      {canEdit && (
+        <td>
+          <button type="button" className="btn btn-sm" onClick={onEdit}>
+            Edit
+          </button>{" "}
+          <button type="button" className="btn btn-sm btn-danger" onClick={onDelete}>
+            Delete
+          </button>
+        </td>
+      )}
+    </tr>
   );
 }
 
@@ -170,20 +167,37 @@ export default function QuestionsPage() {
         </EmptyState>
       )}
       {questions && questions.length > 0 && (
-        <div className="stack">
+        <>
           <p className="muted small">
             {questions.length} {questions.length === 1 ? "question" : "questions"}
           </p>
-          {questions.map((question) => (
-            <QuestionCard
-              key={question.id}
-              question={question}
-              canEdit={canEdit}
-              onEdit={() => setDialog({ mode: "form", question })}
-              onDelete={() => setDialog({ mode: "delete", question })}
-            />
-          ))}
-        </div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Question and options</th>
+                  <th scope="col">Subject</th>
+                  <th scope="col">Difficulty</th>
+                  <th scope="col" className="num">
+                    Marks
+                  </th>
+                  {canEdit && <th scope="col">Actions</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {questions.map((question) => (
+                  <QuestionRow
+                    key={question.id}
+                    question={question}
+                    canEdit={canEdit}
+                    onEdit={() => setDialog({ mode: "form", question })}
+                    onDelete={() => setDialog({ mode: "delete", question })}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {dialog?.mode === "form" && (
