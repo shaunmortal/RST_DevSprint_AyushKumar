@@ -6,6 +6,8 @@ Postman collection: [`docs/postman/ExamSphere.postman_collection.json`](postman/
 
 All requests and responses use JSON. Enum values are sent as text (`"Student"`, `"Easy"`, `"TabHidden"`).
 All times are ISO 8601 in **UTC** (`...Z`); requests may use any offset (`2026-12-16T10:00:00+05:30`).
+Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`;
+responses under `/api` also carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 
 ## Authentication flow
 
@@ -27,7 +29,7 @@ sequenceDiagram
 1. `POST /api/auth/login` returns a JWT valid for **8 hours**. It carries the user id (`sub`), email, name and role.
 2. Send it on every request: `Authorization: Bearer <token>`.
 3. On every request the API also checks the database, so a deactivated user or a changed role is rejected at once (401).
-4. Login is limited to **10 attempts per minute per IP** (429 Too Many Requests).
+4. Login is limited to **10 attempts per minute per IP** by default (429 Too Many Requests, see [Rate limits](#rate-limits)).
 
 | Status | Meaning                                                             |
 | ------ | ------------------------------------------------------------------- |
@@ -37,7 +39,9 @@ sequenceDiagram
 
 ## Error format
 
-Every error is an RFC 7807 **ProblemDetails** object.
+Every error is an RFC 7807 **ProblemDetails** object, including `401`, `403` and unknown routes. Its `traceId` is also
+written in the API's log line for that request (`HTTP GET /api/... responded 404 in 3.1 ms (user 7, trace 00-...)`), so
+an error a user reports can be found in the server log.
 
 Business rule error:
 
@@ -73,8 +77,62 @@ Validation error (400) lists the invalid fields:
 | 409    | Conflict with current state: duplicate, already submitted, time over, record in use            |
 | 413    | Camera clip larger than 3 MB                                                                   |
 | 415    | Camera clip that is not `video/webm` or `video/mp4`                                            |
-| 429    | Too many login attempts or camera clip uploads                                                 |
+| 422    | Camera clip refused because the attempt reached its recording limit                            |
+| 429    | A rate limit was reached (login, answer saves, activity events, camera clips)                  |
 | 500    | Unexpected error (logged on the server; no internal details are returned)                      |
+
+## Health checks
+
+For a load balancer or container platform. They are outside `/api`, anonymous and never rate limited.
+
+| Method | Path            | Checks                              | Status                      |
+| ------ | --------------- | ----------------------------------- | --------------------------- |
+| GET    | `/health/live`  | Nothing but the process itself      | `200`                       |
+| GET    | `/health/ready` | PostgreSQL accepts a new connection | `200`, `503` when unhealthy |
+
+`GET http://localhost:5080/health/ready` → `200 OK`
+
+```json
+{
+  "status": "Healthy",
+  "totalDurationMs": 4.6,
+  "checks": [{ "name": "database", "status": "Healthy", "durationMs": 4.1 }]
+}
+```
+
+Liveness checks no dependency, so a database outage takes instances out of rotation (readiness `503`) instead of
+getting them restarted. The database check gives up after 3 seconds. The body never contains exception messages or
+connection details.
+
+## Rate limits
+
+Each limit counts requests in a fixed one-minute window. Change them in the `RateLimits` configuration section, e.g. with
+the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to start if a value is not a positive number.
+
+| Endpoint                                   | Counted per | Setting                   | Default |
+| ------------------------------------------ | ----------- | ------------------------- | ------- |
+| `POST /auth/login`                         | Client IP   | `LoginPerMinute`          | 10      |
+| `PUT /student/attempts/{id}/answers`       | Student     | `AnswerSavesPerMinute`    | 120     |
+| `POST /student/attempts/{id}/activity`     | Student     | `ActivityEventsPerMinute` | 60      |
+| `POST /student/attempts/{id}/camera-clips` | Student     | `CameraClipsPerMinute`    | 12      |
+
+The exam page autosaves at most about 75 times a minute even when a student clicks non-stop, and an honest student
+causes only a few activity events in a whole exam, so the student limits only stop scripts and floods. A whole class
+behind one network address (a school lab) shares the login limit: raise `LoginPerMinute` before a large exam.
+
+A refused request gets `429 Too Many Requests` with a `Retry-After` header (seconds) and a ProblemDetails body:
+
+```json
+{
+  "title": "Too Many Requests",
+  "status": 429,
+  "detail": "Too many requests. Please wait a minute and try again.",
+  "traceId": "00-26e374289c0b57e9754a585769c6a782-14b5b9dc233ca0e2-00"
+}
+```
+
+The exam page keeps a refused answer and saves it again a few seconds later. A refused activity event is not retried;
+only a flood reaches that limit, and the events before it are stored.
 
 ---
 
@@ -376,7 +434,9 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 ```
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
-webcam stopped or could not be started). Only for your own attempt while it is in progress (`404` / `409` otherwise).
+webcam stopped or could not be started), `ConnectionLost` (the device had no connection; `durationSeconds` is how long
+it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed).
+Only for your own attempt while it is in progress (`404` / `409` otherwise).
 The server stores its own receive time.
 
 ### Camera clips
@@ -396,15 +456,20 @@ body and `Content-Type: video/webm` or `video/mp4` (parameters such as `;codecs=
 }
 ```
 
-- `startedAt`: when the clip started by the browser's clock, ISO 8601 with offset (URL-encode a `+` as `%2B`).
+- `startedAt`: when the clip started; the exam page sends its server-corrected time. ISO 8601 with offset (URL-encode a `+` as `%2B`).
   `durationMs`: 1000-120000.
-- The server keeps every clip inside the attempt: `recordedFromUtc` is `startedAt` moved into [attempt start, now] and
-  `recordedToUtc` is `recordedFromUtc` + `durationMs`, but never later than now.
-- Accepted while the attempt is in progress and up to **10 minutes after it was submitted**, for clips that arrive late.
-- Limits: 3 MB per clip, 400 clips and 400 MB per attempt, 12 uploads per minute per student.
+- The server keeps every clip inside the attempt, whatever the device clock says. The attempt's end is the earliest of
+  now, the deadline and the submit time. `recordedFromUtc` is `startedAt` moved into [attempt start, end - `durationMs`]
+  and `recordedToUtc` is `recordedFromUtc` + `durationMs`, but never later than the end.
+- Accepted only for exams with `requireCamera`, while the attempt is in progress and up to **10 minutes after it was
+  submitted**, for clips that arrive late.
+- Limits: 3 MB per clip; per attempt, 4 clips per minute of its planned length (deadline - start) plus 40, and 400 MB in
+  total; 12 uploads per minute per student. The exam page makes about 2 clips a minute, so the clip count is never
+  reached by a normal attempt.
 - Errors: `400` missing `startedAt`, `durationMs` out of range or empty body, `404` another student's attempt, `409` the
-  attempt ended more than 10 minutes ago or "The recording limit for this attempt was reached.", `413` clip above
-  3 MB, `415` other content type, `429` too many uploads.
+  exam does not record the camera or the attempt ended more than 10 minutes ago, `413` clip above 3 MB, `415` other
+  content type, `422` "The recording limit for this attempt was reached." (clip count or total size; the attempt itself
+  goes on), `429` too many uploads.
 
 ## Results
 
@@ -467,7 +532,9 @@ Examiners only see their own exams and the students assigned to them; admins see
     "Cut": 0,
     "Paste": 1,
     "ContextMenu": 0,
-    "CameraOff": 0
+    "CameraOff": 0,
+    "ConnectionLost": 0,
+    "PaperTampered": 0
   },
   "exams": [
     {
@@ -509,16 +576,21 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
     "Cut": 0,
     "Paste": 1,
     "ContextMenu": 0,
-    "CameraOff": 0
+    "CameraOff": 0,
+    "ConnectionLost": 0,
+    "PaperTampered": 0
   },
   "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
   "cameraClipCount": 4,
-  "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z"
+  "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z",
+  "serverNowUtc": "2026-12-15T06:43:20.1Z"
 }
 ```
 
-`lastCameraClipAtUtc` is the end of the latest clip, so a camera that stopped uploading is easy to spot. Whether the exam
-requires the camera is `exam.requireCamera` in `GET /exams/{id}`.
+`lastCameraClipAtUtc` is when the latest clip arrived and `serverNowUtc` is when the response was made (the same on
+every row), both by the server clock. The page compares the two, so a camera that stopped uploading is easy to spot and
+a wrong clock on the student's or the examiner's device changes nothing: an attempt in progress with no clip for 90
+seconds shows "No recent video". Whether the exam requires the camera is `exam.requireCamera` in `GET /exams/{id}`.
 
 `GET /monitoring/attempts/3/camera-clips`
 

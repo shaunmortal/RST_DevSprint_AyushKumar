@@ -39,6 +39,12 @@ jobs:
         run: |
           dotnet format --verify-no-changes
           dotnet test -p:TreatWarningsAsErrors=true
+      # Built and checked like the API, never run: it needs a live API and a throwaway database.
+      - name: Load test (build only)
+        working-directory: benchmarks/ExamSphere.LoadTest
+        run: |
+          dotnet build --warnaserror
+          dotnet format --verify-no-changes
 
   frontend:
     name: Frontend (lint, prettier, build)

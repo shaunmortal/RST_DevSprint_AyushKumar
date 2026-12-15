@@ -1,10 +1,77 @@
 {
   "info": {
     "name": "ExamSphere API",
-    "description": "ExamSphere - Online Examination & Monitoring System.\n\nRun the folders in order against a running API (see docs/HOW-TO-RUN.md). Tokens and ids are stored in collection variables automatically. Every run creates its own subject, questions and exams, so the collection can be run again. Includes negative cases: no token (401), wrong role (403), invalid input (400), starting an exam before its scheduled start (403) and submitting a finalized attempt (409).\n\nThe login endpoint allows 10 requests per minute per IP; wait a minute between full runs.",
+    "description": "ExamSphere - Online Examination & Monitoring System.\n\nRun the folders in order against a running API (see docs/HOW-TO-RUN.md). baseUrl and healthUrl must point to the same server. Tokens and ids are stored in collection variables automatically. Every run creates its own subject, questions and exams, so the collection can be run again. Includes negative cases: no token (401), wrong role (403), invalid input (400), starting an exam before its scheduled start (403) and submitting a finalized attempt (409).\n\nThe login endpoint allows 10 requests per minute per IP; wait a minute between full runs.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
+    {
+      "name": "0. Health",
+      "item": [
+        {
+          "name": "Liveness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{healthUrl}}/live",
+              "host": [
+                "{{healthUrl}}"
+              ],
+              "path": [
+                "live"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Process is healthy\", () => pm.expect(pm.response.json().status).to.eql(\"Healthy\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Readiness (database reachable)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{healthUrl}}/ready",
+              "host": [
+                "{{healthUrl}}"
+              ],
+              "path": [
+                "ready"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Database check is healthy\", () => { const b = pm.response.json(); pm.expect(b.status).to.eql(\"Healthy\"); pm.expect(b.checks.find((c) => c.name === \"database\").status).to.eql(\"Healthy\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
       "name": "1. Auth",
       "item": [
@@ -2642,6 +2709,10 @@
     {
       "key": "baseUrl",
       "value": "http://localhost:5080/api"
+    },
+    {
+      "key": "healthUrl",
+      "value": "http://localhost:5080/health"
     },
     {
       "key": "adminToken",
