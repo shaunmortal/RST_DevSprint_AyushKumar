@@ -136,6 +136,10 @@ function StartModal({ exam, onCancel, onConfirm }) {
             <li>Your answers are saved automatically as you go. You can submit only once.</li>
             <li>The exam opens in full screen. Please stay in full screen until you submit.</li>
             <li>
+              If you leave the exam window or full screen, the paper is blurred until you choose to
+              return. The timer keeps running.
+            </li>
+            <li>
               Tab switches, leaving the window, leaving full screen, and copy, paste or right-click
               attempts are recorded for your examiner to review. They do not change your marks.
             </li>

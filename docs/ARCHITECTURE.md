@@ -106,6 +106,12 @@ copy/cut/paste/right-click are recorded with the warning shown to the student, t
 Short tab switches (under 2 seconds) are ignored to reduce noise. These events **never change marks** and the app does
 not claim to prevent cheating; examiners see them in the live monitor, the activity log and the dashboard.
 
+**Paper lock.** As a deterrent, `usePaperLock` blurs the whole exam behind a modal `<dialog>` as soon as the student
+leaves it: another tab or app, the window losing focus for more than 0.7 seconds, or leaving full screen. The paper
+stays blurred until the student clicks "Return to the exam", which also re-enters full screen. While the dialog is
+open the browser makes the page behind it inert, so the questions can neither be read from another window nor
+answered. The timer and autosave keep running, and time-up still submits the exam.
+
 ### 7. Editing rules that protect results
 
 - Question options are updated **in place**, so saved answers keep pointing to the same option ids.

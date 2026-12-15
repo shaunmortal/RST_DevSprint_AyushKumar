@@ -68,7 +68,7 @@ export function Badge({ children, tone }) {
 }
 
 /** Accessible modal built on the native <dialog> element (focus handling and Esc for free). */
-export function Modal({ open, title, onClose, children, footer }) {
+export function Modal({ open, title, onClose, children, footer, className = "" }) {
   const dialogRef = useRef(null);
   const titleId = useId();
 
@@ -82,7 +82,12 @@ export function Modal({ open, title, onClose, children, footer }) {
   }, [open]);
 
   return (
-    <dialog ref={dialogRef} className="modal" onClose={onClose} aria-labelledby={titleId}>
+    <dialog
+      ref={dialogRef}
+      className={`modal ${className}`.trim()}
+      onClose={onClose}
+      aria-labelledby={titleId}
+    >
       <div className="modal-header">
         <h2 id={titleId}>{title}</h2>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">

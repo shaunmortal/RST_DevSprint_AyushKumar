@@ -26,11 +26,11 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 
 ### Features by role
 
-| Role         | What they can do                                                                                                                                                         |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs            |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams · assign students · publish exams and results · live monitor · results · activity logs |
-| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · submit with confirmation · see published results |
+| Role         | What they can do                                                                                                                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs                                                                    |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams · assign students · publish exams and results · live monitor · results · activity logs                                                         |
+| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · paper blurred while the student is away from the exam · submit with confirmation · see published results |
 
 ## 2. Demo credentials
 
@@ -236,6 +236,7 @@ erDiagram
 | Automatic evaluation                                      | `backend/Services/Scoring.cs` (marks, percentage, pass/fail, unanswered = 0); unit tested in `ScoringTests.cs`                              |
 | Results visibility                                        | `ResultService`: students see published results only, examiners their exams, admins all                                                     |
 | Browser activity monitoring                               | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                       |
+| Paper lock (extra)                                        | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a dialog while the student is in another tab, app or out of full screen   |
 | Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                |
 | Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                    |
 

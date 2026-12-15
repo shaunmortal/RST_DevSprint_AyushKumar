@@ -9,6 +9,7 @@ import {
   useExamMonitor,
   useIsFullscreen,
 } from "../../hooks/useExamMonitor.js";
+import { usePaperLock } from "../../hooks/usePaperLock.js";
 import { useServerCountdown } from "../../hooks/useServerCountdown.js";
 import { countLabel, formatCountdown } from "../../utils/format.js";
 import { QuestionNavigator, QuestionView } from "./QuestionPanel.jsx";
@@ -67,6 +68,38 @@ function MonitorWarning({ warning, isFullscreen, onDismiss }) {
         </button>
       </div>
     </div>
+  );
+}
+
+const LOCK_REASONS = {
+  tab: "You switched to another tab or app.",
+  focus: "The exam window lost focus.",
+  fullscreen: "You left full screen.",
+};
+
+/** Blurs the whole exam behind a dialog until the student chooses to return to the paper. */
+function PaperLock({ lock, remainingMs }) {
+  return (
+    <Modal
+      open={lock.reason !== null}
+      title="Paper locked"
+      onClose={lock.unlock}
+      className="paper-lock"
+      footer={
+        <button type="button" className="btn btn-primary" onClick={lock.unlock}>
+          Return to the exam
+        </button>
+      }
+    >
+      <p>
+        {LOCK_REASONS[lock.reason]} The questions stay hidden until you return. The timer keeps
+        running: <strong>{formatCountdown(remainingMs / 1000)}</strong> left.
+      </p>
+      <p className="small muted">
+        Leaving the exam for more than 2 seconds is recorded for your examiner. Paper locked{" "}
+        {countLabel(lock.count, "time")} so far.
+      </p>
+    </Modal>
   );
 }
 
@@ -134,6 +167,7 @@ export function ExamSession({ attempt, onFinished }) {
     onClosed: handleClosed,
   });
   useExamMonitor({ attemptId, enabled: !submitting && !timeUp, onWarning: setWarning });
+  const paperLock = usePaperLock(!submitting && !timeUp);
 
   const answeredCount = questions.filter((q) => isAnswered(sync.answers[q.questionId])).length;
   const question = questions[currentIndex];
@@ -264,8 +298,8 @@ export function ExamSession({ attempt, onFinished }) {
             </details>
           )}
           <p className="small muted">
-            Tab switches, focus loss, full-screen exits and copy/paste attempts are recorded for
-            your examiner to review.
+            Leaving the exam window blurs the paper until you return. Tab switches, focus loss,
+            full-screen exits and copy/paste attempts are recorded for your examiner to review.
           </p>
         </aside>
         <QuestionView
@@ -289,6 +323,7 @@ export function ExamSession({ attempt, onFinished }) {
         onCancel={() => setConfirmOpen(false)}
         onConfirm={submitExam}
       />
+      <PaperLock lock={paperLock} remainingMs={remainingMs} />
     </div>
   );
 }

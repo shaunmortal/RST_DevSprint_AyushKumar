@@ -321,3 +321,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Paper lock: the whole exam is blurred behind the dialog until the student returns. */
+.modal.paper-lock::backdrop {
+  background: rgb(16 24 40 / 35%);
+  backdrop-filter: blur(14px);
+}
