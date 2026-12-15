@@ -245,6 +245,8 @@ events, and are sent when the connection returns.
 - Question options are updated **in place**, so saved answers keep pointing to the same option ids.
 - A question used in an exam cannot be deleted or change its marks or subject; once students attempted an exam with it, it cannot be edited.
 - An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
+- A student group only helps to pick students: the exam stores the students themselves, so a later change of the group
+  never changes who can take an exam.
 
 ### 9. Tested against a real database
 
