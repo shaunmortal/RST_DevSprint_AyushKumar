@@ -302,7 +302,7 @@ are also on every `/student/exams` item, so students see the rules before they s
   "startedAtUtc": "2026-12-15T06:35:33.758Z",
   "deadlineUtc": "2026-12-15T07:05:33.758Z",
   "serverNowUtc": "2026-12-15T06:35:33.811Z",
-  "requireCamera": true,
+  "requireCamera": false,
   "unansweredPenalty": 0,
   "questions": [
     {

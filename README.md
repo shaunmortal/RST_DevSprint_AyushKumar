@@ -41,8 +41,14 @@ Created automatically on the first start of the API (development seed data only)
 | Student  | `student1@examsphere.test` | `Student@123`  |
 | Student  | `student2@examsphere.test` | `Student@123`  |
 
-The seed also creates two subjects, eight questions, an exam that is **active now** (30-minute "C# and Web Basics Quiz")
-and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to both students.
+The seed also creates two subjects, 15 questions and four exams, all assigned to both students:
+
+| Exam                      | State                                   | What it shows                                                                                                                         |
+| ------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| C# and Web Basics Quiz    | Active now, 30 minutes, **no webcam**   | The whole student flow on any laptop, even one without a camera                                                                       |
+| Aptitude Quiz with Webcam | Active now, 15 minutes, webcam required | Camera recording, and the clips in the examiner's live monitor                                                                        |
+| Mathematics Unit Test     | Starts tomorrow                         | A student cannot start before the scheduled time (`403`)                                                                              |
+| Data Structures Mock Test | Ended an hour ago, results published    | `student1` was auto-submitted at the deadline and scored 5/10 (passed); `student2` never started, and starting now is refused (`403`) |
 
 ## 3. Tech Stack
 
