@@ -486,7 +486,7 @@ results work as before, and staff views keep the examiner's order.
 
 Errors: `400` question not in the exam / option of another question / same question twice / empty list / more than 200
 answers (an exam has at most 200 questions, so one request can always carry every answer) / an item with neither
-`selectedOptionId` nor `markedForReview`, `404` another student's attempt, `409` already submitted or time over
+`selectedOptionId` nor `markedForReview` / a `null` item, `404` another student's attempt, `409` already submitted or time over
 (the attempt is finalized at that moment).
 If the examiner ended the exam, the `409` says so with the reason: "Your examiner ended this exam. Reason: …".
 

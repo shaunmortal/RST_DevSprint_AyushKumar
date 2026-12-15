@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 
 using ExamSphere.Api.Dtos;
@@ -83,6 +84,26 @@ public sealed class StudentAccessTests(ApiFactory api) : IntegrationTest(api)
         Assert.DoesNotContain(beforePublishing, result => result.ExamId == exam.Id);
         var published = Assert.Single(afterPublishing, result => result.ExamId == exam.Id);
         Assert.Equal(5, published.ObtainedMarks);
+    }
+
+    [DatabaseFact]
+    public async Task SaveAnswers_WithANullItem_Returns400()
+    {
+        // Arrange
+        var student = await StudentAsync(1);
+        var exam = await CreateExamAsync([student]);
+        Clock.Set(At("10:10"));
+        var attempt = await StartAttemptAsync(student, exam.Id).ReadAsync<AttemptDto>();
+        var body = $$"""{ "answers": [{ "questionId": {{exam.TwoMarks.Id}}, "selectedOptionId": {{exam.TwoMarks.CorrectOptionId}} }, null] }""";
+
+        // Act
+        using var response = await student.Client.PutAsync(
+            $"api/student/attempts/{attempt.AttemptId}/answers",
+            new StringContent(body, Encoding.UTF8, "application/json")
+        );
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     private static Task<List<ResultDto>> MyResultsAsync(LoggedInUser student) =>
