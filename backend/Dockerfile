@@ -8,9 +8,10 @@ RUN dotnet publish --configuration Release --no-restore --output /app -p:UseAppH
 
 # Runtime stage: the ASP.NET Core runtime only, running as the image's non-root "app" user on port 8080.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
-# The runtime image has no HTTP client, and the health checks need one.
+# curl: the runtime image has no HTTP client, and the health checks need one.
+# tini: as process 1, a crashed .NET process keeps running at full CPU; under tini it exits and the container stops.
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends curl \
+    && apt-get install --yes --no-install-recommends curl tini \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app ./
@@ -19,4 +20,4 @@ EXPOSE 8080
 # Liveness: the process answers. Readiness (/health/ready) also needs the database and is left to the orchestrator.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=30s \
     CMD curl --fail --silent http://localhost:8080/health/live || exit 1
-ENTRYPOINT ["dotnet", "ExamSphere.Api.dll"]
+ENTRYPOINT ["tini", "--", "dotnet", "ExamSphere.Api.dll"]

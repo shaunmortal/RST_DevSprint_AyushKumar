@@ -184,6 +184,7 @@ depends on those keys.
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |
 | A user reports an error                                       | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.      |
 | Docker: `required variable ... is missing a value`            | Create `.env` in the repository root with both secrets (section 10).                                              |
+| Docker: `dependency failed to start`                          | `docker compose logs api` shows why the API stopped, e.g. a `JWT_SECRET` shorter than 32 characters.              |
 | Docker: `password authentication failed` in the API log       | The volume keeps the first password: run `docker compose down -v` (deletes the data) and start again.             |
 | Docker: `port is already allocated`                           | Set `DOCKER_API_PORT` or `DOCKER_WEB_PORT` in `.env`, then run `docker compose up --build --wait`.                |
 | Docker: the web app cannot reach the API                      | Open `http://localhost:3000`, not `127.0.0.1`: the API allows only that origin (CORS).                            |
