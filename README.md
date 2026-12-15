@@ -100,7 +100,7 @@ Copies are in [`docs/backend-env-example.env`](docs/backend-env-example.env) and
 ## 5. API Endpoints
 
 Complete reference with request/response examples and error handling: **[docs/API-DOCUMENTATION.md](docs/API-DOCUMENTATION.md)**.
-Postman collection: **[docs/postman/ExamSphere.postman_collection.json](docs/postman/ExamSphere.postman_collection.json)**.
+Postman collection (72 requests, each with tests): **[docs/postman/ExamSphere.postman_collection.json](docs/postman/ExamSphere.postman_collection.json)**.
 
 **Authentication:** `POST /api/auth/login` returns a JWT (8 hours). Send it as `Authorization: Bearer <token>`.
 Every request re-checks that the user is still active and has the same role. Login is limited to 10 attempts per minute per IP.

@@ -207,7 +207,7 @@ Examiners manage their own exams; admins can see and manage all exams.
 | PUT    | `/exams/{id}/students`        | Admin, Examiner | Replace assigned students `{ studentIds: [..] }`              |
 | PATCH  | `/exams/{id}/publish`         | Admin, Examiner | `{ "isPublished": true }`                                     |
 | PATCH  | `/exams/{id}/results-publish` | Admin, Examiner | `{ "isPublished": true }` - students can see their marks      |
-| DELETE | `/exams/{id}`                 | Admin, Examiner | Delete (only before the first attempt)                        |
+| DELETE | `/exams/{id}`                 | Admin, Examiner | Delete (`204`, only before the first attempt)                 |
 
 `POST /exams`
 

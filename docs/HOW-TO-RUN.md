@@ -118,8 +118,9 @@ cd ../../frontend && npm run lint && npm run format:check && npm test && npm run
 
 Import `docs/postman/ExamSphere.postman_collection.json`. The collection uses the variable `baseUrl`
 (`http://localhost:5080/api`) and stores the tokens from the login requests automatically. Run the folders in order;
-they include the negative cases (no token, wrong role, invalid input, starting an exam outside its window, submitting a
-finalized attempt).
+they include the negative cases (no token, wrong role, invalid input, starting an exam before its start or after its
+end, submitting a finalized attempt). The after-the-end check signs in as `student2` and uses the ended exam from the
+demo data.
 
 ## 9. Reset the demo data
 
