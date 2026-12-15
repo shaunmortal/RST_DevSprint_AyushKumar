@@ -1,5 +1,6 @@
 // Display labels and small helpers shared by the exam, results and activity pages.
 
+import { humanize } from "../../utils/format.js";
 import { TIME_ZONE } from "../../utils/timeZone.js";
 
 export const EVENT_LABELS = {
@@ -73,6 +74,11 @@ export const FINISHED_ATTEMPT_BADGES = {
   AutoSubmitted: ["Auto-submitted", "warning"],
   EndedByExaminer: ["Ended by examiner", "danger"],
 };
+
+/** The words for an attempt status, the same on the examiner and student screens. */
+export function attemptStatusLabel(status) {
+  return FINISHED_ATTEMPT_BADGES[status]?.[0] ?? humanize(status);
+}
 
 export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "danger" };
 

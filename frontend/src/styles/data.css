@@ -84,6 +84,11 @@
   font-size: 0.75rem;
 }
 
+/* One review reason per line, so a narrow column does not break them word by word. */
+.table .review-reason {
+  white-space: nowrap;
+}
+
 /* ---------- Status tags, alerts, feedback ---------- */
 
 .badge {
