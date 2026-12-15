@@ -83,7 +83,8 @@ limiter runs after authentication so it can count requests per logged-in user.
   Enums are accepted only as the names they define (`Configuration/EnumSetup.cs`): a number or a combined name such as
   `"Cut, Paste"` is a 400, so a value without a name can never be stored.
   The CSV question import checks every row with the same rules (`QuestionService.FindProblems`, which applies the
-  `QuestionRequest` attributes through `RequestValidation`).
+  `QuestionRequest` attributes through `RequestValidation`). The CSV user import does the same with the
+  `CreateUserRequest` attributes.
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409/422), concurrency conflicts and PostgreSQL unique or
   foreign-key violations (409) and text with a null character, which PostgreSQL cannot store (400), to ProblemDetails.
   Unexpected errors are logged and return a generic 500 without internals.
@@ -259,10 +260,20 @@ own subject, questions and exam through the API, and the tests run one at a time
 
 ### 10. CSV import is all or nothing
 
-`POST /api/questions/import` reads the whole file first, checks every row with the rules of a single question and
-reports each problem with its line number. Only a file without problems is saved, with one `SaveChanges` call, which
-runs in one transaction. A failed import leaves the question bank unchanged, so the corrected file can simply be
-uploaded again.
+`POST /api/questions/import` and `POST /api/users/import` read the whole file first, check every row with the rules of a
+single question or user and report each problem with its line number. Only a file without problems is saved, with one
+`SaveChanges` call, which runs in one transaction. A failed import changes nothing, so the corrected file can simply be
+uploaded again. What both imports share (file type, encoding, column headings, row limit and the list of problems) is
+in `Services/Csv/CsvImport.cs`; each service only says what the cells of a row mean.
+
+The user import has three rules of its own:
+
+- **Emails are checked twice.** A repeated email, in the file or in the database, is a problem of its row. If another
+  request takes an email between that check and the save, the unique index on `Users.Email` refuses the whole import
+  and the answer is `409`.
+- **Passwords are hashed last, in parallel.** PBKDF2 is slow on purpose, so nothing is hashed until every row is valid.
+  Up to 200 hashes then run on half of the CPU cores, so the API keeps answering students who are in an exam.
+- **A problem never repeats a cell.** When the columns are mixed up, any cell can hold the password.
 
 ### 11. Live monitor: the hub signals, the REST API answers
 
@@ -388,7 +399,8 @@ Camera exams open with a system check, like a computer-based test centre, before
   snapshots for the AI review are never stored, and text inside a snapshot is never treated as an instruction.
 - A token in the URL is accepted on the SignalR hub path only; every other endpoint needs the `Authorization` header.
 - Students cannot post the examiner's event types (or undefined ones) as activity; those are written by the server.
-- Uploads are limited to 1 MB (`[RequestSizeLimit]`), must be `.csv` files with valid UTF-8 and at most 500 questions.
+- Uploads are limited to 1 MB (`[RequestSizeLimit]`), must be `.csv` files with valid UTF-8 and at most 500 questions or
+  200 users.
 - CSV exports put a `'` in front of cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return, so text
   entered by users (for example activity details sent by the browser) cannot run as a spreadsheet formula.
 - Security headers on every response, error responses included (`SecurityHeaders`): `X-Content-Type-Options: nosniff`,

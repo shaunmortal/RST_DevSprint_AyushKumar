@@ -208,6 +208,58 @@ Rules: name 2-120 characters, valid email (unique, `409` if taken), password 8-1
 `PUT /users/{id}` takes `{ fullName, email, role, newPassword? }`; a new password ends the user's current sessions. `PATCH /users/{id}/status` takes `{ "isActive": false }`.
 An admin cannot deactivate their own account or remove their own admin role (`400`).
 
+### Import users from CSV
+
+| Method | Path                     | Description                            |
+| ------ | ------------------------ | -------------------------------------- |
+| POST   | `/users/import`          | Create the users of a CSV file (`201`) |
+| GET    | `/users/import/template` | CSV file with only the column headings |
+
+`POST /users/import` with `multipart/form-data` and one field `file`: a `.csv` file of at most 1 MB and 200 users,
+UTF-8 encoded (Excel: "CSV UTF-8"). The first row must be the column headings, exactly as in
+`GET /users/import/template`; then one user per row. Blank rows are ignored.
+
+| Column     | Value                                                                              |
+| ---------- | ---------------------------------------------------------------------------------- |
+| `fullName` | 2-120 characters                                                                   |
+| `email`    | Valid email that no other user and no other row has (letter case is ignored)       |
+| `password` | 8-128 characters, used exactly as written: spaces around it are part of it         |
+| `role`     | `Admin`, `Examiner` or `Student` in any letter case; an empty role means `Student` |
+
+```text
+fullName,email,password,role
+Neha Singh,neha@invigilo.test,Student@123,
+"Rao, Arjun",arjun@invigilo.test,Examiner@456,Examiner
+```
+
+```bash
+curl -X POST http://localhost:5080/api/users/import -H "Authorization: Bearer <admin token>" -F "file=@users.csv"
+```
+
+`201 Created` → `{ "importedCount": 2 }`. The users can log in at once.
+
+Every row is checked with the same rules as `POST /users`. The import is **all or nothing**: when any row is invalid,
+nobody is created and the response lists the problems by line number (the header is line 1, at most 50). A problem
+never repeats what the row contains, so a password cannot show up in an error:
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Nothing was imported because the file has 3 problems. Correct the file and upload it again.",
+  "rowErrors": [
+    { "line": 3, "message": "Another user already uses this email." },
+    { "line": 4, "message": "This email is already on line 2." },
+    { "line": 5, "message": "Role must be Admin, Examiner or Student." }
+  ]
+}
+```
+
+Other `400` responses: not a `.csv` file, not UTF-8, malformed CSV (reported with its line), no users below the
+headings, more than 200 users, or a request body over 1 MB. `409` when another request takes one of the emails while the
+import runs: nobody is created, and uploading the file again names the line.
+
 ## Subjects (Admin, Examiner)
 
 | Method | Path             | Role            | Description                                     |
