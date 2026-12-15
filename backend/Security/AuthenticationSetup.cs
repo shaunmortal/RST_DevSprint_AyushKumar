@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Claims;
-using System.Threading.RateLimiting;
 
 using ExamSphere.Api.Data;
 
@@ -12,14 +11,7 @@ namespace ExamSphere.Api.Security;
 
 public static class AuthenticationSetup
 {
-    public const string LoginRateLimitPolicy = "login";
-    public const string CameraClipRateLimitPolicy = "camera-clips";
-    private const int LoginAttemptsPerMinute = 10;
-
-    // A clip ends about every 30 seconds; the headroom lets clips queued while offline catch up.
-    private const int CameraClipsPerMinute = 12;
-
-    /// <summary>JWT bearer authentication, role authorization, a brute-force limit on login and an upload limit.</summary>
+    /// <summary>JWT bearer authentication and role authorization.</summary>
     public static IServiceCollection AddExamSphereAuthentication(this IServiceCollection services, JwtOptions jwt)
     {
         services.AddSingleton(jwt);
@@ -41,35 +33,6 @@ public static class AuthenticationSetup
                 options.Events = new JwtBearerEvents { OnTokenValidated = RejectInactiveOrChangedUsersAsync };
             });
         services.AddAuthorization();
-
-        services.AddRateLimiter(limiter =>
-        {
-            limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            limiter.AddPolicy(
-                LoginRateLimitPolicy,
-                context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                        _ => new FixedWindowRateLimiterOptions
-                        {
-                            PermitLimit = LoginAttemptsPerMinute,
-                            Window = TimeSpan.FromMinutes(1),
-                        }
-                    )
-            );
-            limiter.AddPolicy(
-                CameraClipRateLimitPolicy,
-                context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        context.User.FindFirstValue(AppClaims.UserId) ?? "anonymous",
-                        _ => new FixedWindowRateLimiterOptions
-                        {
-                            PermitLimit = CameraClipsPerMinute,
-                            Window = TimeSpan.FromMinutes(1),
-                        }
-                    )
-            );
-        });
 
         return services;
     }

@@ -43,6 +43,7 @@ builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 
 // Security
 builder.Services.AddExamSphereAuthentication(JwtOptions.FromConfiguration(builder.Configuration));
+builder.Services.AddExamSphereRateLimits();
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy => policy.WithOrigins(frontendOrigin).AllowAnyHeader().AllowAnyMethod())
 );

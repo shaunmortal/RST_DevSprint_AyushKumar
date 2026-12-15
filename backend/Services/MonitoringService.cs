@@ -16,7 +16,6 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
 {
     private const int MaxLogsPerRequest = 1000;
 
-    // ponytail: no per-attempt cap on events; a student can only flood their own attempt's log. Add a rate limit if that becomes a problem.
     public async Task RecordAsync(
         int attemptId,
         int studentId,

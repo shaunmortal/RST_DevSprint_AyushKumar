@@ -39,7 +39,7 @@ flowchart LR
 | Services      | `backend/Services`           | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.          |
 | Data access   | `backend/Data`               | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                   |
 | Models        | `backend/Models`             | EF Core entities and enums.                                                                        |
-| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, login rate limit.                |
+| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, configurable rate limits.        |
 | Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
 | Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
 | Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform.                                           |
@@ -50,7 +50,8 @@ All services are registered with **dependency injection** in `Program.cs` (scope
 
 ## Request pipeline
 
-`UseExceptionHandler` → (Development: Swagger) → `UseCors` → `UseRateLimiter` → `UseAuthentication` → `UseAuthorization` → controllers.
+`UseExceptionHandler` → (Development: Swagger) → `UseCors` → `UseAuthentication` → `UseAuthorization` → `UseRateLimiter` →
+controllers and health endpoints. The rate limiter runs after authentication so it can count requests per student.
 
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
   the token is also checked against the database, so a **deactivated user or a changed role is rejected immediately**,
@@ -61,7 +62,9 @@ All services are registered with **dependency injection** in `Program.cs` (scope
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409), concurrency conflicts and PostgreSQL unique or
   foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
-- **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that).
+- **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
+  startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per student.
+  The defaults are far above what the exam page sends. A refused request gets 429 ProblemDetails with `Retry-After`.
 
 ## Key design decisions
 
@@ -171,7 +174,8 @@ this can stop a determined student with a second device; it raises the effort an
 ## Security measures
 
 - Passwords hashed with PBKDF2 (`PasswordHasher<User>`); hashes are never returned by the API.
-- Same error message for unknown email and wrong password; login rate limit.
+- Same error message for unknown email and wrong password; rate limits on login (per IP) and on the endpoints an exam
+  page calls repeatedly (per student).
 - JWT secret is read from the environment and must be at least 32 characters; the app refuses to start otherwise.
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).

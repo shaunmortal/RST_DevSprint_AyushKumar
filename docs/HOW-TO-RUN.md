@@ -52,6 +52,7 @@ cp backend/.env.example backend/.env
 | `JWT_SECRET`                 | Yes      | At least 32 random characters, e.g. the output of `openssl rand -base64 48`                        |
 | `API_PORT`                   | No       | Default `5080`                                                                                     |
 | `FRONTEND_ORIGIN`            | No       | Default `http://localhost:5173` (CORS)                                                             |
+| `RateLimits__LoginPerMinute` | No       | Default `10` logins per IP; the other limits: [Rate limits](API-DOCUMENTATION.md#rate-limits)      |
 
 Real environment variables always win over the `.env` file. Instead of a `.env` file you can also use .NET user secrets:
 
@@ -134,6 +135,6 @@ dotnet run --launch-profile http     # recreates the schema and the demo data
 | Address already in use on 5000                                | macOS AirPlay Receiver uses port 5000; the API uses 5080 by default. Change `API_PORT` if 5080 is also taken.     |
 | Browser shows "Cannot reach the server"                       | Start the API and check `REACT_APP_API_URL` in `frontend/.env`; restart `npm run dev` after changing it.          |
 | CORS error in the browser console                             | `FRONTEND_ORIGIN` must match the address of the React app exactly (scheme, host and port).                        |
-| `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute.                                                        |
+| `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute, or raise `RateLimits__LoginPerMinute`.                 |
 | Logged out right after a user was deactivated or changed role | Expected: tokens are re-checked against the database on every request.                                            |
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |

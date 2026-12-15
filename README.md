@@ -105,7 +105,9 @@ Complete reference with request/response examples and error handling: **[docs/AP
 Postman collection: **[docs/postman/ExamSphere.postman_collection.json](docs/postman/ExamSphere.postman_collection.json)**.
 
 **Authentication:** `POST /api/auth/login` returns a JWT (8 hours). Send it as `Authorization: Bearer <token>`.
-Every request re-checks that the user is still active and has the same role. Login is limited to 10 attempts per minute per IP.
+Every request re-checks that the user is still active and has the same role. Login is limited to 10 attempts per minute
+per IP; answer saves, activity events and camera clips have per-student limits. All limits are configurable
+([rate limits](docs/API-DOCUMENTATION.md#rate-limits)).
 
 | Area       | Endpoints                                                                                                                                                                                               | Roles                        |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
