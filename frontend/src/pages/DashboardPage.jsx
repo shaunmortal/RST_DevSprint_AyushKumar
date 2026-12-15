@@ -4,16 +4,8 @@ import { useAuth } from "../auth/authContext.js";
 import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { formatPercent } from "../utils/format.js";
+import { EVENT_GROUPS, groupTotal } from "./exams/labels.js";
 import "./DashboardPage.css";
-
-// Each tile adds up the counts of the listed event types.
-const ACTIVITY_TILES = [
-  ["Tab switches", ["TabHidden"]],
-  ["Focus lost", ["WindowBlur"]],
-  ["Fullscreen exits", ["FullscreenExit"]],
-  ["Copy / cut / paste", ["Copy", "Cut", "Paste"]],
-  ["Right-click menu", ["ContextMenu"]],
-];
 
 function Stat({ label, value }) {
   return (
@@ -136,11 +128,11 @@ function DashboardContent({ dashboard, isExaminer }) {
           and never change marks.
         </p>
         <div className="stats">
-          {ACTIVITY_TILES.map(([label, types]) => (
+          {EVENT_GROUPS.map((group) => (
             <Stat
-              key={label}
-              label={label}
-              value={types.reduce((sum, type) => sum + (dashboard.eventCounts[type] ?? 0), 0)}
+              key={group.key}
+              label={group.label}
+              value={groupTotal(dashboard.eventCounts, group)}
             />
           ))}
         </div>
