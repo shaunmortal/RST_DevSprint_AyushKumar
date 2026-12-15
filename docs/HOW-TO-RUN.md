@@ -157,10 +157,10 @@ the timed scenarios (an exam open from 10:00 to 11:00) run in seconds; the auto-
 the first answer to the published marks, an answer given while offline, the activity an examiner sees, and a new exam
 that reaches its student. These tests run on your computer, not in CI.
 
-The run starts its own API on port 5134 and its own web app on port 5234, so the app of steps 5 and 6 can stay open. It
-needs PostgreSQL, the packages of step 6 (`npm ci`) and a connection string in `E2E_DATABASE_CONNECTION_STRING`.
-**Every run first drops that database**, then the API creates it again with the demo data. To protect your data, the
-run refuses to start unless the database name ends with `_e2e`.
+The run starts its own API on port 5134 and its own web app on port 5234; it does not use the ports or the database of
+steps 5 and 6. It needs PostgreSQL, the packages of step 6 (`npm ci`) and a connection string in
+`E2E_DATABASE_CONNECTION_STRING`. **Every run first drops that database**, then the API creates it again with the demo
+data. To protect your data, the run refuses to start unless the database name ends with `_e2e`.
 
 ```bash
 export E2E_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Database=invigilo_e2e;Username=postgres;Password=<your-postgres-password>"

@@ -23,5 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 
-# Playwright traces and screenshots of failed end-to-end tests
+# Playwright: traces of failed end-to-end tests and the optional HTML report
 test-results
+playwright-report
