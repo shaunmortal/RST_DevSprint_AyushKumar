@@ -30,7 +30,10 @@ public sealed record ActivityLogDto(
     DateTime? ClientTimeUtc
 );
 
-/// <summary>One assigned student in the live exam monitor.</summary>
+/// <summary>
+/// One assigned student in the live exam monitor. ReviewPriority and ReviewReasons come from
+/// <see cref="IntegrityReview"/>: they rank whom to review first and never change marks.
+/// </summary>
 public sealed record StudentMonitorDto(
     int StudentId,
     string StudentName,
@@ -45,7 +48,9 @@ public sealed record StudentMonitorDto(
     IReadOnlyDictionary<ActivityType, int> EventCounts,
     DateTime? LastEventAtUtc,
     int CameraClipCount,
-    DateTime? LastCameraClipAtUtc
+    DateTime? LastCameraClipAtUtc,
+    ReviewPriority ReviewPriority,
+    IReadOnlyList<ActivityType> ReviewReasons
 );
 
 /// <summary>An uploaded camera clip. The times are the recording span as accepted by the server.</summary>
