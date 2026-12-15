@@ -197,6 +197,8 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
             .Examinations.VisibleTo(user)
             .Include(e => e.Questions)
             .Include(e => e.Assignments)
+            // One query for both lists would return every question once per assigned student.
+            .AsSplitQuery()
             .FirstOrDefaultAsync(e => e.Id == id, cancellationToken)
         ?? throw ApiException.NotFound($"Exam {id} was not found.");
 
