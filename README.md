@@ -154,7 +154,47 @@ Errors use RFC 7807 ProblemDetails, e.g. starting before the scheduled time:
 
 ## 6. Screenshots
 
-Screenshots of the key screens are in [`docs/screenshots`](docs/screenshots).
+Taken from the running app with the seeded demo data. The files are in [`docs/screenshots`](docs/screenshots).
+
+**Sign in.** The demo account buttons are shown only when `REACT_APP_ENV=development`.
+
+![Sign in page](docs/screenshots/01-login.png)
+
+**Admin dashboard.** Users, exam status, results and browser activity across the whole system.
+
+![Admin dashboard](docs/screenshots/02-admin-dashboard.png)
+
+**Question bank (examiner).** Filter by subject, difficulty or text; each MCQ has four options and one correct answer.
+
+![Question bank](docs/screenshots/03-question-bank.png)
+
+**Create exam (examiner).** Schedule, optional duration, questions in the order ticked, passing marks and assigned students.
+
+![Create exam form](docs/screenshots/04-create-exam.png)
+
+**Exam results (examiner).** Marks, percentage and pass/fail for every submitted attempt.
+
+![Exam results](docs/screenshots/05-exam-results.png)
+
+**Live monitor (examiner).** Progress and browser-activity counts per student, refreshed every 10 seconds.
+
+![Live monitor](docs/screenshots/06-live-monitor.png)
+
+**Activity log (examiner).** Every recorded event with the warning the student saw.
+
+![Activity log](docs/screenshots/07-activity-log.png)
+
+**My exams (student).** Start, resume or view the result of each assigned exam.
+
+![Student exam list](docs/screenshots/08-student-my-exams.png)
+
+**Exam screen (student).** Server-based timer, question navigator, autosave status and a monitoring warning.
+
+![Student exam screen](docs/screenshots/09-student-exam-screen.png)
+
+**My results (student).** Shown only after the examiner publishes the results.
+
+![Student results](docs/screenshots/10-student-results.png)
 
 ## 7. Database Schema
 
