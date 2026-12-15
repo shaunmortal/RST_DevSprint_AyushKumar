@@ -331,6 +331,8 @@ are also on every `/student/exams` item, so students see the rules before they s
 - `serverNowUtc` lets the browser correct its countdown for a wrong device clock.
 - `requireCamera`: the exam page records the webcam (also on every `/student/exams` item, so the browser can ask for the
   camera before the attempt starts).
+- Calling it again resumes the same attempt, also when two calls arrive at the same moment (two tabs): both get `200`
+  with the same `attemptId`.
 - Errors: `403` "This exam has not started yet." / "This exam has ended. It can no longer be started.",
   `404` not assigned or not published, `409` "You have already submitted this exam." or "Time is over. Your exam was submitted automatically."
 
