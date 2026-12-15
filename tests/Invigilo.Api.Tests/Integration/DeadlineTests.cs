@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Json;
 
 using Invigilo.Api.Dtos;
 using Invigilo.Api.Models;
+
+using Microsoft.AspNetCore.Mvc;
 
 namespace Invigilo.Api.Tests.Integration;
 
@@ -56,6 +59,27 @@ public sealed class DeadlineTests(ApiFactory api) : IntegrationTest(api)
         Assert.Equal(7, result.ObtainedMarks);
         Assert.Equal(2, result.CorrectCount);
         Assert.Equal(1, result.UnansweredCount);
+    }
+
+    [DatabaseFact]
+    public async Task ReopeningAnExamTheServerSubmitted_SaysTheTimeIsOver()
+    {
+        // Arrange: the first request after the deadline makes the server submit the attempt.
+        var student = await StudentAsync(1);
+        var exam = await CreateExamAsync([student], durationMinutes: 30);
+        Clock.Set(At("10:00"));
+        await StartAttemptAsync(student, exam.Id).ReadAsync<AttemptDto>();
+        Clock.Set(At("10:30"));
+        using var first = await StartAttemptAsync(student, exam.Id);
+
+        // Act
+        using var second = await StartAttemptAsync(student, exam.Id);
+
+        // Assert: the student never pressed Submit, so the message must not say they did.
+        Assert.Equal(HttpStatusCode.Conflict, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        var problem = await second.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal("Time is over. Your exam was submitted automatically.", problem?.Detail);
     }
 
     private async Task<ResultDto> WaitForResultAsync(int examId)

@@ -255,9 +255,14 @@ public sealed class AttemptService(
 
     /// <summary>Why a finished attempt cannot be changed, with the examiner's reason if they ended it.</summary>
     private async Task<string> ClosedMessageAsync(ExamAttempt attempt, CancellationToken cancellationToken) =>
-        attempt.Status == AttemptStatus.EndedByExaminer
-            ? ExaminerActionRules.EndedMessage(await examinerActions.EndReasonAsync(attempt.Id, cancellationToken))
-            : AlreadySubmittedMessage;
+        attempt.Status switch
+        {
+            AttemptStatus.EndedByExaminer => ExaminerActionRules.EndedMessage(
+                await examinerActions.EndReasonAsync(attempt.Id, cancellationToken)
+            ),
+            AttemptStatus.AutoSubmitted => TimeOverMessage,
+            _ => AlreadySubmittedMessage,
+        };
 
     private async Task ValidateAnswersAsync(
         int examId,
