@@ -6,7 +6,8 @@ const TICK_MS = 1000;
 function estimateServerNow(sync) {
   // The larger of the two clocks: setting the device clock back cannot add time (the monotonic
   // clock wins), and a laptop sleep, which pauses the monotonic clock on some systems, still
-  // counts (the device clock wins). Setting the clock forward only shows less time.
+  // counts (the device clock wins). Setting the clock forward makes the countdown reach zero
+  // early unless a save re-syncs it first, and the time-up submit then ends the attempt early.
   const elapsed = Math.max(performance.now() - sync.monotonicMs, Date.now() - sync.deviceMs);
   return sync.serverMs + elapsed;
 }
@@ -23,7 +24,8 @@ function clockSync(serverNowUtc) {
  * Countdown to `deadlineUtc` measured on the server's clock, so a wrong device clock cannot add
  * time. It is display only: the server finalizes the attempt at the deadline on its own.
  *
- * Returns { remainingMs, syncClock(serverNowUtc) }. `onExpire` runs once when the time reaches zero.
+ * Returns { remainingMs, syncClock(serverNowUtc), serverNow() }; serverNow() is the estimated
+ * server time in milliseconds. `onExpire` runs once when the time reaches zero.
  */
 export function useServerCountdown(deadlineUtc, serverNowUtc, onExpire) {
   const [remainingMs, setRemainingMs] = useState(() =>
@@ -56,5 +58,7 @@ export function useServerCountdown(deadlineUtc, serverNowUtc, onExpire) {
     syncRef.current = clockSync(serverNow);
   }, []);
 
-  return { remainingMs, syncClock };
+  const serverNow = useCallback(() => estimateServerNow(syncRef.current), []);
+
+  return { remainingMs, syncClock, serverNow };
 }
