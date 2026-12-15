@@ -196,6 +196,8 @@ this can stop a determined student with a second device; it raises the effort an
   connection (`DatabaseHealthCheck`, 3-second timeout) and returns `503` while PostgreSQL is unreachable. A load
   balancer should send traffic by readiness and restart by liveness, so a database outage does not restart every
   instance. Both are anonymous and never rate limited, and the body holds only statuses and durations.
+- **Containers**: `backend/Dockerfile` publishes the API in the SDK image and runs it on the ASP.NET Core runtime image
+  as the non-root `app` user, with a `HEALTHCHECK` on `/health/live`.
 - **Request log**: `RequestLoggingMiddleware` writes one structured line per request with a `LoggerMessage`
   source-generated method: method, path, status code, elapsed milliseconds, user id (or `anonymous`) and trace id, e.g.
   `HTTP GET /api/users/99999 responded 404 in 38.1 ms (user 1, trace 00-6196a2aa...-00)`. The trace id is the `traceId`
