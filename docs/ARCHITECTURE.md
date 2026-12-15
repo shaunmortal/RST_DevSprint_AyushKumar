@@ -71,7 +71,13 @@ The browser's clock can be wrong or changed by the student, so it is never trust
 - An exam can only be **started** between `StartAtUtc` and `EndAtUtc` (checked in `AttemptService`).
 - The attempt **deadline is stored** when it starts: `min(start + duration, exam end)` (`ExamSchedule.AttemptDeadline`).
 - Every save and submit checks the deadline again on the server.
-- The React countdown uses `serverNowUtc` from the API to correct for a wrong device clock. It is **display only**.
+- The React countdown uses `serverNowUtc` from the API to correct for a wrong device clock. Time since the last server
+  timestamp is the larger of the monotonic clock (`performance.now()`) and the device clock, so setting the device
+  clock back mid-exam cannot add time, and a laptop sleep still counts. It is **display only**.
+- An examiner edit, unpublish or delete locks the exam row (`FOR UPDATE`), and a student start holds a shared lock
+  (`FOR SHARE`) from its window check to its insert. An edit made at the same moment as a start therefore waits for it
+  and then sees the attempt (the exam is frozen), or the start waits and reads the new window. No student can keep a
+  deadline from a window that was changed under them.
 
 ### 2. Automatic submission without the browser
 
@@ -94,6 +100,15 @@ Each answer is written to `localStorage` first and then sent to the API in small
 drop, the exam page loads the server copy and re-sends anything still pending, so no answer is lost. Starting an exam
 that is already in progress simply resumes it.
 
+**When the internet drops**, the student keeps answering. A banner shows how long the connection has been down and how
+many answers are waiting on the device, and says plainly that the timer keeps running and only answers that reach the
+server before the end time count. While answers are unsent, the browser asks before the tab is closed or refreshed. When
+the connection returns the waiting answers are sent and a "connection restored" message appears; the outage is
+recorded as a `ConnectionLost` review signal with its length. If time runs out first, the student is told how many
+offline answers could not be counted. The timer is **never paused** for an outage: a pause would let a student gain
+time by pulling the network cable, and answers that arrive after the deadline cannot be proven to have been chosen
+before it. This keeps the rule that nobody gets time past the exam end.
+
 ### 5. Correct answers never leave the server for students
 
 Students only get `AttemptDto` / `AttemptOptionDto`, which have no `IsCorrect` field. The question bank endpoints are
@@ -106,11 +121,30 @@ copy/cut/paste/right-click are recorded with the warning shown to the student, t
 Short tab switches (under 2 seconds) are ignored to reduce noise. These events **never change marks** and the app does
 not claim to prevent cheating; examiners see them in the live monitor, the activity log and the dashboard.
 
-**Paper lock.** As a deterrent, `usePaperLock` blurs the whole exam behind a modal `<dialog>` as soon as the student
-leaves it: another tab or app, the window losing focus for more than 0.7 seconds, or leaving full screen. The paper
-stays blurred until the student clicks "Return to the exam", which also re-enters full screen. While the dialog is
-open the browser makes the page behind it inert, so the questions can neither be read from another window nor
-answered. The timer and autosave keep running, and time-up still submits the exam.
+**Paper lock and compulsory full screen.** As a deterrent, `usePaperLock` blurs the whole exam behind a blocking
+modal `<dialog>` as soon as the student leaves it: another tab or app, or the window losing focus for more than 0.7
+seconds. Full screen is compulsory: the paper stays locked whenever full screen is off, including right after a refresh,
+and a browser without the Fullscreen API cannot start an exam. The dialog cannot be dismissed with Esc; it lists what is
+missing (full screen, camera) and its button returns the student, re-entering full screen inside the click as browsers
+require. While it is open the page behind it is inert, so the questions can neither be read nor answered. The timer and
+autosave keep running, and time-up still submits the exam. A student whose camera or browser cannot be fixed can still
+submit from the dialog.
+
+**Webcam recording (per exam).** When an exam has `RequireCamera`, the student must allow the camera before the attempt
+starts (so no time is lost) and consent to the recording. During the exam `useCameraRecorder` records the webcam (video
+only, about 320x240 at 120 kbit/s) with `MediaRecorder` in back-to-back clips of about 30 seconds. Each clip is a
+complete playable file uploaded as soon as it ends to `POST /api/student/attempts/{id}/camera-clips`, so a lost
+connection or a closed tab costs at most one clip; clips recorded offline wait in memory (bounded) and are sent later.
+The server checks the owner, the content type, the size and per-attempt caps, and stores clips in PostgreSQL. Examiners
+watch them from the live monitor, which also flags students with no recent video. If the camera stops, the paper locks
+until it is back and a `CameraOff` event is recorded. Clips are review evidence only and never change marks.
+
+**Watermark, tamper guard and printing.** A faint watermark with the student's name, email and attempt number covers
+the paper, so a phone photo of the screen shows whose paper it was. `useTamperGuard` watches the page with a
+`MutationObserver`: if the watermark is removed or hidden, or the paper lock is removed or hidden in DevTools while the
+paper should be locked, the exam is replaced by a "Paper tampered" screen, a `PaperTampered` event is recorded and the
+student reloads the original paper. Text selection is disabled on the paper, and printing shows only a notice. None of
+this can stop a determined student with a second device; it raises the effort and leaves evidence.
 
 ### 7. Editing rules that protect results
 

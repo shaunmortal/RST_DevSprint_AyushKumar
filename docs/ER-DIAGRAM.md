@@ -21,6 +21,7 @@ erDiagram
     ExamAttempts ||--o{ StudentAnswers : "saves"
     ExamAttempts ||--o| ExamResults : "evaluated as"
     ExamAttempts ||--o{ ExamActivityLogs : "records"
+    ExamAttempts ||--o{ CameraClips : "recorded in"
     Questions ||--o{ StudentAnswers : "answered"
     QuestionOptions ||--o{ StudentAnswers : "selected"
 
@@ -63,11 +64,14 @@ erDiagram
         int CreatedById FK
         int TotalMarks "sum of question marks"
         int PassingMarks
+        int WrongAnswerPenalty "marks lost per wrong answer, default 0"
+        int UnansweredPenalty "marks lost per unanswered question, default 0"
         timestamptz StartAtUtc
         timestamptz EndAtUtc "CHECK > StartAtUtc"
         int DurationMinutes "nullable, CHECK > 0"
         boolean IsPublished
         boolean ResultsPublished
+        boolean RequireCamera "record the webcam during attempts"
         timestamptz CreatedAtUtc
     }
     ExamQuestions {
@@ -112,12 +116,22 @@ erDiagram
     ExamActivityLogs {
         bigint Id PK
         int AttemptId FK
-        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu"
+        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu | CameraOff | ConnectionLost | PaperTampered"
         varchar(500) Details "nullable"
         varchar(300) WarningShown "nullable"
         int DurationSeconds "nullable"
         timestamptz RecordedAtUtc "server time (authoritative)"
         timestamptz ClientTimeUtc "browser time (informational)"
+    }
+    CameraClips {
+        bigint Id PK
+        int AttemptId FK
+        timestamptz RecordedFromUtc "kept inside the attempt by the server"
+        timestamptz RecordedToUtc
+        timestamptz ReceivedAtUtc "server receive time"
+        varchar(100) ContentType "video/webm or video/mp4"
+        int SizeBytes "at most 3 MB"
+        bytea Data "the video clip"
     }
 ```
 
@@ -139,6 +153,7 @@ browser's local time zone. Enums are stored as readable text (`varchar(30)`), no
 | `StudentAnswers`   | The selected option per question (saved continuously)   | Unique (`AttemptId`, `QuestionId`); `SelectedOptionId` null means "cleared"                                            |
 | `ExamResults`      | Evaluation of a finalized attempt                       | Unique `AttemptId`, so a result can only be created once                                                               |
 | `ExamActivityLogs` | Browser events during an attempt (review signals only)  | Index (`AttemptId`, `RecordedAtUtc`)                                                                                   |
+| `CameraClips`      | Webcam clips of about 30 seconds (review evidence only) | Index (`AttemptId`, `RecordedFromUtc`); at most 400 clips and 400 MB per attempt; list queries never read `Data`       |
 
 ## Foreign keys and delete behaviour
 
@@ -160,16 +175,18 @@ browser's local time zone. Enums are stored as readable text (`varchar(30)`), no
 | `StudentAnswers.SelectedOptionId → QuestionOptions.Id` | Restrict  | Keeps answered options                                                |
 | `ExamResults.AttemptId → ExamAttempts.Id`              | Cascade   | One-to-one with the attempt                                           |
 | `ExamActivityLogs.AttemptId → ExamAttempts.Id`         | Cascade   | Logs belong to their attempt                                          |
+| `CameraClips.AttemptId → ExamAttempts.Id`              | Cascade   | Clips belong to their attempt                                         |
 
 ## Indexes
 
-| Table              | Index                          | Unique |
-| ------------------ | ------------------------------ | ------ |
-| `Users`            | `Email`                        | Yes    |
-| `Subjects`         | `Name`                         | Yes    |
-| `ExamAttempts`     | (`ExaminationId`, `StudentId`) | Yes    |
-| `ExamAttempts`     | (`Status`, `DeadlineUtc`)      | No     |
-| `StudentAnswers`   | (`AttemptId`, `QuestionId`)    | Yes    |
-| `ExamResults`      | `AttemptId`                    | Yes    |
-| `ExamActivityLogs` | (`AttemptId`, `RecordedAtUtc`) | No     |
-| Every foreign key  | Single-column index (EF Core)  | No     |
+| Table              | Index                            | Unique |
+| ------------------ | -------------------------------- | ------ |
+| `Users`            | `Email`                          | Yes    |
+| `Subjects`         | `Name`                           | Yes    |
+| `ExamAttempts`     | (`ExaminationId`, `StudentId`)   | Yes    |
+| `ExamAttempts`     | (`Status`, `DeadlineUtc`)        | No     |
+| `StudentAnswers`   | (`AttemptId`, `QuestionId`)      | Yes    |
+| `ExamResults`      | `AttemptId`                      | Yes    |
+| `ExamActivityLogs` | (`AttemptId`, `RecordedAtUtc`)   | No     |
+| `CameraClips`      | (`AttemptId`, `RecordedFromUtc`) | No     |
+| Every foreign key  | Single-column index (EF Core)    | No     |
