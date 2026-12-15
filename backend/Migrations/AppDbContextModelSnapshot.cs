@@ -17,6 +17,7 @@ namespace Invigilo.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
+                .HasAnnotation("Npgsql:CollationDefinition:case_insensitive", "und-u-ks-level2,und-u-ks-level2,icu,False")
                 .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -456,6 +457,43 @@ namespace Invigilo.Api.Migrations
                     b.ToTable("StudentAnswers");
                 });
 
+            modelBuilder.Entity("Invigilo.Api.Models.StudentGroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .UseCollation("case_insensitive");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("StudentGroups");
+                });
+
+            modelBuilder.Entity("Invigilo.Api.Models.StudentGroupMember", b =>
+                {
+                    b.Property<int>("StudentGroupId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("StudentGroupId", "StudentId");
+
+                    b.HasIndex("StudentId");
+
+                    b.ToTable("StudentGroupMembers");
+                });
+
             modelBuilder.Entity("Invigilo.Api.Models.Subject", b =>
                 {
                     b.Property<int>("Id")
@@ -700,6 +738,23 @@ namespace Invigilo.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Invigilo.Api.Models.StudentGroupMember", b =>
+                {
+                    b.HasOne("Invigilo.Api.Models.StudentGroup", null)
+                        .WithMany("Members")
+                        .HasForeignKey("StudentGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Invigilo.Api.Models.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("Invigilo.Api.Models.ExamAttempt", b =>
                 {
                     b.Navigation("Answers");
@@ -717,6 +772,11 @@ namespace Invigilo.Api.Migrations
             modelBuilder.Entity("Invigilo.Api.Models.Question", b =>
                 {
                     b.Navigation("Options");
+                });
+
+            modelBuilder.Entity("Invigilo.Api.Models.StudentGroup", b =>
+                {
+                    b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
         }

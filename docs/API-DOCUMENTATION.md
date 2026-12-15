@@ -73,19 +73,19 @@ Validation error (400) lists the invalid fields:
 }
 ```
 
-| Status | When                                                                                                                                  |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | Invalid input (validation attributes or business validation such as "end must be after start")                                        |
-| 401    | Not authenticated / wrong email or password                                                                                           |
-| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                                                        |
-| 404    | Resource not found or not visible to the caller                                                                                       |
-| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner                                           |
-| 413    | Camera clip larger than 3 MB, identity photo or AI review snapshot larger than 150 KB                                                 |
-| 415    | Camera clip that is not `video/webm` or `video/mp4`, identity photo that is not a JPEG                                                |
-| 422    | Camera clip refused because the attempt reached its recording limit                                                                   |
-| 429    | A rate limit was reached (login, answer saves, activity events, camera clips, identity photos, AI review snapshots, examiner actions) |
-| 500    | Unexpected error (logged on the server; no internal details are returned)                                                             |
-| 503    | AI review queue full: the snapshot is skipped (`Retry-After` says when to send the next one)                                          |
+| Status | When                                                                                                                                                    |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Invalid input (validation attributes or business validation such as "end must be after start")                                                          |
+| 401    | Not authenticated / wrong email or password                                                                                                             |
+| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                                                                          |
+| 404    | Resource not found or not visible to the caller                                                                                                         |
+| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner                                                             |
+| 413    | Camera clip larger than 3 MB, identity photo or AI review snapshot larger than 150 KB                                                                   |
+| 415    | Camera clip that is not `video/webm` or `video/mp4`, identity photo that is not a JPEG                                                                  |
+| 422    | Camera clip refused because the attempt reached its recording limit                                                                                     |
+| 429    | A rate limit was reached (login, password changes, answer saves, activity events, camera clips, identity photos, AI review snapshots, examiner actions) |
+| 500    | Unexpected error (logged on the server; no internal details are returned)                                                                               |
+| 503    | AI review queue full: the snapshot is skipped (`Retry-After` says when to send the next one)                                                            |
 
 ## Health checks
 
@@ -146,6 +146,7 @@ the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to sta
 | Endpoint                                          | Counted per       | Setting                                | Default |
 | ------------------------------------------------- | ----------------- | -------------------------------------- | ------- |
 | `POST /auth/login`                                | Client IP         | `LoginPerMinute`                       | 10      |
+| `POST /auth/change-password`                      | User              | `PasswordChangesPerMinute`             | 5       |
 | `PUT /student/attempts/{id}/answers`              | Student           | `AnswerSavesPerMinute`                 | 120     |
 | `POST /student/attempts/{id}/activity`            | Student           | `ActivityEventsPerMinute`              | 60      |
 | `POST /student/attempts/{id}/camera-clips`        | Student           | `CameraClipsPerMinute`                 | 12      |
@@ -179,10 +180,11 @@ only a flood reaches that limit, and the events before it are stored.
 
 ## Auth
 
-| Method | Path          | Role      | Description                    |
-| ------ | ------------- | --------- | ------------------------------ |
-| POST   | `/auth/login` | Anonymous | Log in and receive a JWT       |
-| GET    | `/auth/me`    | Any       | Current user (session restore) |
+| Method | Path                    | Role      | Description                    |
+| ------ | ----------------------- | --------- | ------------------------------ |
+| POST   | `/auth/login`           | Anonymous | Log in and receive a JWT       |
+| GET    | `/auth/me`              | Any       | Current user (session restore) |
+| POST   | `/auth/change-password` | Any       | Change your own password       |
 
 `POST /auth/login`
 
@@ -211,6 +213,19 @@ Errors: `400` invalid email format / missing password, `401` "Invalid email or p
 An unknown email and a wrong password get the same `401` and take the same time (the password is checked against a
 stand-in hash), so neither the message nor the response time reveals which emails have an account.
 
+`POST /auth/change-password`
+
+```json
+{ "currentPassword": "Student@123", "newPassword": "Changed@123" }
+```
+
+`200 OK` with the same body as a login. Tokens carry a stamp of the password, so every session of the account ends at
+once, and the caller goes on with the new token from the response.
+
+Errors: `400` wrong current password, the same password again, or a new password that is not 8-128 characters; `401`
+no valid token; `409` the password was changed by someone else while this request ran; `429`. A wrong current password
+is a `400` and not a `401`, because a client takes a `401` as the end of its session.
+
 ## Users (Admin only)
 
 | Method | Path                   | Description                                                                      |
@@ -235,6 +250,84 @@ stand-in hash), so neither the message nor the response time reveals which email
 Rules: name 2-120 characters, valid email (unique, `409` if taken), password 8-128 characters, role `Admin` | `Examiner` | `Student`.
 `PUT /users/{id}` takes `{ fullName, email, role, newPassword? }`; a new password ends the user's current sessions. `PATCH /users/{id}/status` takes `{ "isActive": false }`.
 An admin cannot deactivate their own account or remove their own admin role (`400`).
+
+### Import users from CSV
+
+| Method | Path                     | Description                            |
+| ------ | ------------------------ | -------------------------------------- |
+| POST   | `/users/import`          | Create the users of a CSV file (`201`) |
+| GET    | `/users/import/template` | CSV file with only the column headings |
+
+`POST /users/import` with `multipart/form-data` and one field `file`: a `.csv` file of at most 1 MB and 200 users,
+UTF-8 encoded (Excel: "CSV UTF-8"). The first row must be the column headings, exactly as in
+`GET /users/import/template`; then one user per row. Blank rows are ignored.
+
+| Column     | Value                                                                              |
+| ---------- | ---------------------------------------------------------------------------------- |
+| `fullName` | 2-120 characters                                                                   |
+| `email`    | Valid email that no other user and no other row has (letter case is ignored)       |
+| `password` | 8-128 characters, without a space at the start or the end                          |
+| `role`     | `Admin`, `Examiner` or `Student` in any letter case; an empty role means `Student` |
+
+```text
+fullName,email,password,role
+Neha Singh,neha@invigilo.test,Student@123,
+"Rao, Arjun",arjun@invigilo.test,Examiner@456,Examiner
+```
+
+```bash
+curl -X POST http://localhost:5080/api/users/import -H "Authorization: Bearer <admin token>" -F "file=@users.csv"
+```
+
+`201 Created` → `{ "importedCount": 2 }`. The users can log in at once.
+
+Every row is checked with the same rules as `POST /users`. The import is **all or nothing**: when any row is invalid,
+nobody is created and the response lists the problems by line number (the header is line 1, at most 50). A problem
+never repeats what the row contains, so a password cannot show up in an error:
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Nothing was imported because the file has 3 problems. Correct the file and upload it again.",
+  "rowErrors": [
+    { "line": 3, "message": "Another user already uses this email." },
+    { "line": 4, "message": "This email is already on line 2." },
+    { "line": 5, "message": "Role must be Admin, Examiner or Student." }
+  ]
+}
+```
+
+Other `400` responses: not a `.csv` file, not UTF-8, malformed CSV (reported with its line), no users below the
+headings, more than 200 users, or a request body over 1 MB. `409` when another request takes one of the emails while the
+import runs: nobody is created, and uploading the file again names the line.
+
+## Student groups
+
+A named list of students, such as a class, used to pick the students of an exam in one step.
+
+| Method | Path                   | Role            | Description                                  |
+| ------ | ---------------------- | --------------- | -------------------------------------------- |
+| GET    | `/student-groups`      | Admin, Examiner | All groups by name                           |
+| POST   | `/student-groups`      | Admin           | Create `{ name, studentIds }` (`201`)        |
+| PUT    | `/student-groups/{id}` | Admin           | Replace the name and the members             |
+| DELETE | `/student-groups/{id}` | Admin           | Delete (`204`); its students are not touched |
+
+Response item: `{ "id": 1, "name": "BCA Semester 5", "studentIds": [3, 4] }`.
+
+- `name`: 2-80 characters after trimming, unique in any letter case (`409` for `bca semester 5` when `BCA Semester 5`
+  exists).
+- `studentIds`: required, may be empty, at most 500 ids; an id sent twice counts as one member. Every new member must be
+  an active student (`400` otherwise).
+- The responses list **active** students only. A member whose account was deactivated stays in the group, also when a
+  `PUT` leaves them out, because the sender could not see them; they are listed again once the account is active.
+- Two `PUT` requests for one group at the same time run one after the other, and the later one decides the name and the
+  members. They are never mixed.
+
+**An exam keeps its own list of students.** Adding a group to an exam adds the students who are in the group at that
+moment: the web app ticks them and sends their ids as the exam's `studentIds`. Changing or deleting the group later does
+not change any exam, so the exam endpoints know nothing about groups.
 
 ## Subjects (Admin, Examiner)
 
@@ -416,6 +509,8 @@ window; at least one and at most 200 questions, no duplicates, all from the owne
 marks ≤ total marks (total is calculated from the questions); at most 500 students can be assigned, and each new one must be
 active (also with `PUT /exams/{id}/students`; a student already assigned stays even if deactivated since); publishing needs at least one student and an end time that has not passed. After the first attempt the exam cannot be
 edited, unpublished or deleted, and a started student cannot be removed (`409`).
+
+`studentIds` names students, never groups: to assign a [student group](#student-groups), send the ids of its members.
 
 `examinerId`: the examiner who owns the exam; its questions must come from that examiner's bank. **Required when an
 admin creates an exam** and must be an active examiner (`400` otherwise). Examiners leave it out (they always own the
@@ -646,6 +741,8 @@ microphone track are sent as `video/webm;codecs=vp8,opus`) → `201 Created`
   goes on), `429` too many uploads.
 - When the camera stream has a microphone track, the exam page records about 120 kbit/s of video and 24 kbit/s of
   Opus audio, so the examiner can listen to the clip.
+- Clips and identity photos are deleted **30 days after the exam ended**; the attempt, its marks and the activity log
+  stay. Change the number of days with `RecordingRetention__Days` (0 to 3650, `0` keeps them).
 
 ### Identity photos
 

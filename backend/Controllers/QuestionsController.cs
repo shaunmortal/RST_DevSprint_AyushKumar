@@ -19,8 +19,6 @@ namespace Invigilo.Api.Controllers;
 public sealed class QuestionsController(QuestionService questionService, QuestionImportService importService)
     : ControllerBase
 {
-    private const long MaxImportBytes = 1024 * 1024;
-
     /// <summary>
     /// Questions visible to the caller. examinerId keeps one examiner's questions, so an admin creating an
     /// exam for that examiner sees only their bank; examiners only ever see their own questions.
@@ -78,8 +76,8 @@ public sealed class QuestionsController(QuestionService questionService, Questio
     [HttpPost("import")]
     [Authorize(Roles = AppRoles.Examiner)]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(MaxImportBytes)]
-    public async Task<ActionResult<QuestionImportResponse>> Import(IFormFile file, CancellationToken cancellationToken)
+    [RequestSizeLimit(CsvImport.MaxBytes)]
+    public async Task<ActionResult<CsvImportResponse>> Import(IFormFile file, CancellationToken cancellationToken)
     {
         var result = await importService.ImportAsync(file, User.GetCurrentUser(), cancellationToken);
         return StatusCode(StatusCodes.Status201Created, result);

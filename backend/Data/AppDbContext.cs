@@ -6,7 +6,11 @@ namespace Invigilo.Api.Data;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    private const string CaseInsensitive = "case_insensitive";
+
     public DbSet<User> Users => Set<User>();
+    public DbSet<StudentGroup> StudentGroups => Set<StudentGroup>();
+    public DbSet<StudentGroupMember> StudentGroupMembers => Set<StudentGroupMember>();
     public DbSet<Subject> Subjects => Set<Subject>();
     public DbSet<Question> Questions => Set<Question>();
     public DbSet<QuestionOption> QuestionOptions => Set<QuestionOption>();
@@ -29,6 +33,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>().HasIndex(u => u.Email).IsUnique();
+
+        // Text in this collation is equal in any letter case, in queries and in unique indexes.
+        modelBuilder.HasCollation(CaseInsensitive, locale: "und-u-ks-level2", provider: "icu", deterministic: false);
+
+        modelBuilder.Entity<StudentGroup>(entity =>
+        {
+            entity.Property(g => g.Name).UseCollation(CaseInsensitive);
+            entity.HasIndex(g => g.Name).IsUnique();
+            entity
+                .HasMany(g => g.Members)
+                .WithOne()
+                .HasForeignKey(m => m.StudentGroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StudentGroupMember>(entity =>
+        {
+            entity.HasKey(m => new { m.StudentGroupId, m.StudentId });
+            entity.HasOne(m => m.Student).WithMany().OnDelete(DeleteBehavior.Restrict);
+        });
 
         modelBuilder.Entity<Subject>().HasIndex(s => s.Name).IsUnique();
 
