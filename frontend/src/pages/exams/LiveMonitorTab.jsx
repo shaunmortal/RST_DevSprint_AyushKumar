@@ -5,6 +5,7 @@ import { useLiveMonitor } from "../../hooks/useLiveMonitor.js";
 import { countLabel, formatDateTime, humanize } from "../../utils/format.js";
 import CameraClipsModal from "./CameraClipsModal.jsx";
 import { ATTEMPT_TONES, EVENT_GROUPS, groupTotal, REVIEW_NOTE, TIME_FORMAT } from "./labels.js";
+import { AttemptActions, ExaminerActionDialog } from "./MonitorActions.jsx";
 
 // Clips are about 30 seconds long and uploaded as each one ends, so 90 seconds without a new one
 // means the video is missing (camera off, upload failing or the student offline).
@@ -40,7 +41,8 @@ function EventCount({ value }) {
 
 function progressText(row) {
   if (row.submittedAtUtc) {
-    return `Submitted ${formatDateTime(row.submittedAtUtc)}`;
+    const verb = row.attemptStatus === "EndedByExaminer" ? "Ended" : "Submitted";
+    return `${verb} ${formatDateTime(row.submittedAtUtc)}`;
   }
   return row.deadlineUtc ? `Time ends ${formatDateTime(row.deadlineUtc)}` : "—";
 }
@@ -77,7 +79,7 @@ function CameraCell({ row, checkedAt, onWatch }) {
   );
 }
 
-function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
+function MonitorTable({ rows, requireCamera, checkedAt, onWatch, onAction }) {
   const showCamera = requireCamera || rows.some((row) => row.cameraClipCount > 0);
   return (
     <div className="table-wrap">
@@ -95,6 +97,7 @@ function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
             ))}
             <th>Last event</th>
             {showCamera && <th>Camera</th>}
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -124,6 +127,9 @@ function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
               ))}
               <td className="small">{formatDateTime(row.lastEventAtUtc)}</td>
               {showCamera && <CameraCell row={row} checkedAt={checkedAt} onWatch={onWatch} />}
+              <td>
+                <AttemptActions row={row} onSelect={onAction} />
+              </td>
             </tr>
           ))}
         </tbody>
@@ -133,12 +139,13 @@ function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
 }
 
 /**
- * Every assigned student's progress, event counts and webcam clips. Re-read as soon as the live
- * connection signals a change, and every 30 seconds as a fallback.
+ * Every assigned student's progress, event counts and webcam clips, with Warn and End exam actions.
+ * Re-read as soon as the live connection signals a change, and every 30 seconds as a fallback.
  */
 export default function LiveMonitorTab({ examId, requireCamera }) {
-  const { channel, ...state } = useLiveMonitor(examId);
+  const { channel, refresh, ...state } = useLiveMonitor(examId);
   const [watching, setWatching] = useState(null);
+  const [action, setAction] = useState(null);
 
   if (!state.rows && !state.error) {
     return <Loading />;
@@ -157,6 +164,7 @@ export default function LiveMonitorTab({ examId, requireCamera }) {
             requireCamera={requireCamera}
             checkedAt={state.updatedAt}
             onWatch={setWatching}
+            onAction={setAction}
           />
         ))}
       {watching && (
@@ -165,6 +173,9 @@ export default function LiveMonitorTab({ examId, requireCamera }) {
           studentName={watching.studentName}
           onClose={() => setWatching(null)}
         />
+      )}
+      {action && (
+        <ExaminerActionDialog action={action} onClose={() => setAction(null)} onDone={refresh} />
       )}
     </>
   );

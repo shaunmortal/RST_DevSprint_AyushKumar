@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { API_URL, getToken } from "../api/client.js";
 
-// Channels of the live monitor hub (SignalR). The hub only says that something changed: every piece of
-// monitor data still comes from the REST API.
+// Channels of the live monitor hub (SignalR). The hub only says that something changed, or carries the
+// examiner's message: every piece of monitor data still comes from the REST API.
 
 const HUB_URL = `${API_URL}/hubs/monitor`;
 // Reconnect quickly after a short drop, then keep trying every 30 seconds while the page is open.
@@ -119,4 +119,15 @@ function useHubChannel(join, id, handlers, onJoined) {
  */
 export function useMonitorChannel(examId, onChange) {
   return useHubChannel("WatchExam", Number(examId), { MonitorChanged: onChange }, onChange);
+}
+
+/**
+ * The examiner's messages for the student's own attempt: onWarning(message), and onEnded(reason) when the
+ * examiner ends the exam (also when that happened while this page was disconnected).
+ */
+export function useExaminerChannel(attemptId, { onWarning, onEnded }) {
+  return useHubChannel("JoinAttempt", attemptId, {
+    ExaminerWarning: onWarning,
+    AttemptEnded: onEnded,
+  });
 }

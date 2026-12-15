@@ -10,6 +10,7 @@ import {
   FULLSCREEN_UNSUPPORTED,
 } from "../hooks/useExamMonitor.js";
 import { countLabel, formatDateTime, markingRulesText } from "../utils/format.js";
+import { FINISHED_ATTEMPT_BADGES } from "./exams/labels.js";
 import "./student/student.css";
 
 // Exams open at their start time on the server without anyone doing anything;
@@ -17,11 +18,6 @@ import "./student/student.css";
 const REFRESH_INTERVAL_MS = 30_000;
 
 const NO_CAMERA_CHECK = { checking: false, error: null };
-
-const FINISHED_ATTEMPTS = {
-  Submitted: ["Submitted", "success"],
-  AutoSubmitted: ["Auto-submitted", "warning"],
-};
 
 function ExamAction({ exam, onStart }) {
   if (exam.attemptStatus === "InProgress") {
@@ -38,7 +34,7 @@ function ExamAction({ exam, onStart }) {
       </>
     );
   }
-  const finished = FINISHED_ATTEMPTS[exam.attemptStatus];
+  const finished = FINISHED_ATTEMPT_BADGES[exam.attemptStatus];
   if (finished) {
     const [label, tone] = finished;
     return (

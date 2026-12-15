@@ -11,6 +11,8 @@ export const EVENT_LABELS = {
   CameraOff: "Camera off",
   ConnectionLost: "Connection lost",
   PaperTampered: "Paper tampered",
+  ExaminerWarning: "Examiner warning",
+  ExaminerEndedAttempt: "Ended by examiner",
 };
 
 /** Event types counted together in the monitor columns and summary tiles. */
@@ -22,7 +24,19 @@ export const EVENT_GROUPS = [
   { key: "menu", label: "Right-click", types: ["ContextMenu"] },
 ];
 
-export const ATTEMPT_TONES = { InProgress: "info", Submitted: "success", AutoSubmitted: "warning" };
+export const ATTEMPT_TONES = {
+  InProgress: "info",
+  Submitted: "success",
+  AutoSubmitted: "warning",
+  EndedByExaminer: "danger",
+};
+
+/** Badge text and tone of a finished attempt, as students see it. */
+export const FINISHED_ATTEMPT_BADGES = {
+  Submitted: ["Submitted", "success"],
+  AutoSubmitted: ["Auto-submitted", "warning"],
+  EndedByExaminer: ["Ended by examiner", "danger"],
+};
 
 export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "danger" };
 
