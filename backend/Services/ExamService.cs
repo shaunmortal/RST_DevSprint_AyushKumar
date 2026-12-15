@@ -18,14 +18,14 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
 
     public async Task<List<ExamSummaryDto>> ListAsync(CurrentUser user, CancellationToken cancellationToken)
     {
-        var rows = await SummaryRows(VisibleTo(user)).ToListAsync(cancellationToken);
+        var rows = await SummaryRows(db.Examinations.VisibleTo(user)).ToListAsync(cancellationToken);
         return rows.ConvertAll(row => row.ToDto(Now));
     }
 
     public async Task<ExamDetailDto> GetAsync(int id, CurrentUser user, CancellationToken cancellationToken)
     {
         var row =
-            await SummaryRows(VisibleTo(user).Where(e => e.Id == id)).FirstOrDefaultAsync(cancellationToken)
+            await SummaryRows(db.Examinations.VisibleTo(user).Where(e => e.Id == id)).FirstOrDefaultAsync(cancellationToken)
             ?? throw ApiException.NotFound($"Exam {id} was not found.");
 
         var questions = await db
@@ -148,11 +148,9 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
             .Select(u => new StudentSummaryDto(u.Id, u.FullName, u.Email))
             .ToListAsync(cancellationToken);
 
-    private IQueryable<Examination> VisibleTo(CurrentUser user) =>
-        user.Role == UserRole.Admin ? db.Examinations : db.Examinations.Where(e => e.CreatedById == user.Id);
-
     private async Task<Examination> FindTrackedAsync(int id, CurrentUser user, CancellationToken cancellationToken) =>
-        await VisibleTo(user)
+        await db
+            .Examinations.VisibleTo(user)
             .Include(e => e.Questions)
             .Include(e => e.Assignments)
             .FirstOrDefaultAsync(e => e.Id == id, cancellationToken)

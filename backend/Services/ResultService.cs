@@ -35,10 +35,7 @@ public sealed class ResultService(AppDbContext db)
         }
         if (examId is not null)
         {
-            var examVisible = await db.Examinations.AnyAsync(
-                e => e.Id == examId && (user.Role == UserRole.Admin || e.CreatedById == user.Id),
-                cancellationToken
-            );
+            var examVisible = await db.Examinations.VisibleTo(user).AnyAsync(e => e.Id == examId, cancellationToken);
             if (!examVisible)
             {
                 throw ApiException.NotFound($"Exam {examId} was not found.");
