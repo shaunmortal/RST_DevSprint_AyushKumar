@@ -1,5 +1,5 @@
-// Small fetch wrapper for the ExamSphere API: adds the JWT, parses JSON and turns
-// ASP.NET Core ProblemDetails responses into readable error messages.
+// Small fetch wrapper for the ExamSphere API: adds the JWT, parses JSON, downloads files and
+// turns ASP.NET Core ProblemDetails responses into readable error messages.
 
 const API_URL = (import.meta.env.REACT_APP_API_URL || "http://localhost:5080").replace(/\/+$/, "");
 const TOKEN_KEY = "examsphere.token";
@@ -39,11 +39,8 @@ function problemMessage(problem, status) {
   return problem?.detail || problem?.title || `Request failed (${status}).`;
 }
 
-/**
- * Calls the API. `path` starts after /api, e.g. api("/exams").
- * Throws ApiError with a user-friendly message; status 0 means the server could not be reached.
- */
-export async function api(path, { method = "GET", body, signal } = {}) {
+/** Sends a request with the JWT. Returns the response, or throws ApiError if the request failed. */
+async function send(path, { method = "GET", body, signal } = {}) {
   const token = getToken();
   const headers = { Accept: "application/json" };
   if (body !== undefined) {
@@ -68,15 +65,45 @@ export async function api(path, { method = "GET", body, signal } = {}) {
     throw new ApiError(0, "Cannot reach the server. Check your connection and try again.");
   }
 
-  if (response.status === 204) {
-    return null;
-  }
-  const data = await response.json().catch(() => null);
   if (!response.ok) {
+    const data = await response.json().catch(() => null);
     if (response.status === 401 && token) {
       handleUnauthorized();
     }
     throw new ApiError(response.status, problemMessage(data, response.status), data?.errors);
   }
-  return data;
+  return response;
+}
+
+/**
+ * Calls the API. `path` starts after /api, e.g. api("/exams").
+ * Throws ApiError with a user-friendly message; status 0 means the server could not be reached.
+ */
+export async function api(path, options) {
+  const response = await send(path, options);
+  return response.status === 204 ? null : response.json().catch(() => null);
+}
+
+/** `attachment; filename=a.csv; filename*=UTF-8''a.csv` → "a.csv" (the encoded name wins). */
+function fileNameFrom(disposition) {
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition ?? "");
+  if (encoded) {
+    return decodeURIComponent(encoded[1]);
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(disposition ?? "");
+  return plain ? plain[1] : "download";
+}
+
+/** Downloads a file from the API and saves it under the name the server gives in Content-Disposition. */
+export async function download(path) {
+  const response = await send(path);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileNameFrom(response.headers.get("Content-Disposition"));
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // Revoked once the click has been handled, so the browser can still read the file.
+  setTimeout(() => URL.revokeObjectURL(url));
 }

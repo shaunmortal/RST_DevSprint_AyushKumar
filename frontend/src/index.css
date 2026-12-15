@@ -292,6 +292,14 @@ a {
   font-size: 0.85rem;
 }
 
+/* A download button and the error shown next to it when the download fails. */
+.download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 /* ---------- Forms ---------- */
 
 .form {
