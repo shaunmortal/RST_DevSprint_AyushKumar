@@ -42,7 +42,7 @@ export function AttemptActions({ row, onSelect }) {
   const warnings = row.eventCounts.ExaminerWarning ?? 0;
   return (
     <>
-      <div className="row">
+      <div className="actions">
         <button
           type="button"
           className="btn btn-sm"

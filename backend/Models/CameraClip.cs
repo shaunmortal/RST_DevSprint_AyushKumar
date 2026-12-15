@@ -16,7 +16,7 @@ public class CameraClip
     /// <summary>The browser's start time, kept inside the attempt by the server; device clocks can be wrong.</summary>
     public DateTime RecordedFromUtc { get; set; }
 
-    /// <summary>Never later than the server time at which the clip arrived.</summary>
+    /// <summary>Never later than the end of the attempt or the server time at which the clip arrived.</summary>
     public DateTime RecordedToUtc { get; set; }
 
     /// <summary>Server receive time. Clips recorded while offline arrive later than they were recorded.</summary>

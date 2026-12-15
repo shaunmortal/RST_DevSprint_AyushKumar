@@ -70,8 +70,7 @@ public class ExaminerActionRulesTests
     [InlineData(ActivityType.PaperTampered, true)]
     [InlineData(ActivityType.ExaminerWarning, false)] // only the server records the examiner's actions
     [InlineData(ActivityType.ExaminerEndedAttempt, false)]
-    [InlineData((ActivityType)999, false)] // a number that is not an event type
-    public void StudentCanReport_OnlyDefinedBrowserEvents(ActivityType type, bool expected)
+    public void StudentCanReport_OnlyBrowserEvents(ActivityType type, bool expected)
     {
         Assert.Equal(expected, ExaminerActionRules.StudentCanReport(type));
     }

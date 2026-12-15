@@ -138,6 +138,9 @@ namespace ExamSphere.Api.Migrations
                     b.Property<int>("ExaminationId")
                         .HasColumnType("integer");
 
+                    b.Property<long>("ShuffleSeed")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("StartedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -268,6 +271,12 @@ namespace ExamSphere.Api.Migrations
                     b.Property<bool>("ResultsPublished")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("ShuffleOptions")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("ShuffleQuestions")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("StartAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -383,6 +392,9 @@ namespace ExamSphere.Api.Migrations
 
                     b.Property<int>("AttemptId")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("MarkedForReview")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("QuestionId")
                         .HasColumnType("integer");

@@ -1,11 +1,13 @@
 # API Documentation
 
-Base URL (development): `http://localhost:5080/api`
+Base URL (development): `http://localhost:5080/api`, or `http://localhost:8080/api` when started with Docker Compose.
 Interactive documentation: **Swagger UI** at `http://localhost:5080/swagger` (Development only).
 Postman collection: [`docs/postman/ExamSphere.postman_collection.json`](postman/ExamSphere.postman_collection.json).
 
 All requests and responses use JSON. Enum values are sent as text (`"Student"`, `"Easy"`, `"TabHidden"`).
 All times are ISO 8601 in **UTC** (`...Z`); requests may use any offset (`2026-12-16T10:00:00+05:30`).
+Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`;
+responses under `/api` also carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 
 ## Authentication flow
 
@@ -27,7 +29,7 @@ sequenceDiagram
 1. `POST /api/auth/login` returns a JWT valid for **8 hours**. It carries the user id (`sub`), email, name and role.
 2. Send it on every request: `Authorization: Bearer <token>`.
 3. On every request the API also checks the database, so a deactivated user or a changed role is rejected at once (401).
-4. Login is limited to **10 attempts per minute per IP** (429 Too Many Requests).
+4. Login is limited to **10 attempts per minute per IP** by default (429 Too Many Requests, see [Rate limits](#rate-limits)).
 5. The [live monitor hub](#live-monitor-hub-signalr) takes the same token in the `access_token` query string, because a
    browser cannot send headers on a WebSocket. The API accepts a token from the query string on `/hubs/monitor` only.
 
@@ -39,7 +41,9 @@ sequenceDiagram
 
 ## Error format
 
-Every error is an RFC 7807 **ProblemDetails** object.
+Every error is an RFC 7807 **ProblemDetails** object, including `401`, `403` and unknown routes. Its `traceId` is also
+written in the API's log line for that request (`HTTP GET /api/... responded 404 in 3.1 ms (user 7, trace 00-...)`), so
+an error a user reports can be found in the server log.
 
 Business rule error:
 
@@ -66,17 +70,73 @@ Validation error (400) lists the invalid fields:
 }
 ```
 
-| Status | When                                                                                           |
-| ------ | ---------------------------------------------------------------------------------------------- |
-| 400    | Invalid input (validation attributes or business validation such as "end must be after start") |
-| 401    | Not authenticated / wrong email or password                                                    |
-| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                 |
-| 404    | Resource not found or not visible to the caller                                                |
-| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner    |
-| 413    | Camera clip larger than 3 MB                                                                   |
-| 415    | Camera clip that is not `video/webm` or `video/mp4`                                            |
-| 429    | Too many login attempts, camera clip uploads or examiner actions                               |
-| 500    | Unexpected error (logged on the server; no internal details are returned)                      |
+| Status | When                                                                                            |
+| ------ | ----------------------------------------------------------------------------------------------- |
+| 400    | Invalid input (validation attributes or business validation such as "end must be after start")  |
+| 401    | Not authenticated / wrong email or password                                                     |
+| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                  |
+| 404    | Resource not found or not visible to the caller                                                 |
+| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner     |
+| 413    | Camera clip larger than 3 MB                                                                    |
+| 415    | Camera clip that is not `video/webm` or `video/mp4`                                             |
+| 422    | Camera clip refused because the attempt reached its recording limit                             |
+| 429    | A rate limit was reached (login, answer saves, activity events, camera clips, examiner actions) |
+| 500    | Unexpected error (logged on the server; no internal details are returned)                       |
+
+## Health checks
+
+For a load balancer or container platform. They are outside `/api`, anonymous and never rate limited.
+
+| Method | Path            | Checks                              | Status                      |
+| ------ | --------------- | ----------------------------------- | --------------------------- |
+| GET    | `/health/live`  | Nothing but the process itself      | `200`                       |
+| GET    | `/health/ready` | PostgreSQL accepts a new connection | `200`, `503` when unhealthy |
+
+`GET http://localhost:5080/health/ready` → `200 OK`
+
+```json
+{
+  "status": "Healthy",
+  "totalDurationMs": 4.6,
+  "checks": [{ "name": "database", "status": "Healthy", "durationMs": 4.1 }]
+}
+```
+
+Liveness checks no dependency, so a database outage takes instances out of rotation (readiness `503`) instead of
+getting them restarted. The database check gives up after 3 seconds. The body never contains exception messages or
+connection details.
+
+## Rate limits
+
+Each limit counts requests in a fixed one-minute window. Change them in the `RateLimits` configuration section, e.g. with
+the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to start if a value is not a positive number.
+
+| Endpoint                                          | Counted per       | Setting                    | Default |
+| ------------------------------------------------- | ----------------- | -------------------------- | ------- |
+| `POST /auth/login`                                | Client IP         | `LoginPerMinute`           | 10      |
+| `PUT /student/attempts/{id}/answers`              | Student           | `AnswerSavesPerMinute`     | 120     |
+| `POST /student/attempts/{id}/activity`            | Student           | `ActivityEventsPerMinute`  | 60      |
+| `POST /student/attempts/{id}/camera-clips`        | Student           | `CameraClipsPerMinute`     | 12      |
+| `POST /monitoring/attempts/{id}/warnings`, `/end` | Examiner or admin | `ExaminerActionsPerMinute` | 20      |
+
+The exam page autosaves at most about 75 times a minute even when a student clicks non-stop, and an honest student
+causes only a few activity events in a whole exam, so the student limits only stop scripts and floods. A whole class
+behind one network address (a school lab) shares the login limit: raise `LoginPerMinute` before a large exam. Warnings
+and early ends count together, per examiner or admin.
+
+A refused request gets `429 Too Many Requests` with a `Retry-After` header (seconds) and a ProblemDetails body:
+
+```json
+{
+  "title": "Too Many Requests",
+  "status": 429,
+  "detail": "Too many requests. Please wait a minute and try again.",
+  "traceId": "00-26e374289c0b57e9754a585769c6a782-14b5b9dc233ca0e2-00"
+}
+```
+
+The exam page keeps a refused answer and saves it again a few seconds later. A refused activity event is not retried;
+only a flood reaches that limit, and the events before it are stored.
 
 ---
 
@@ -157,6 +217,8 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 | POST   | `/questions`                                | Examiner                    | Create (`201`)                           |
 | PUT    | `/questions/{id}`                           | Examiner (owner)            | Update                                   |
 | DELETE | `/questions/{id}`                           | Examiner (owner)            | Delete (`204`)                           |
+| POST   | `/questions/import`                         | Examiner                    | Import a CSV file of questions (`201`)   |
+| GET    | `/questions/import/template`                | Examiner                    | CSV file with only the column headings   |
 
 `POST /questions`
 
@@ -195,6 +257,52 @@ Rules: exactly 4 different, non-empty options (≤ 500 characters); `correctOpti
 Editing keeps the option ids. `409` when deleting a question used in an exam, changing the marks of a question in an exam,
 or editing a question in an exam that students already attempted. Students cannot call these endpoints (`403`).
 
+### Import questions from CSV
+
+`POST /questions/import` with `multipart/form-data` and one field `file`: a `.csv` file of at most 1 MB and 500
+questions, UTF-8 encoded (Excel: "CSV UTF-8"). The first row must be the column headings, exactly as in
+`GET /questions/import/template`; then one question per row. Blank rows are ignored.
+
+| Column           | Value                                                                  |
+| ---------------- | ---------------------------------------------------------------------- |
+| `Subject`        | Name of an existing subject (letter case is ignored)                   |
+| `Question`       | Question text, 5-2000 characters (quote it if it has commas or quotes) |
+| `Option A` - `D` | Four different options, 1-500 characters each                          |
+| `Correct option` | `A`, `B`, `C` or `D`                                                   |
+| `Marks`          | Whole number from 1 to 100                                             |
+| `Difficulty`     | `Easy`, `Medium` or `Hard`                                             |
+
+```text
+Subject,Question,Option A,Option B,Option C,Option D,Correct option,Marks,Difficulty
+Computer Science,"Which keyword, in C#, declares a constant?",const,static,var,let,A,2,Easy
+Mathematics,What is 25% of 80?,15,20,25,30,B,3,Medium
+```
+
+```bash
+curl -X POST http://localhost:5080/api/questions/import -H "Authorization: Bearer <examiner token>" -F "file=@questions.csv"
+```
+
+`201 Created` → `{ "importedCount": 2 }`. The questions belong to the examiner who uploaded them.
+
+Every row is checked with the same rules as `POST /questions`. The import is **all or nothing**: when any row is
+invalid, nothing is saved and the response lists the problems by line number (the header is line 1, at most 50):
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Nothing was imported because the file has 2 problems. Correct the file and upload it again.",
+  "rowErrors": [
+    { "line": 3, "message": "Subject \"Physics\" does not exist." },
+    { "line": 5, "message": "All four options must be different." }
+  ]
+}
+```
+
+Other `400` responses: not a `.csv` file, not UTF-8, malformed CSV (reported with its line), no questions below the
+headings, more than 500 questions, or a request body over 1 MB.
+
 ## Examinations (Admin, Examiner)
 
 Examiners manage their own exams; admins can see and manage all exams.
@@ -227,7 +335,9 @@ Examiners manage their own exams; admins can see and manage all exams.
   "isPublished": true,
   "requireCamera": true,
   "wrongAnswerPenalty": 1,
-  "unansweredPenalty": 0
+  "unansweredPenalty": 0,
+  "shuffleQuestions": true,
+  "shuffleOptions": true
 }
 ```
 
@@ -245,6 +355,8 @@ Examiners manage their own exams; admins can see and manage all exams.
   "endAtUtc": "2026-12-16T06:30:00Z",
   "durationMinutes": 30,
   "requireCamera": true,
+  "shuffleQuestions": true,
+  "shuffleOptions": true,
   "totalMarks": 6,
   "passingMarks": 3,
   "wrongAnswerPenalty": 1,
@@ -268,6 +380,11 @@ it in short clips for the examiner (see [Camera clips](#camera-clips)).
 `wrongAnswerPenalty` and `unansweredPenalty` (optional, 0-100, default `0`): the marking rules. Each wrong answer and each
 unanswered question loses that many marks; with the default `0` they get zero marks. The total never goes below 0. Both
 are also on every `/student/exams` item, so students see the rules before they start.
+
+`shuffleQuestions` and `shuffleOptions` (optional, default `false`): each student gets the questions, and the options of
+every question, in their own random order. The order comes from a random seed stored on the attempt when it starts, so
+a resume shows the same paper. Only the order changes: question and option ids stay the same, so answers, scoring and
+results work as before, and staff views keep the examiner's order.
 
 ## Attempts and answers (Student)
 
@@ -296,6 +413,7 @@ are also on every `/student/exams` item, so students see the rules before they s
   "deadlineUtc": "2026-12-15T07:05:33.758Z",
   "serverNowUtc": "2026-12-15T06:35:33.811Z",
   "requireCamera": true,
+  "wrongAnswerPenalty": 1,
   "unansweredPenalty": 0,
   "questions": [
     {
@@ -309,7 +427,8 @@ are also on every `/student/exams` item, so students see the rules before they s
         { "id": 3, "text": "abstract" },
         { "id": 4, "text": "readonly" }
       ],
-      "selectedOptionId": null
+      "selectedOptionId": null,
+      "markedForReview": false
     }
   ]
 }
@@ -318,6 +437,11 @@ are also on every `/student/exams` item, so students see the rules before they s
 - Options never include the correct answer.
 - `deadlineUtc` = earlier of (start + duration) and the exam's end time, calculated by the server.
 - `serverNowUtc` lets the browser correct its countdown for a wrong device clock.
+- `wrongAnswerPenalty` and `unansweredPenalty` let the exam screen show the negative marking next to each question.
+- `selectedOptionId` and `markedForReview` are the student's saved answer and review mark, so a refresh shows them again.
+- Questions and options come in this student's order (shuffled when the exam has `shuffleQuestions` or
+  `shuffleOptions`); `displayOrder` is the question's position on the student's paper. Every resume returns the same
+  order.
 - `requireCamera`: the exam page records the webcam (also on every `/student/exams` item, so the browser can ask for the
   camera before the attempt starts).
 - Errors: `403` "This exam has not started yet." / "This exam has ended. It can no longer be started.",
@@ -331,14 +455,23 @@ are also on every `/student/exams` item, so students see the rules before they s
 {
   "answers": [
     { "questionId": 1, "selectedOptionId": 2 },
-    { "questionId": 2, "selectedOptionId": null }
+    { "questionId": 2, "selectedOptionId": null },
+    { "questionId": 3, "markedForReview": true }
   ]
 }
 ```
 
-`200 OK` → `{ "savedCount": 2, "serverNowUtc": "...", "deadlineUtc": "..." }`. `null` clears an answer.
-Errors: `400` question not in the exam / option of another question / same question twice / empty list,
-`404` another student's attempt, `409` already submitted or time over (the attempt is finalized at that moment).
+`200 OK` → `{ "savedCount": 3, "serverNowUtc": "...", "deadlineUtc": "..." }`.
+
+- `selectedOptionId`: the chosen option; `null` clears the answer. Leave it out to keep the saved answer, e.g. when only
+  marking the question.
+- `markedForReview` (optional): `true` marks the question for review and `false` removes the mark; left out or `null`
+  keeps the saved mark. A question can be marked without an answer. The mark never changes the score: an answered
+  question is evaluated with or without it, and a question with only a mark counts as unanswered.
+
+Errors: `400` question not in the exam / option of another question / same question twice / empty list / an item with
+neither `selectedOptionId` nor `markedForReview`, `404` another student's attempt, `409` already submitted or time over
+(the attempt is finalized at that moment).
 If the examiner ended the exam, the `409` says so with the reason: "Your examiner ended this exam. Reason: …".
 
 ### Submit
@@ -361,7 +494,7 @@ every 5 seconds), even if the browser is closed. `submittedAtUtc` is then the de
 
 ### Evaluation
 
-Correct answer = the question's marks; a wrong answer and an unanswered question lose the exam's `wrongAnswerPenalty` and `unansweredPenalty` (both 0 by default, so they get zero marks). The total never goes below 0.
+Correct answer = the question's marks; a wrong answer and an unanswered question lose the exam's `wrongAnswerPenalty` and `unansweredPenalty` (both 0 by default, so they get zero marks). The total never goes below 0. Review marks are ignored.
 Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ passing marks.
 
 ### Activity event
@@ -379,9 +512,26 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 ```
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
-webcam stopped or could not be started). Only for your own attempt while it is in progress (`404` / `409` otherwise).
-The server stores its own receive time. `ExaminerWarning` and `ExaminerEndedAttempt` are written by the server for the
-examiner's actions; posting them, or a number that is not an event type, returns `400`.
+webcam stopped or could not be started), `ConnectionLost` (the device had no connection; `durationSeconds` is how long
+it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed),
+and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`, `LookingAway`, `PhoneDetected`
+and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason). Only for your own attempt while
+it is in progress (`404` / `409` otherwise). The server stores its own receive time. `ExaminerWarning` and
+`ExaminerEndedAttempt` are written by the server for the examiner's actions; posting them, or a value that is not an
+event type (such as `99` or `"Cut, Paste"`), returns `400`.
+
+The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
+long the condition had lasted by then. No picture is sent:
+
+```json
+{
+  "eventType": "FaceMissing",
+  "details": "No face was visible on the camera.",
+  "warningShown": "We can't see your face",
+  "durationSeconds": 4,
+  "clientTime": "2026-12-15T08:59:32.820Z"
+}
+```
 
 ### Camera clips
 
@@ -400,22 +550,28 @@ body and `Content-Type: video/webm` or `video/mp4` (parameters such as `;codecs=
 }
 ```
 
-- `startedAt`: when the clip started by the browser's clock, ISO 8601 with offset (URL-encode a `+` as `%2B`).
+- `startedAt`: when the clip started; the exam page sends its server-corrected time. ISO 8601 with offset (URL-encode a `+` as `%2B`).
   `durationMs`: 1000-120000.
-- The server keeps every clip inside the attempt: `recordedFromUtc` is `startedAt` moved into [attempt start, now] and
-  `recordedToUtc` is `recordedFromUtc` + `durationMs`, but never later than now.
-- Accepted while the attempt is in progress and up to **10 minutes after it was submitted**, for clips that arrive late.
-- Limits: 3 MB per clip, 400 clips and 400 MB per attempt, 12 uploads per minute per student.
+- The server keeps every clip inside the attempt, whatever the device clock says. The attempt's end is the earliest of
+  now, the deadline and the submit time. `recordedFromUtc` is `startedAt` moved into [attempt start, end - `durationMs`]
+  and `recordedToUtc` is `recordedFromUtc` + `durationMs`, but never later than the end.
+- Accepted only for exams with `requireCamera`, while the attempt is in progress and up to **10 minutes after it was
+  submitted**, for clips that arrive late.
+- Limits: 3 MB per clip; per attempt, 4 clips per minute of its planned length (deadline - start) plus 40, and 400 MB in
+  total; 12 uploads per minute per student. The exam page makes about 2 clips a minute, so the clip count is never
+  reached by a normal attempt.
 - Errors: `400` missing `startedAt`, `durationMs` out of range or empty body, `404` another student's attempt, `409` the
-  attempt ended more than 10 minutes ago or "The recording limit for this attempt was reached.", `413` clip above
-  3 MB, `415` other content type, `429` too many uploads.
+  exam does not record the camera or the attempt ended more than 10 minutes ago, `413` clip above 3 MB, `415` other
+  content type, `422` "The recording limit for this attempt was reached." (clip count or total size; the attempt itself
+  goes on), `429` too many uploads.
 
 ## Results
 
-| Method | Path               | Role                              | Description                      |
-| ------ | ------------------ | --------------------------------- | -------------------------------- |
-| GET    | `/results?examId=` | Admin (all), Examiner (own exams) | Results, optionally for one exam |
-| GET    | `/student/results` | Student                           | Own results, published only      |
+| Method | Path                      | Role                              | Description                      |
+| ------ | ------------------------- | --------------------------------- | -------------------------------- |
+| GET    | `/results?examId=`        | Admin (all), Examiner (own exams) | Results, optionally for one exam |
+| GET    | `/results/export?examId=` | Admin (all), Examiner (own exams) | One exam's results as a CSV file |
+| GET    | `/student/results`        | Student                           | Own results, published only      |
 
 Result item:
 
@@ -441,19 +597,38 @@ Result item:
 }
 ```
 
+### Results as CSV
+
+`GET /results/export?examId=1` → `200 OK` with `Content-Type: text/csv; charset=utf-8` and
+`Content-Disposition: attachment; filename=exam-1-results.csv`. One row per submitted attempt, built from the same
+query as `GET /results` (no separate scoring):
+
+```text
+Student,Email,Status,Started (UTC),Submitted (UTC),Obtained marks,Total marks,Percentage,Result,Correct,Wrong,Unanswered
+Rahul Verma,student1@examsphere.test,Submitted,2026-12-15T06:35:33Z,2026-12-15T06:40:10Z,2,15,13.33,Fail,1,1,4
+```
+
+`examId` is required (`400` without it); an exam that does not exist or belongs to another examiner returns `404`.
+
+**CSV format (all exports):** UTF-8 with a byte order mark (Excel shows names in any language correctly), CRLF line
+endings and RFC 4180 quoting. Times are UTC in ISO 8601 and numbers use a dot for decimals. A cell that starts with
+`=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet shows it as text instead of running
+it as a formula (CSV injection); this matters because activity details are sent by the student's browser.
+
 ## Monitoring and dashboard (Admin, Examiner)
 
 Examiners only see their own exams and the students assigned to them; admins see everything.
 
-| Method | Path                                             | Description                                                                    |
-| ------ | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| GET    | `/dashboard`                                     | Totals, exam status counts, per-exam participation and pass/fail, event counts |
-| GET    | `/monitoring/logs?examId=&studentId=&attemptId=` | Activity log entries, newest first (max 1000)                                  |
-| GET    | `/monitoring/exams/{examId}`                     | Live monitor: each assigned student's attempt, progress and event counts       |
-| GET    | `/monitoring/attempts/{attemptId}/camera-clips`  | Camera clips of one attempt in recording order, without the videos             |
-| GET    | `/monitoring/camera-clips/{clipId}`              | Plays one camera clip: the video with its content type                         |
-| POST   | `/monitoring/attempts/{attemptId}/warnings`      | Sends a warning to the student's screen and keeps it in the activity log (204) |
-| POST   | `/monitoring/attempts/{attemptId}/end`           | Ends the attempt now; the saved answers are marked (204)                       |
+| Method | Path                                                    | Description                                                                    |
+| ------ | ------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| GET    | `/dashboard`                                            | Totals, exam status counts, per-exam participation and pass/fail, event counts |
+| GET    | `/monitoring/logs?examId=&studentId=&attemptId=`        | Activity log entries, newest first (max 1000)                                  |
+| GET    | `/monitoring/logs/export?examId=&studentId=&attemptId=` | The same entries (same filters and limit) as a CSV file, `activity-logs.csv`   |
+| GET    | `/monitoring/exams/{examId}`                            | Live monitor: assigned students' attempts, progress, events, review priority   |
+| GET    | `/monitoring/attempts/{attemptId}/camera-clips`         | Camera clips of one attempt in recording order, without the videos             |
+| GET    | `/monitoring/camera-clips/{clipId}`                     | Plays one camera clip: the video with its content type                         |
+| POST   | `/monitoring/attempts/{attemptId}/warnings`             | Sends a warning to the student's screen and keeps it in the activity log (204) |
+| POST   | `/monitoring/attempts/{attemptId}/end`                  | Ends the attempt now; the saved answers are marked (204)                       |
 
 `GET /dashboard` (admin)
 
@@ -473,7 +648,16 @@ Examiners only see their own exams and the students assigned to them; admins see
     "Cut": 0,
     "Paste": 1,
     "ContextMenu": 0,
-    "CameraOff": 0
+    "CameraOff": 0,
+    "ConnectionLost": 0,
+    "PaperTampered": 0,
+    "FaceMissing": 0,
+    "MultipleFaces": 0,
+    "LookingAway": 0,
+    "PhoneDetected": 0,
+    "FaceCheckOff": 0,
+    "ExaminerWarning": 0,
+    "ExaminerEndedAttempt": 0
   },
   "exams": [
     {
@@ -492,6 +676,13 @@ Examiners only see their own exams and the students assigned to them; admins see
 ```
 
 For examiners `totalExaminers` is `null` and `totalStudents` counts only students assigned to their exams.
+
+`GET /monitoring/logs/export?examId=1` returns a CSV file (format as described under [Results as CSV](#results-as-csv)):
+
+```text
+Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Device time (UTC),Examiner
+2026-12-15T06:41:16Z,C# and Web Basics Quiz,Ananya Gupta,student2@examsphere.test,TabHidden,Left the exam tab,Tab switch recorded (1). Leaving the exam is logged for the examiner.,5,2026-12-15T06:41:15Z,
+```
 
 `GET /monitoring/exams/1` item:
 
@@ -515,16 +706,37 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
     "Cut": 0,
     "Paste": 1,
     "ContextMenu": 0,
-    "CameraOff": 0
+    "CameraOff": 0,
+    "ConnectionLost": 0,
+    "PaperTampered": 0,
+    "FaceMissing": 0,
+    "MultipleFaces": 0,
+    "LookingAway": 1,
+    "PhoneDetected": 1,
+    "FaceCheckOff": 0,
+    "ExaminerWarning": 0,
+    "ExaminerEndedAttempt": 0
   },
   "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
   "cameraClipCount": 4,
-  "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z"
+  "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z",
+  "serverNowUtc": "2026-12-15T06:43:20.1Z",
+  "reviewPriority": "High",
+  "reviewReasons": ["PhoneDetected", "TabHidden", "FullscreenExit"]
 }
 ```
 
-`lastCameraClipAtUtc` is the end of the latest clip, so a camera that stopped uploading is easy to spot. Whether the exam
-requires the camera is `exam.requireCamera` in `GET /exams/{id}`.
+`reviewPriority` (`None`, `Low`, `Medium`, `High`) tells an examiner whose clips and log to check first, and
+`reviewReasons` lists up to 3 event types that weighed most. Each event scores 5 points (`PhoneDetected`,
+`MultipleFaces`, `PaperTampered`), 2 (`FaceMissing`, `TabHidden`, `FullscreenExit`, `CameraOff`, `FaceCheckOff`), 1
+(`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`, `ContextMenu`) or 0 (`ConnectionLost`, and the examiner's own
+`ExaminerWarning` and `ExaminerEndedAttempt`); `Low` starts at 1 point,
+`Medium` at 5 and `High` at 10. The example scores 12. The priority is a review aid only and never changes marks.
+
+`lastCameraClipAtUtc` is when the latest clip arrived and `serverNowUtc` is when the response was made (the same on
+every row), both by the server clock. The page compares the two, so a camera that stopped uploading is easy to spot and
+a wrong clock on the student's or the examiner's device changes nothing: an attempt in progress with no clip for 90
+seconds shows "No recent video". Whether the exam requires the camera is `exam.requireCamera` in `GET /exams/{id}`.
 
 `GET /monitoring/attempts/3/camera-clips`
 
@@ -566,13 +778,13 @@ are refused). Both work only while the attempt is in progress, for the exam's ex
   marked like any submission, and an `ExaminerEndedAttempt` entry keeps the reason. The student's page closes the
   paper and shows the reason; any later save or submit returns `409` with that reason.
 - In `GET /monitoring/logs` these entries carry `examinerName`, the examiner or admin who acted (`null` for browser
-  events).
+  events); the CSV export has it in the `Examiner` column.
 
 Errors: `400` empty, too long or control characters, `403` student, `404` attempt not found or of another examiner's
 exam, `409` the attempt is no longer in progress, `429` more than 20 actions per minute by one examiner.
 
-> Browser monitoring is **best-effort**. Events and camera clips are review signals for the examiner; they never change
-> marks and do not prove or prevent cheating.
+> Browser monitoring and the AI face and phone checks are **best-effort**. Events, the review priority and camera clips
+> are review signals for the examiner; they never change marks and do not prove or prevent cheating.
 
 ## Live monitor hub (SignalR)
 

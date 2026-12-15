@@ -16,7 +16,6 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
 {
     private const int MaxLogsPerRequest = 1000;
 
-    // ponytail: no per-attempt cap on events; a student can only flood their own attempt's log. Add a rate limit if that becomes a problem.
     public async Task RecordAsync(
         int attemptId,
         int studentId,
@@ -105,7 +104,10 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>Live view of one exam: every assigned student, their progress, event and camera clip counts.</summary>
+    /// <summary>
+    /// Live view of one exam: every assigned student, their progress, event and camera clip counts, and
+    /// a review priority computed from the event counts.
+    /// </summary>
     public async Task<List<StudentMonitorDto>> ExamMonitorAsync(
         int examId,
         CurrentUser user,
@@ -151,7 +153,8 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
                 Last = g.Max(l => l.RecordedAtUtc),
             })
             .ToListAsync(cancellationToken);
-        // Counted in the database: the clip videos themselves are never loaded here.
+        // Counted in the database: the clip videos themselves are never loaded here. The latest receive time,
+        // not the recorded span, tells whether video is still arriving: it is the server's clock, not the device's.
         var clips = await db
             .CameraClips.Where(c => c.Attempt.ExaminationId == examId)
             .GroupBy(c => c.AttemptId)
@@ -159,15 +162,18 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
             {
                 AttemptId = g.Key,
                 Count = g.Count(),
-                Last = g.Max(c => c.RecordedToUtc),
+                Last = g.Max(c => c.ReceivedAtUtc),
             })
             .ToDictionaryAsync(c => c.AttemptId, cancellationToken);
+        var now = clock.GetUtcNow().UtcDateTime;
 
         return students.ConvertAll(student =>
         {
             var attempt = attempts.GetValueOrDefault(student.StudentId);
             var own = events.Where(e => e.AttemptId == attempt?.Id).ToList();
             var camera = attempt is null ? null : clips.GetValueOrDefault(attempt.Id);
+            var counts = CountByType(own.Select(e => (e.EventType, e.Count)));
+            var review = IntegrityReview.Assess(counts);
             return new StudentMonitorDto(
                 student.StudentId,
                 student.FullName,
@@ -179,10 +185,13 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
                 attempt?.SubmittedAtUtc,
                 attempt?.Answered ?? 0,
                 questionCount,
-                CountByType(own.Select(e => (e.EventType, e.Count))),
+                counts,
                 own.Count == 0 ? null : own.Max(e => e.Last),
                 camera?.Count ?? 0,
-                camera?.Last
+                camera?.Last,
+                now,
+                review.Priority,
+                review.Reasons
             );
         });
     }

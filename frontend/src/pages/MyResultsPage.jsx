@@ -2,6 +2,7 @@ import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../component
 import { useApi } from "../hooks/useApi.js";
 import { formatDateTime, formatPercent } from "../utils/format.js";
 import { FINISHED_ATTEMPT_BADGES } from "./exams/labels.js";
+import Stat from "./exams/Stat.jsx";
 
 function AttemptBadge({ status }) {
   const [label, tone] = FINISHED_ATTEMPT_BADGES[status];
@@ -13,22 +14,10 @@ function Summary({ results }) {
   const average = results.reduce((sum, result) => sum + result.percentage, 0) / results.length;
   return (
     <div className="stats">
-      <div className="stat">
-        <div className="stat-value">{results.length}</div>
-        <div className="stat-label">Published results</div>
-      </div>
-      <div className="stat">
-        <div className="stat-value">{passed}</div>
-        <div className="stat-label">Passed</div>
-      </div>
-      <div className="stat">
-        <div className="stat-value">{results.length - passed}</div>
-        <div className="stat-label">Failed</div>
-      </div>
-      <div className="stat">
-        <div className="stat-value">{formatPercent(average)}</div>
-        <div className="stat-label">Average percentage</div>
-      </div>
+      <Stat label="Published results" value={results.length} />
+      <Stat label="Passed" value={passed} tone="success" />
+      <Stat label="Failed" value={results.length - passed} tone="danger" />
+      <Stat label="Average percentage" value={formatPercent(average)} />
     </div>
   );
 }

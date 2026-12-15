@@ -73,6 +73,8 @@ erDiagram
         boolean IsPublished
         boolean ResultsPublished
         boolean RequireCamera "record the webcam during attempts"
+        boolean ShuffleQuestions "own question order per student, default false"
+        boolean ShuffleOptions "own option order per student, default false"
         timestamptz CreatedAtUtc
     }
     ExamQuestions {
@@ -93,13 +95,15 @@ erDiagram
         timestamptz DeadlineUtc "min(start + duration, exam end)"
         timestamptz SubmittedAtUtc "nullable"
         varchar(30) Status "InProgress | Submitted | AutoSubmitted | EndedByExaminer"
+        bigint ShuffleSeed "random, set at start; gives the student's order"
         xid xmin "row version (concurrency token)"
     }
     StudentAnswers {
         int Id PK
         int AttemptId FK "UK with QuestionId"
         int QuestionId FK
-        int SelectedOptionId FK "nullable = cleared"
+        int SelectedOptionId FK "nullable = not answered"
+        boolean MarkedForReview "reminder only, never scored"
         timestamptz UpdatedAtUtc
     }
     ExamResults {
@@ -117,7 +121,7 @@ erDiagram
     ExamActivityLogs {
         bigint Id PK
         int AttemptId FK
-        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu | CameraOff | ConnectionLost | PaperTampered | ExaminerWarning | ExaminerEndedAttempt"
+        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu | CameraOff | ConnectionLost | PaperTampered | FaceMissing | MultipleFaces | LookingAway | PhoneDetected | FaceCheckOff | ExaminerWarning | ExaminerEndedAttempt"
         varchar(500) Details "nullable"
         varchar(300) WarningShown "nullable; the examiner's text for their entries"
         int ExaminerId FK "nullable; who warned or ended (examiner entries only)"
@@ -142,20 +146,20 @@ erDiagram
 All timestamps are `timestamp with time zone` and are always written in **UTC**; the React app shows them in the
 browser's local time zone. Enums are stored as readable text (`varchar(30)`), not numbers.
 
-| Table              | Purpose                                                 | Key columns / rules                                                                                                    |
-| ------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `Users`            | Admins, examiners and students                          | `Email` unique (lowercase); only `PasswordHash` is stored; `IsActive = false` blocks login and existing tokens         |
-| `Subjects`         | Groups questions and exams                              | `Name` unique                                                                                                          |
-| `Questions`        | MCQ question bank, owned by the examiner who created it | `Marks > 0`                                                                                                            |
-| `QuestionOptions`  | The 4 options of a question                             | Exactly one `IsCorrect`; ids stay the same when a question is edited (answers point to them)                           |
-| `Examinations`     | Scheduled exam with optional duration                   | `EndAtUtc > StartAtUtc`; `DurationMinutes` null or `> 0`; `TotalMarks` calculated from the chosen questions            |
-| `ExamQuestions`    | Questions in an exam, in the examiner's order           | Composite key (`ExaminationId`, `QuestionId`)                                                                          |
-| `ExamAssignments`  | Students allowed to take an exam                        | Composite key (`ExaminationId`, `StudentId`)                                                                           |
-| `ExamAttempts`     | One attempt per student per exam                        | Unique (`ExaminationId`, `StudentId`); `xmin` row version; index (`Status`, `DeadlineUtc`) for the auto-submit service |
-| `StudentAnswers`   | The selected option per question (saved continuously)   | Unique (`AttemptId`, `QuestionId`); `SelectedOptionId` null means "cleared"                                            |
-| `ExamResults`      | Evaluation of a finalized attempt                       | Unique `AttemptId`, so a result can only be created once                                                               |
-| `ExamActivityLogs` | Attempt timeline: browser events and examiner actions   | Index (`AttemptId`, `RecordedAtUtc`)                                                                                   |
-| `CameraClips`      | Webcam clips of about 30 seconds (review evidence only) | Index (`AttemptId`, `RecordedFromUtc`); at most 400 clips and 400 MB per attempt; list queries never read `Data`       |
+| Table              | Purpose                                                                                    | Key columns / rules                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `Users`            | Admins, examiners and students                                                             | `Email` unique (lowercase); only `PasswordHash` is stored; `IsActive = false` blocks login and existing tokens                           |
+| `Subjects`         | Groups questions and exams                                                                 | `Name` unique                                                                                                                            |
+| `Questions`        | MCQ question bank, owned by the examiner who created it                                    | `Marks > 0`                                                                                                                              |
+| `QuestionOptions`  | The 4 options of a question                                                                | Exactly one `IsCorrect`; ids stay the same when a question is edited (answers point to them)                                             |
+| `Examinations`     | Scheduled exam with optional duration                                                      | `EndAtUtc > StartAtUtc`; `DurationMinutes` null or `> 0`; `TotalMarks` calculated from the chosen questions                              |
+| `ExamQuestions`    | Questions in an exam, in the examiner's order                                              | Composite key (`ExaminationId`, `QuestionId`)                                                                                            |
+| `ExamAssignments`  | Students allowed to take an exam                                                           | Composite key (`ExaminationId`, `StudentId`)                                                                                             |
+| `ExamAttempts`     | One attempt per student per exam                                                           | Unique (`ExaminationId`, `StudentId`); `xmin` row version; index (`Status`, `DeadlineUtc`) for the auto-submit service                   |
+| `StudentAnswers`   | The selected option and review mark per question                                           | Unique (`AttemptId`, `QuestionId`); `SelectedOptionId` null = not answered; `MarkedForReview` never changes the score                    |
+| `ExamResults`      | Evaluation of a finalized attempt                                                          | Unique `AttemptId`, so a result can only be created once                                                                                 |
+| `ExamActivityLogs` | Attempt timeline: browser and face check events (review signals only) and examiner actions | Index (`AttemptId`, `RecordedAtUtc`)                                                                                                     |
+| `CameraClips`      | Webcam clips of about 30 seconds (review evidence only)                                    | Index (`AttemptId`, `RecordedFromUtc`); at most 4 clips per planned minute + 40, and 400 MB, per attempt; list queries never read `Data` |
 
 ## Foreign keys and delete behaviour
 

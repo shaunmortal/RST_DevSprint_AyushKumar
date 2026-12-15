@@ -1,0 +1,122 @@
+/* Modal dialog and the sign-in page. */
+
+/* ---------- Modal (native <dialog>) ---------- */
+
+.modal {
+  border: 1px solid #8d99a8;
+  border-radius: var(--radius);
+  padding: 0;
+  width: min(560px, calc(100vw - 2rem));
+  box-shadow: 0 6px 24px rgb(0 0 0 / 25%);
+}
+
+.modal::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.modal-header,
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--color-subtle);
+}
+
+.modal-header {
+  padding: 0.45rem 0.5rem 0.45rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.modal-header h2 {
+  font-size: 0.9375rem;
+}
+
+.modal-footer {
+  padding: 0.65rem 1rem;
+  border-top: 1px solid var(--color-border);
+  justify-content: flex-end;
+}
+
+.modal-body {
+  padding: 1rem;
+}
+
+/* ---------- Sign in ---------- */
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-main {
+  flex: 1;
+  padding: 3rem 1rem;
+}
+
+.auth-card {
+  --card-padding: 1.25rem;
+
+  width: min(400px, 100%);
+  margin: 0 auto;
+}
+
+.auth-card > h1:first-child {
+  margin: calc(-1 * var(--card-padding)) calc(-1 * var(--card-padding)) 1rem;
+  padding: 0.6rem var(--card-padding);
+  background: var(--color-primary);
+  border-radius: var(--radius) var(--radius) 0 0;
+  color: #fff;
+  font-size: 1rem;
+}
+
+.demo-accounts {
+  margin-top: 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: 0.8125rem;
+}
+
+.demo-accounts h2 {
+  padding: 0.4rem 0.75rem;
+  background: var(--color-subtle);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.8125rem;
+}
+
+.demo-accounts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-accounts li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.demo-account {
+  display: flex;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.4rem 0.75rem;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.demo-account:hover {
+  background: var(--color-primary-soft);
+}
+
+.demo-account-role {
+  min-width: 4.5rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.demo-account-email {
+  color: var(--color-muted);
+}

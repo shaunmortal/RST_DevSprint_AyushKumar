@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Claims;
-using System.Threading.RateLimiting;
 
 using ExamSphere.Api.Data;
 using ExamSphere.Api.Hubs;
@@ -14,22 +13,9 @@ namespace ExamSphere.Api.Security;
 
 public static class AuthenticationSetup
 {
-    public const string LoginRateLimitPolicy = "login";
-    public const string CameraClipRateLimitPolicy = "camera-clips";
-    public const string ExaminerActionRateLimitPolicy = "examiner-actions";
-    private const int LoginAttemptsPerMinute = 10;
     private const string HubAccessTokenParameter = "access_token";
 
-    // Warnings and early ends from the live monitor: plenty for a busy exam hall, too few to flood a student.
-    private const int ExaminerActionsPerMinute = 20;
-
-    // A clip ends about every 30 seconds; the headroom lets clips queued while offline catch up.
-    private const int CameraClipsPerMinute = 12;
-
-    /// <summary>
-    /// JWT bearer authentication (also for the live monitor hub), role authorization, a brute-force limit on login,
-    /// an upload limit and a limit on the examiner's warnings and early ends.
-    /// </summary>
+    /// <summary>JWT bearer authentication (also for the live monitor hub) and role authorization.</summary>
     public static IServiceCollection AddExamSphereAuthentication(this IServiceCollection services, JwtOptions jwt)
     {
         services.AddSingleton(jwt);
@@ -56,36 +42,8 @@ public static class AuthenticationSetup
             });
         services.AddAuthorization();
 
-        services.AddRateLimiter(limiter =>
-        {
-            limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            limiter.AddPolicy(
-                LoginRateLimitPolicy,
-                context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                        _ => new FixedWindowRateLimiterOptions
-                        {
-                            PermitLimit = LoginAttemptsPerMinute,
-                            Window = TimeSpan.FromMinutes(1),
-                        }
-                    )
-            );
-            limiter.AddPolicy(CameraClipRateLimitPolicy, context => PerUserPerMinute(context, CameraClipsPerMinute));
-            limiter.AddPolicy(
-                ExaminerActionRateLimitPolicy,
-                context => PerUserPerMinute(context, ExaminerActionsPerMinute)
-            );
-        });
-
         return services;
     }
-
-    private static RateLimitPartition<string> PerUserPerMinute(HttpContext context, int permitLimit) =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.User.FindFirstValue(AppClaims.UserId) ?? "anonymous",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = TimeSpan.FromMinutes(1) }
-        );
 
     /// <summary>
     /// Browsers cannot send headers with a WebSocket, so the SignalR client passes the JWT as ?access_token=.

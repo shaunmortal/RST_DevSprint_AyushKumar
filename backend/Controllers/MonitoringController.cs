@@ -1,6 +1,7 @@
 using ExamSphere.Api.Dtos;
 using ExamSphere.Api.Security;
 using ExamSphere.Api.Services;
+using ExamSphere.Api.Services.Csv;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -34,6 +35,25 @@ public sealed class MonitoringController(
         CancellationToken cancellationToken
     ) => monitoringService.LogsAsync(User.GetCurrentUser(), examId, studentId, attemptId, cancellationToken);
 
+    /// <summary>The entries of GET monitoring/logs (same filters, same limit) as a CSV file for spreadsheets.</summary>
+    [HttpGet("monitoring/logs/export")]
+    public async Task<FileContentResult> ExportLogs(
+        [FromQuery] int? examId,
+        [FromQuery] int? studentId,
+        [FromQuery] int? attemptId,
+        CancellationToken cancellationToken
+    )
+    {
+        var logs = await monitoringService.LogsAsync(
+            User.GetCurrentUser(),
+            examId,
+            studentId,
+            attemptId,
+            cancellationToken
+        );
+        return File(CsvExports.ActivityLogs(logs), CsvWriter.ContentType, "activity-logs.csv");
+    }
+
     [HttpGet("monitoring/exams/{examId:int}")]
     public Task<List<StudentMonitorDto>> ExamMonitor(int examId, CancellationToken cancellationToken) =>
         monitoringService.ExamMonitorAsync(examId, User.GetCurrentUser(), cancellationToken);
@@ -60,7 +80,7 @@ public sealed class MonitoringController(
     /// also kept in the attempt's activity log. Only while the attempt is in progress.
     /// </summary>
     [HttpPost("monitoring/attempts/{attemptId:int}/warnings")]
-    [EnableRateLimiting(AuthenticationSetup.ExaminerActionRateLimitPolicy)]
+    [EnableRateLimiting(RateLimitSetup.ExaminerActionsPolicy)]
     public async Task<IActionResult> WarnStudent(
         int attemptId,
         ExaminerWarningRequest request,
@@ -76,7 +96,7 @@ public sealed class MonitoringController(
     /// EndedByExaminer and the activity log keeps who ended it and why. The student's exam page closes at once.
     /// </summary>
     [HttpPost("monitoring/attempts/{attemptId:int}/end")]
-    [EnableRateLimiting(AuthenticationSetup.ExaminerActionRateLimitPolicy)]
+    [EnableRateLimiting(RateLimitSetup.ExaminerActionsPolicy)]
     public async Task<IActionResult> EndAttempt(
         int attemptId,
         EndAttemptRequest request,

@@ -1,90 +1,74 @@
-import { isAnswered } from "../../hooks/useAnswerSync.js";
-
-// Question navigation grid and the current question with its answer options.
+// The current question as on a computer-based test (CBT) screen, with the CBT action bar.
 
 const optionLetter = (index) => String.fromCodePoint(65 + index); // 0 → "A"
 
-export function QuestionNavigator({ questions, answers, currentIndex, onSelect }) {
+/** Marks for a correct answer, and the negative marking when the exam has any. */
+function MarkingScheme({ marks, wrongAnswerPenalty, unansweredPenalty }) {
   return (
-    <nav aria-label="Questions">
-      <h2 className="small muted nav-title">Questions</h2>
-      <ol className="q-nav">
-        {questions.map((question, index) => {
-          const answered = isAnswered(answers[question.questionId]);
-          const current = index === currentIndex;
-          return (
-            <li key={question.questionId}>
-              <button
-                type="button"
-                className={`q-nav-btn${answered ? " answered" : ""}${current ? " current" : ""}`}
-                aria-current={current ? "step" : undefined}
-                aria-label={`Question ${index + 1}, ${answered ? "answered" : "not answered"}`}
-                onClick={() => onSelect(index)}
-              >
-                {index + 1}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      <ul className="q-legend small muted">
-        <li>
-          <span className="swatch answered" aria-hidden="true" />
-          Answered
-        </li>
-        <li>
-          <span className="swatch" aria-hidden="true" />
-          Not answered
-        </li>
-        <li>
-          <span className="swatch current" aria-hidden="true" />
-          Current
-        </li>
-      </ul>
-    </nav>
+    <dl className="cbt-marking">
+      <div>
+        <dt>Marks</dt>
+        <dd>+{marks}</dd>
+      </div>
+      {wrongAnswerPenalty > 0 && (
+        <div className="negative">
+          <dt>Wrong answer</dt>
+          <dd>−{wrongAnswerPenalty}</dd>
+        </div>
+      )}
+      {unansweredPenalty > 0 && (
+        <div className="negative">
+          <dt>Not answered</dt>
+          <dd>−{unansweredPenalty}</dd>
+        </div>
+      )}
+    </dl>
   );
 }
 
+/**
+ * `number` is the question's position on this student's paper. Answers are saved as soon as they
+ * are chosen; the "& Next" buttons set the review mark and move on.
+ */
 export function QuestionView({
   question,
-  index,
-  total,
+  number,
+  wrongAnswerPenalty,
+  unansweredPenalty,
   selectedOptionId,
   disabled,
   onAnswer,
+  onClear,
   onPrevious,
-  onNext,
+  onMarkAndNext,
+  onSaveAndNext,
 }) {
-  const marksLabel = `${question.marks} ${question.marks === 1 ? "mark" : "marks"}`;
-
   return (
-    <section className="card question-card">
-      <fieldset className="question" disabled={disabled}>
-        <legend>
-          <span className="question-meta">
-            Question {index + 1} of {total} · {marksLabel}
-          </span>
-          <span className="question-text">{question.text}</span>
-        </legend>
-        <div className="options">
+    <section className="cbt-question" aria-labelledby="cbt-question-number">
+      <div className="cbt-question-header">
+        <h2 id="cbt-question-number">Question No. {number}</h2>
+        <MarkingScheme
+          marks={question.marks}
+          wrongAnswerPenalty={wrongAnswerPenalty}
+          unansweredPenalty={unansweredPenalty}
+        />
+      </div>
+      <fieldset className="cbt-question-body" disabled={disabled}>
+        <legend className="cbt-question-text">{question.text}</legend>
+        <div className="cbt-options">
           {question.options.map((option, optionIndex) => {
             const inputId = `question-${question.questionId}-option-${option.id}`;
-            const checked = selectedOptionId === option.id;
             return (
-              <label
-                key={option.id}
-                htmlFor={inputId}
-                className={`option${checked ? " selected" : ""}`}
-              >
+              <label key={option.id} htmlFor={inputId} className="cbt-option">
                 <input
                   id={inputId}
                   type="radio"
                   name={`question-${question.questionId}`}
-                  checked={checked}
+                  checked={selectedOptionId === option.id}
                   onChange={() => onAnswer(question.questionId, option.id)}
                 />
-                <span className="option-letter" aria-hidden="true">
-                  {optionLetter(optionIndex)}
+                <span className="cbt-option-letter" aria-hidden="true">
+                  {optionLetter(optionIndex)}.
                 </span>
                 <span>{option.text}</span>
               </label>
@@ -92,26 +76,29 @@ export function QuestionView({
           })}
         </div>
       </fieldset>
-      <div className="question-actions">
-        <button type="button" className="btn" onClick={onPrevious} disabled={index === 0}>
-          ← Previous
-        </button>
+      <div className="cbt-actions">
         <button
           type="button"
-          className="btn btn-ghost"
-          onClick={() => onAnswer(question.questionId, null)}
-          disabled={disabled || !isAnswered(selectedOptionId)}
+          className="btn cbt-btn-review"
+          onClick={onMarkAndNext}
+          disabled={disabled}
         >
-          Clear answer
+          Mark for Review &amp; Next
+        </button>
+        <button type="button" className="btn" onClick={onClear} disabled={disabled}>
+          Clear Response
         </button>
         <span className="spacer" />
+        <button type="button" className="btn" onClick={onPrevious} disabled={number === 1}>
+          Previous
+        </button>
         <button
           type="button"
-          className="btn btn-primary"
-          onClick={onNext}
-          disabled={index === total - 1}
+          className="btn cbt-btn-save"
+          onClick={onSaveAndNext}
+          disabled={disabled}
         >
-          Next →
+          Save &amp; Next
         </button>
       </div>
     </section>
