@@ -263,10 +263,10 @@ Examiners manage their own exams; admins can see and manage all exams, and creat
 ```
 
 Rules (`400` with a clear message): end after start and in the future; duration 1-1440 minutes and not longer than the
-window; at least one question, no duplicates, all from the owner's bank and the exam's subject; passing marks ≤ total
-marks (total is calculated from the questions); only active students can be assigned; publishing needs at least one
-student. After the first attempt the exam cannot be edited, unpublished or deleted, and a started student cannot be
-removed (`409`).
+window; at least one and at most 200 questions, no duplicates, all from the owner's bank and the exam's subject; passing
+marks ≤ total marks (total is calculated from the questions); at most 500 students, all active, can be assigned (also
+with `PUT /exams/{id}/students`); publishing needs at least one student. After the first attempt the exam cannot be
+edited, unpublished or deleted, and a started student cannot be removed (`409`).
 
 `examinerId`: the examiner who owns the exam; its questions must come from that examiner's bank. **Required when an
 admin creates an exam** and must be an active examiner (`400` otherwise). Examiners leave it out (they always own the
@@ -350,7 +350,8 @@ are also on every `/student/exams` item, so students see the rules before they s
 ```
 
 `200 OK` → `{ "savedCount": 2, "serverNowUtc": "...", "deadlineUtc": "..." }`. `null` clears an answer.
-Errors: `400` question not in the exam / option of another question / same question twice / empty list,
+Errors: `400` question not in the exam / option of another question / same question twice / empty list / more than 200
+answers (an exam has at most 200 questions, so one request can always carry every answer),
 `404` another student's attempt, `409` already submitted or time over (the attempt is finalized at that moment).
 
 ### Submit

@@ -15,12 +15,14 @@ public sealed record ExamRequest(
     [Required, StringLength(200, MinimumLength = 3)] string Title,
     [StringLength(2000)] string? Description,
     [Range(1, int.MaxValue)] int SubjectId,
-    [Required] IReadOnlyList<int> QuestionIds,
+    [Required, MaxLength(ExamLimits.MaxQuestions, ErrorMessage = ExamLimits.TooManyQuestionsMessage)]
+        IReadOnlyList<int> QuestionIds,
     [Range(0, int.MaxValue)] int PassingMarks,
     [Required] DateTimeOffset? StartAt,
     [Required] DateTimeOffset? EndAt,
     [Range(1, 1440)] int? DurationMinutes,
-    IReadOnlyList<int>? StudentIds,
+    [MaxLength(ExamLimits.MaxStudents, ErrorMessage = ExamLimits.TooManyStudentsMessage)]
+        IReadOnlyList<int>? StudentIds,
     bool IsPublished,
     bool RequireCamera,
     [Range(0, MarkingLimits.MaxPenalty)] int WrongAnswerPenalty,
@@ -34,7 +36,26 @@ public static class MarkingLimits
     public const int MaxPenalty = 100;
 }
 
-public sealed record AssignStudentsRequest([Required] IReadOnlyList<int> StudentIds);
+/// <summary>Size limits of an exam, so one request cannot carry an unbounded list.</summary>
+public static class ExamLimits
+{
+    /// <summary>Most questions in one exam. A save request can carry an answer for each of them.</summary>
+    public const int MaxQuestions = 200;
+
+    /// <summary>Most students one exam can be assigned to.</summary>
+    public const int MaxStudents = 500;
+
+    /// <summary>Validation message; {1} is the limit.</summary>
+    public const string TooManyQuestionsMessage = "An exam can have at most {1} questions.";
+
+    /// <summary>Validation message; {1} is the limit.</summary>
+    public const string TooManyStudentsMessage = "An exam can be assigned to at most {1} students.";
+}
+
+public sealed record AssignStudentsRequest(
+    [Required, MaxLength(ExamLimits.MaxStudents, ErrorMessage = ExamLimits.TooManyStudentsMessage)]
+        IReadOnlyList<int> StudentIds
+);
 
 public sealed record PublishRequest([Required] bool? IsPublished);
 
