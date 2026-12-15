@@ -30,28 +30,39 @@ public sealed class StudentGroupService(AppDbContext db)
         CancellationToken cancellationToken
     )
     {
-        var group = await FindAsync(id, cancellationToken);
+        // Two edits at once wait for each other on the group row. Without the lock both would compare their
+        // list with the same old members, and the group could end up with a mix that nobody asked for.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM \"StudentGroups\" WHERE \"Id\" = {id} FOR UPDATE",
+            cancellationToken
+        );
+        var group =
+            await db.StudentGroups.Include(g => g.Members).FirstOrDefaultAsync(g => g.Id == id, cancellationToken)
+            ?? throw NotFound(id);
         await EnsureNameIsFreeAsync(request.Name, id, cancellationToken);
 
         group.Name = request.Name;
         await SyncMembersAsync(group, request.StudentIds, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await GetAsync(id, cancellationToken);
     }
 
-    /// <summary>The database deletes the memberships with the group; the students stay.</summary>
+    /// <summary>One statement: the database deletes the memberships with the group; the students stay.</summary>
     public async Task DeleteAsync(int id, CancellationToken cancellationToken)
     {
-        db.StudentGroups.Remove(await FindAsync(id, cancellationToken));
-        await db.SaveChangesAsync(cancellationToken);
+        if (await db.StudentGroups.Where(g => g.Id == id).ExecuteDeleteAsync(cancellationToken) == 0)
+        {
+            throw NotFound(id);
+        }
     }
 
-    private Task<StudentGroupDto> GetAsync(int id, CancellationToken cancellationToken) =>
-        ToDtos(db.StudentGroups.Where(g => g.Id == id)).SingleAsync(cancellationToken);
+    private async Task<StudentGroupDto> GetAsync(int id, CancellationToken cancellationToken) =>
+        await ToDtos(db.StudentGroups.Where(g => g.Id == id)).FirstOrDefaultAsync(cancellationToken)
+        ?? throw NotFound(id);
 
-    private async Task<StudentGroup> FindAsync(int id, CancellationToken cancellationToken) =>
-        await db.StudentGroups.Include(g => g.Members).FirstOrDefaultAsync(g => g.Id == id, cancellationToken)
-        ?? throw ApiException.NotFound($"Student group {id} was not found.");
+    private static ApiException NotFound(int id) => ApiException.NotFound($"Student group {id} was not found.");
 
     /// <summary>The name column ignores letter case, so this finds "bca semester 5" for "BCA Semester 5".</summary>
     private async Task EnsureNameIsFreeAsync(string name, int? exceptId, CancellationToken cancellationToken)

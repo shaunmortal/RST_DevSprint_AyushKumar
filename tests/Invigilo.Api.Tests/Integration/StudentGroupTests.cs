@@ -1,8 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Invigilo.Api.Data;
 using Invigilo.Api.Dtos;
 using Invigilo.Api.Models;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Invigilo.Api.Tests.Integration;
 
@@ -188,6 +192,32 @@ public sealed class StudentGroupTests(ApiFactory api) : IntegrationTest(api)
         Assert.Equal([active.Id], whileInactive!.StudentIds);
         Assert.Equal([active.Id], updated.StudentIds);
         Assert.Equal([active.Id, deactivated.Id], afterReactivation!.StudentIds);
+    }
+
+    [DatabaseFact]
+    public async Task TwoEditsAtTheSameTime_LeaveTheMembersOfTheLaterOne()
+    {
+        // Arrange: another edit keeps only the second student and has not committed yet.
+        var admin = await AdminAsync();
+        var first = await StudentAsync(1);
+        var second = await StudentAsync(2);
+        var group = await CreateAsync(admin, NewName(), first.Id, second.Id);
+        await using var scope = Api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var otherEdit = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM \"StudentGroups\" WHERE \"Id\" = {group.Id} FOR UPDATE");
+        await db
+            .StudentGroupMembers.Where(m => m.StudentGroupId == group.Id && m.StudentId == first.Id)
+            .ExecuteDeleteAsync();
+
+        // Act: this edit keeps only the first student. It must wait for the other one, not finish before it.
+        var edit = UpdateAsync(admin, group.Id, group.Name, first.Id);
+        await Task.WhenAny(edit, Task.Delay(TimeSpan.FromSeconds(1)));
+        await otherEdit.CommitAsync();
+        await edit;
+
+        // Assert: it saw the removal and added the first student back, so the group is not left empty.
+        Assert.Equal([first.Id], (await FindAsync(admin, group.Id))!.StudentIds);
     }
 
     [DatabaseFact]
