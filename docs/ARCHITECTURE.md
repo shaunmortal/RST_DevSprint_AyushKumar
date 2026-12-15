@@ -200,6 +200,12 @@ video by comparing the server's receive time of the last clip with the server ti
 device clock matters. If the camera stops, the paper locks
 until it is back and a `CameraOff` event is recorded. Clips are review evidence only and never change marks.
 
+**Recording retention.** Clips and identity photos show people's faces and rooms, so they are not kept longer than the
+review needs. `RecordingRetentionService` runs when the API starts and then once an hour, and `RecordingCleaner` deletes
+the recordings of exams that ended more than `RecordingRetention:Days` ago (default 30, validated at startup). It deletes
+in batches of 200 rows without loading them, so a large backlog neither fills the memory nor holds long locks, and
+several API instances can run it at the same time. Attempts, marks and the activity log stay.
+
 **Watermark, tamper guard and printing.** A faint watermark with the student's name, email and attempt number covers
 the paper, so a phone photo of the screen shows whose paper it was. `useTamperGuard` watches the page with a
 `MutationObserver` plus a check every 2 seconds that also verifies the lock's blurred backdrop and the watermark text:
