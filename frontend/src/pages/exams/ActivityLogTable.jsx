@@ -45,7 +45,9 @@ export default function ActivityLogTable({ logs, showExam = false }) {
               </td>
               {showExam && <td>{log.examTitle}</td>}
               <td>{EVENT_LABELS[log.eventType] ?? log.eventType}</td>
-              <td className="small">{log.details ?? "—"}</td>
+              <td className="small">
+                {log.details ?? (log.examinerName ? `By ${log.examinerName}` : "—")}
+              </td>
               <td className="small">{log.warningShown ?? "—"}</td>
               <td className="num">
                 {log.durationSeconds === null ? "—" : `${log.durationSeconds} s`}

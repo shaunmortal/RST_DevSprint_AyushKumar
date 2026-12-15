@@ -9,10 +9,10 @@ using Microsoft.EntityFrameworkCore;
 namespace ExamSphere.Api.Services;
 
 /// <summary>
-/// Browser activity logs. Best-effort review signals only: they never change marks and do not
-/// prove or prevent cheating. Examiners see logs of their own exams, admins see all.
+/// Activity logs: browser events, which are best-effort review signals only (they never change marks and do not
+/// prove or prevent cheating), and the examiner's actions. Examiners see logs of their own exams, admins see all.
 /// </summary>
-public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
+public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier, TimeProvider clock)
 {
     private const int MaxLogsPerRequest = 1000;
 
@@ -23,11 +23,17 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
         CancellationToken cancellationToken
     )
     {
+        var eventType = request.EventType!.Value;
+        if (!ExaminerActionRules.StudentCanReport(eventType))
+        {
+            throw ApiException.BadRequest($"'{eventType}' is not a browser event that can be recorded.");
+        }
+
         var attempt =
             await db
                 .ExamAttempts.AsNoTracking()
                 .Where(a => a.Id == attemptId && a.StudentId == studentId)
-                .Select(a => new { a.Status, a.DeadlineUtc })
+                .Select(a => new { a.ExaminationId, a.Status, a.DeadlineUtc })
                 .FirstOrDefaultAsync(cancellationToken)
             ?? throw ApiException.NotFound($"Attempt {attemptId} was not found.");
         var now = clock.GetUtcNow().UtcDateTime;
@@ -41,7 +47,7 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             new ExamActivityLog
             {
                 AttemptId = attemptId,
-                EventType = request.EventType!.Value,
+                EventType = eventType,
                 Details = request.Details?.Trim(),
                 WarningShown = request.WarningShown?.Trim(),
                 DurationSeconds = request.DurationSeconds,
@@ -50,6 +56,7 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             }
         );
         await db.SaveChangesAsync(cancellationToken);
+        notifier.AttemptUpdated(attempt.ExaminationId, attemptId);
     }
 
     /// <summary>Most recent first, at most 1000 rows. Filter by exam, student or attempt.</summary>
@@ -91,7 +98,8 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 l.WarningShown,
                 l.DurationSeconds,
                 l.RecordedAtUtc,
-                l.ClientTimeUtc
+                l.ClientTimeUtc,
+                l.Examiner != null ? l.Examiner.FullName : null
             ))
             .ToListAsync(cancellationToken);
     }

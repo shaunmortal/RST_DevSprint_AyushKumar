@@ -35,4 +35,11 @@ public sealed class RateLimitOptions
     /// </summary>
     [Range(1, int.MaxValue, ErrorMessage = PositiveNumberMessage)]
     public int ActivityEventsPerMinute { get; set; } = 60;
+
+    /// <summary>
+    /// Warnings and early ends per examiner or admin from the live monitor: plenty for a busy exam hall, too few to
+    /// flood a student.
+    /// </summary>
+    [Range(1, int.MaxValue, ErrorMessage = PositiveNumberMessage)]
+    public int ExaminerActionsPerMinute { get; set; } = 20;
 }

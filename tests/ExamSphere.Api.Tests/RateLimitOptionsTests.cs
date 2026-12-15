@@ -17,6 +17,7 @@ public class RateLimitOptionsTests
         Assert.Equal(12, limits.CameraClipsPerMinute);
         Assert.Equal(120, limits.AnswerSavesPerMinute);
         Assert.Equal(60, limits.ActivityEventsPerMinute);
+        Assert.Equal(20, limits.ExaminerActionsPerMinute);
     }
 
     [Fact]
@@ -33,6 +34,7 @@ public class RateLimitOptionsTests
     [InlineData("RateLimits:CameraClipsPerMinute", "-1")]
     [InlineData("RateLimits:AnswerSavesPerMinute", "0")]
     [InlineData("RateLimits:ActivityEventsPerMinute", "-60")]
+    [InlineData("RateLimits:ExaminerActionsPerMinute", "0")]
     public void ZeroOrNegativeLimit_IsRejectedWithTheKeyInTheMessage(string key, string value)
     {
         var exception = Assert.Throws<OptionsValidationException>(() => Bind(new() { [key] = value }));

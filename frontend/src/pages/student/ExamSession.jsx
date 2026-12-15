@@ -13,6 +13,7 @@ import { useTamperGuard } from "../../hooks/useTamperGuard.js";
 import { useVisitedQuestions } from "../../hooks/useVisitedQuestions.js";
 import { countLabel } from "../../utils/format.js";
 import { ConnectionBanner } from "./ConnectionBanner.jsx";
+import { ExaminerChannel } from "./ExaminerChannel.jsx";
 import { ExamTopBar } from "./ExamTopBar.jsx";
 import { PaperLock, TamperedPaper, Watermark } from "./Proctoring.jsx";
 import { QuestionView } from "./QuestionPanel.jsx";
@@ -215,6 +216,10 @@ export function ExamSession({ attempt, onFinished }) {
     finish({ kind: "closed", message: withUnsentAnswers(error.message, sync.countPending()) });
   }
 
+  function handleEndedByExaminer(message) {
+    finish({ kind: "closed", message: withUnsentAnswers(message, sync.countPending()) });
+  }
+
   function handleTamper(reason) {
     setTamperReason(reason);
     api(`/student/attempts/${attemptId}/activity`, {
@@ -377,6 +382,7 @@ export function ExamSession({ attempt, onFinished }) {
         remainingMs={remainingMs}
         onSubmit={openSubmitAboveLock}
       />
+      <ExaminerChannel attemptId={attemptId} onEnded={handleEndedByExaminer} />
     </div>
   );
 }

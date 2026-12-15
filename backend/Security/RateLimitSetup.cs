@@ -11,7 +11,8 @@ namespace ExamSphere.Api.Security;
 
 /// <summary>
 /// Per-minute request limits from <see cref="RateLimitOptions"/>: per client IP for login, per student for the
-/// endpoints an exam page calls again and again. A refused request gets 429 ProblemDetails with Retry-After.
+/// endpoints an exam page calls again and again, per examiner for warnings and early ends. A refused request gets
+/// 429 ProblemDetails with Retry-After.
 /// </summary>
 public static class RateLimitSetup
 {
@@ -19,6 +20,7 @@ public static class RateLimitSetup
     public const string CameraClipsPolicy = "camera-clips";
     public const string AnswerSavesPolicy = "answer-saves";
     public const string ActivityEventsPolicy = "activity-events";
+    public const string ExaminerActionsPolicy = "examiner-actions";
 
     private const string RejectedMessage = "Too many requests. Please wait a minute and try again.";
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
@@ -51,6 +53,10 @@ public static class RateLimitSetup
             ActivityEventsPolicy,
             context => PerMinute(UserId(context), limits.ActivityEventsPerMinute)
         );
+        limiter.AddPolicy(
+            ExaminerActionsPolicy,
+            context => PerMinute(UserId(context), limits.ExaminerActionsPerMinute)
+        );
     }
 
     private static RateLimitPartition<string> PerMinute(string partitionKey, int permitLimit) =>
@@ -62,7 +68,7 @@ public static class RateLimitSetup
     private static string ClientIp(HttpContext context) =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-    // The per-student endpoints require a login, and the limiter runs after authentication.
+    // The per-user endpoints require a login, and the limiter runs after authentication.
     private static string UserId(HttpContext context) =>
         context.User.FindFirstValue(AppClaims.UserId) ?? "anonymous";
 

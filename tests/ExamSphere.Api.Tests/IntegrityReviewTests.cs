@@ -31,6 +31,17 @@ public class IntegrityReviewTests
         Assert.Empty(review.Reasons);
     }
 
+    [Fact]
+    public void Assess_IgnoresTheExaminersWarningsAndEnd()
+    {
+        var counts = Counts((ActivityType.ExaminerWarning, 5), (ActivityType.ExaminerEndedAttempt, 1));
+
+        var review = IntegrityReview.Assess(counts);
+
+        Assert.Equal(ReviewPriority.None, review.Priority);
+        Assert.Empty(review.Reasons);
+    }
+
     [Theory]
     [InlineData(ActivityType.PhoneDetected)]
     [InlineData(ActivityType.MultipleFaces)]

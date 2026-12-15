@@ -37,6 +37,7 @@ public static class CsvExports
         "Warning shown",
         "Away (seconds)",
         "Device time (UTC)",
+        "Examiner",
     ];
 
     /// <summary>One row per submitted attempt, as returned by <see cref="ResultService.ForStaffAsync"/>.</summary>
@@ -60,7 +61,10 @@ public static class CsvExports
             })
         );
 
-    /// <summary>One row per browser event, as returned by <see cref="MonitoringService.LogsAsync"/>.</summary>
+    /// <summary>
+    /// One row per activity log entry (browser event or examiner action), as returned by
+    /// <see cref="MonitoringService.LogsAsync"/>.
+    /// </summary>
     public static byte[] ActivityLogs(IEnumerable<ActivityLogDto> logs) =>
         CsvWriter.Write(
             ActivityColumns,
@@ -75,6 +79,7 @@ public static class CsvExports
                 log.WarningShown,
                 log.DurationSeconds?.ToString(CultureInfo.InvariantCulture),
                 Utc(log.ClientTimeUtc),
+                log.ExaminerName,
             })
         );
 
