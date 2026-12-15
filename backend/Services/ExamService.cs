@@ -234,6 +234,8 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         exam.EndAtUtc = endUtc;
         exam.DurationMinutes = request.DurationMinutes;
         exam.RequireCamera = request.RequireCamera;
+        exam.ShuffleQuestions = request.ShuffleQuestions;
+        exam.ShuffleOptions = request.ShuffleOptions;
         exam.PassingMarks = request.PassingMarks;
         exam.WrongAnswerPenalty = request.WrongAnswerPenalty;
         exam.UnansweredPenalty = request.UnansweredPenalty;
@@ -394,6 +396,8 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
                 Exam.EndAtUtc,
                 Exam.DurationMinutes,
                 Exam.RequireCamera,
+                Exam.ShuffleQuestions,
+                Exam.ShuffleOptions,
                 Exam.TotalMarks,
                 Exam.PassingMarks,
                 Exam.WrongAnswerPenalty,

@@ -72,6 +72,8 @@ public abstract class IntegrationTest(ApiFactory api)
             RequireCamera: false,
             WrongAnswerPenalty: wrongAnswerPenalty,
             UnansweredPenalty: unansweredPenalty,
+            ShuffleQuestions: false,
+            ShuffleOptions: false,
             // Only an admin names the owner; an examiner always owns the exams they create.
             ExaminerId: null
         );
@@ -125,7 +127,7 @@ public sealed record TestExam(int Id, TestQuestion TwoMarks, TestQuestion ThreeM
 /// <summary>A question of a <see cref="TestExam"/> with ready-made right and wrong answers.</summary>
 public sealed record TestQuestion(int Id, int CorrectOptionId, int WrongOptionId)
 {
-    public AnswerItem Correct => new(Id, CorrectOptionId);
+    public AnswerItem Correct => new() { QuestionId = Id, SelectedOptionId = CorrectOptionId };
 
-    public AnswerItem Wrong => new(Id, WrongOptionId);
+    public AnswerItem Wrong => new() { QuestionId = Id, SelectedOptionId = WrongOptionId };
 }

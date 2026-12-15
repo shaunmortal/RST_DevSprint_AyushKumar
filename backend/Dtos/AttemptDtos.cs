@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 using ExamSphere.Api.Models;
 using ExamSphere.Api.Services;
@@ -30,18 +31,21 @@ public sealed record StudentExamDto(
 /// <summary>Option as shown to a student: no IsCorrect flag.</summary>
 public sealed record AttemptOptionDto(int Id, string Text);
 
+/// <summary>One question as shown to a student. DisplayOrder is its position on this student's paper (1, 2, 3...).</summary>
 public sealed record AttemptQuestionDto(
     int QuestionId,
     int DisplayOrder,
     string Text,
     int Marks,
     IReadOnlyList<AttemptOptionDto> Options,
-    int? SelectedOptionId
+    int? SelectedOptionId,
+    bool MarkedForReview
 );
 
 /// <summary>
 /// Everything the exam screen needs, including saved answers so the page can be refreshed.
 /// ServerNowUtc lets the browser correct its countdown for a wrong device clock.
+/// Questions and options are in this student's order, which is shuffled when the exam asks for it.
 /// </summary>
 public sealed record AttemptDto(
     int AttemptId,
@@ -53,11 +57,40 @@ public sealed record AttemptDto(
     DateTime DeadlineUtc,
     DateTime ServerNowUtc,
     bool RequireCamera,
+    int WrongAnswerPenalty,
     int UnansweredPenalty,
     IReadOnlyList<AttemptQuestionDto> Questions
 );
 
-public sealed record AnswerItem([Range(1, int.MaxValue)] int QuestionId, int? SelectedOptionId);
+/// <summary>
+/// One question in a save request. <see cref="SelectedOptionId"/> sets the answer and null clears it; leave it
+/// out to keep the saved answer, e.g. when only marking for review. <see cref="MarkedForReview"/> null or left
+/// out keeps the saved mark.
+/// </summary>
+public sealed record AnswerItem
+{
+    [Range(1, int.MaxValue)]
+    public int QuestionId { get; init; }
+
+    public int? SelectedOptionId
+    {
+        get;
+        init
+        {
+            field = value;
+            ChangesAnswer = true;
+        }
+    }
+
+    public bool? MarkedForReview { get; init; }
+
+    /// <summary>
+    /// True when the request contained selectedOptionId, even as null. The JSON reader only sets properties
+    /// that are present, which is how "keep the answer" differs from "clear the answer".
+    /// </summary>
+    [JsonIgnore]
+    public bool ChangesAnswer { get; private init; }
+}
 
 /// <summary>One or more answers. Several at once lets the browser sync answers saved while offline.</summary>
 public sealed record SaveAnswersRequest(

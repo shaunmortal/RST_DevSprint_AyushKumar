@@ -116,9 +116,11 @@ nets, `ExamAttempts` has a row-version (`xmin`) concurrency token, `ExamResults.
 ### 4. Answers are saved continuously and survive refresh
 
 Each answer is written to `localStorage` first and then sent to the API in small batches. After a refresh or a network
-drop, the exam page loads the server copy and re-sends anything still pending, so no answer is lost. Starting an exam
-that is already in progress simply resumes it. When two tabs start it at the same moment, the unique index refuses the
-second insert and that request resumes the attempt the first one created, so both tabs get the same attempt.
+drop, the exam page loads the server copy and re-sends anything still pending, so no answer is lost. Marks for review
+follow the same rule: a mark the server has not confirmed is kept on the device and sent again when the paper opens.
+Starting an exam that is already in progress simply resumes it. When two tabs start it at the same moment, the unique
+index refuses the second insert and that request resumes the attempt the first one created, so both tabs get the same
+attempt.
 
 **When the internet drops**, the student keeps answering. A banner shows how long the connection has been down and how
 many answers are waiting on the device, and says plainly that the timer keeps running and only answers that reach the
@@ -128,6 +130,13 @@ recorded as a `ConnectionLost` review signal with its length. If time runs out f
 answers that had not reached the server could not be counted. The timer is **never paused** for an outage: a pause would let a student gain
 time by pulling the network cable, and answers that arrive after the deadline cannot be proven to have been chosen
 before it. This keeps the rule that nobody gets time past the exam end.
+
+**Review marks and the question palette.** The exam screen follows the layout of computer-based tests: a question
+palette shows each question as Not Visited, Not Answered, Answered, Marked for Review or Answered & Marked for Review.
+The review mark is stored on the server next to the answer (`StudentAnswers.MarkedForReview`) and is sent on its own,
+without `selectedOptionId`, so it can never overwrite an answer that is still being saved. Marks never change the score:
+an answered question is evaluated whether it is marked or not. Which questions were opened is display-only, so it stays
+in the tab's `sessionStorage` for the attempt and survives a refresh.
 
 ### 5. Correct answers never leave the server for students
 
@@ -290,7 +299,7 @@ uploaded again.
 | `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message |
 | `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                    |
 | `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                |
-| `src/hooks/`          | `useApi` data loading and exam hooks (monitoring, face checks, answer sync, countdown)                           |
+| `src/hooks/`          | `useApi` data loading and exam hooks (monitoring, face checks, answers, review marks, countdown)                 |
 | `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests                            |
 | `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                             |
 | `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                                                |
