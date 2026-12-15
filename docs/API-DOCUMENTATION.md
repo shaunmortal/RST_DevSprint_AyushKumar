@@ -376,8 +376,10 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 ```
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
-webcam stopped or could not be started). Only for your own attempt while it is in progress (`404` / `409` otherwise).
-The server stores its own receive time.
+webcam stopped or could not be started), `ConnectionLost` (the device was offline; `durationSeconds` is how long, sent
+once it is back online), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper
+lock removed; `details` says what). Only for your own attempt while it is in progress (`404` / `409` otherwise). The
+server stores its own receive time.
 
 ### Camera clips
 
@@ -467,7 +469,9 @@ Examiners only see their own exams and the students assigned to them; admins see
     "Cut": 0,
     "Paste": 1,
     "ContextMenu": 0,
-    "CameraOff": 0
+    "CameraOff": 0,
+    "ConnectionLost": 0,
+    "PaperTampered": 0
   },
   "exams": [
     {
@@ -509,7 +513,9 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
     "Cut": 0,
     "Paste": 1,
     "ContextMenu": 0,
-    "CameraOff": 0
+    "CameraOff": 0,
+    "ConnectionLost": 0,
+    "PaperTampered": 0
   },
   "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
   "cameraClipCount": 4,
