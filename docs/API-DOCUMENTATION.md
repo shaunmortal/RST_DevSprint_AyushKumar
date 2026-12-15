@@ -73,19 +73,19 @@ Validation error (400) lists the invalid fields:
 }
 ```
 
-| Status | When                                                                                                                                  |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | Invalid input (validation attributes or business validation such as "end must be after start")                                        |
-| 401    | Not authenticated / wrong email or password                                                                                           |
-| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                                                        |
-| 404    | Resource not found or not visible to the caller                                                                                       |
-| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner                                           |
-| 413    | Camera clip larger than 3 MB, identity photo or AI review snapshot larger than 150 KB                                                 |
-| 415    | Camera clip that is not `video/webm` or `video/mp4`, identity photo that is not a JPEG                                                |
-| 422    | Camera clip refused because the attempt reached its recording limit                                                                   |
-| 429    | A rate limit was reached (login, answer saves, activity events, camera clips, identity photos, AI review snapshots, examiner actions) |
-| 500    | Unexpected error (logged on the server; no internal details are returned)                                                             |
-| 503    | AI review queue full: the snapshot is skipped (`Retry-After` says when to send the next one)                                          |
+| Status | When                                                                                                                                                    |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Invalid input (validation attributes or business validation such as "end must be after start")                                                          |
+| 401    | Not authenticated / wrong email or password                                                                                                             |
+| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                                                                          |
+| 404    | Resource not found or not visible to the caller                                                                                                         |
+| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner                                                             |
+| 413    | Camera clip larger than 3 MB, identity photo or AI review snapshot larger than 150 KB                                                                   |
+| 415    | Camera clip that is not `video/webm` or `video/mp4`, identity photo that is not a JPEG                                                                  |
+| 422    | Camera clip refused because the attempt reached its recording limit                                                                                     |
+| 429    | A rate limit was reached (login, password changes, answer saves, activity events, camera clips, identity photos, AI review snapshots, examiner actions) |
+| 500    | Unexpected error (logged on the server; no internal details are returned)                                                                               |
+| 503    | AI review queue full: the snapshot is skipped (`Retry-After` says when to send the next one)                                                            |
 
 ## Health checks
 
@@ -118,6 +118,7 @@ the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to sta
 | Endpoint                                          | Counted per       | Setting                                | Default |
 | ------------------------------------------------- | ----------------- | -------------------------------------- | ------- |
 | `POST /auth/login`                                | Client IP         | `LoginPerMinute`                       | 10      |
+| `POST /auth/change-password`                      | User              | `PasswordChangesPerMinute`             | 5       |
 | `PUT /student/attempts/{id}/answers`              | Student           | `AnswerSavesPerMinute`                 | 120     |
 | `POST /student/attempts/{id}/activity`            | Student           | `ActivityEventsPerMinute`              | 60      |
 | `POST /student/attempts/{id}/camera-clips`        | Student           | `CameraClipsPerMinute`                 | 12      |
@@ -151,10 +152,11 @@ only a flood reaches that limit, and the events before it are stored.
 
 ## Auth
 
-| Method | Path          | Role      | Description                    |
-| ------ | ------------- | --------- | ------------------------------ |
-| POST   | `/auth/login` | Anonymous | Log in and receive a JWT       |
-| GET    | `/auth/me`    | Any       | Current user (session restore) |
+| Method | Path                    | Role      | Description                    |
+| ------ | ----------------------- | --------- | ------------------------------ |
+| POST   | `/auth/login`           | Anonymous | Log in and receive a JWT       |
+| GET    | `/auth/me`              | Any       | Current user (session restore) |
+| POST   | `/auth/change-password` | Any       | Change your own password       |
 
 `POST /auth/login`
 
@@ -182,6 +184,19 @@ only a flood reaches that limit, and the events before it are stored.
 Errors: `400` invalid email format / missing password, `401` "Invalid email or password.", `403` deactivated account, `429`.
 An unknown email and a wrong password get the same `401` and take the same time (the password is checked against a
 stand-in hash), so neither the message nor the response time reveals which emails have an account.
+
+`POST /auth/change-password`
+
+```json
+{ "currentPassword": "Student@123", "newPassword": "Changed@123" }
+```
+
+`200 OK` with the same body as a login. Tokens carry a stamp of the password, so every session of the account ends at
+once, and the caller goes on with the new token from the response.
+
+Errors: `400` wrong current password, the same password again, or a new password that is not 8-128 characters; `401`
+no valid token; `409` the password was changed by someone else while this request ran; `429`. A wrong current password
+is a `400` and not a `401`, because a client takes a `401` as the end of its session.
 
 ## Users (Admin only)
 
@@ -646,6 +661,8 @@ microphone track are sent as `video/webm;codecs=vp8,opus`) → `201 Created`
   goes on), `429` too many uploads.
 - When the camera stream has a microphone track, the exam page records about 120 kbit/s of video and 24 kbit/s of
   Opus audio, so the examiner can listen to the clip.
+- Clips and identity photos are deleted **30 days after the exam ended**; the attempt, its marks and the activity log
+  stay. Change the number of days with `RecordingRetention__Days` (0 to 3650, `0` keeps them).
 
 ### Identity photos
 

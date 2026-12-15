@@ -2,6 +2,7 @@ using Invigilo.Api.Data;
 using Invigilo.Api.Dtos;
 using Invigilo.Api.Errors;
 using Invigilo.Api.Models;
+using Invigilo.Api.Security;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,49 @@ public sealed class AuthService(AppDbContext db, IPasswordHasher<User> passwordH
             throw ApiException.Forbidden("This account has been deactivated. Please contact the administrator.");
         }
 
+        return StartSession(user);
+    }
+
+    /// <summary>
+    /// Changes the user's own password. Tokens carry a stamp of the password (<see cref="PasswordStamp"/>), so every
+    /// session of the account ends, and this one continues with the new token.
+    /// </summary>
+    public async Task<LoginResponse> ChangePasswordAsync(
+        int userId,
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, cancellationToken);
+        var verification = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword);
+        if (verification == PasswordVerificationResult.Failed)
+        {
+            // 400, not 401: the session is valid, only the typed password is wrong.
+            throw ApiException.BadRequest("The current password is not correct.");
+        }
+        if (request.NewPassword == request.CurrentPassword)
+        {
+            throw ApiException.BadRequest("The new password must be different from the current one.");
+        }
+
+        var checkedHash = user.PasswordHash;
+        user.PasswordHash = passwordHasher.HashPassword(user, request.NewPassword);
+
+        // Replaces only the hash that was checked above: if an administrator reset the password in the meantime,
+        // someone who knows just the old one must not undo that.
+        var updated = await db
+            .Users.Where(u => u.Id == userId && u.PasswordHash == checkedHash)
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, user.PasswordHash), cancellationToken);
+        if (updated == 0)
+        {
+            throw ApiException.Conflict("The password was changed in the meantime. Please log in again.");
+        }
+
+        return StartSession(user);
+    }
+
+    private LoginResponse StartSession(User user)
+    {
         var (token, expiresAtUtc) = tokenService.CreateToken(user);
         return new LoginResponse(token, expiresAtUtc, UserDto.From(user));
     }

@@ -56,6 +56,7 @@ cp backend/.env.example backend/.env
 | `API_PORT`                   | No       | Default `5080`                                                                                   |
 | `FRONTEND_ORIGIN`            | No       | Default `http://localhost:5173` (CORS)                                                           |
 | `ANTHROPIC_API_KEY`          | No       | Turns on the optional AI webcam review (see the README); leave it empty to keep it off           |
+| `RecordingRetention__Days`   | No       | Default `30`: days after an exam until its webcam recordings are deleted; `0` keeps them         |
 | `RateLimits__LoginPerMinute` | No       | Default `10` logins per IP; the other limits: [Rate limits](API-DOCUMENTATION.md#rate-limits)    |
 
 Real environment variables always win over the `.env` file. Instead of a `.env` file you can also use .NET user secrets:

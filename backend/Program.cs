@@ -5,6 +5,7 @@ using Invigilo.Api.Diagnostics;
 using Invigilo.Api.Errors;
 using Invigilo.Api.Hubs;
 using Invigilo.Api.Models;
+using Invigilo.Api.Retention;
 using Invigilo.Api.Security;
 using Invigilo.Api.Services;
 
@@ -74,6 +75,7 @@ builder.Services.AddScoped<IdentityPhotoService>();
 builder.Services.AddScoped<ExaminerActionService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
+builder.Services.AddInvigiloRecordingRetention();
 // Optional: on only when ANTHROPIC_API_KEY is configured.
 builder.Services.AddInvigiloAiProctoring(builder.Configuration);
 

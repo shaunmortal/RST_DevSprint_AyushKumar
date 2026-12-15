@@ -192,7 +192,11 @@ export default function CameraClipsModal({ attemptId, studentName, onClose }) {
       return <ErrorAlert error={clips.error} />;
     }
     if (list.length === 0) {
-      return <EmptyState title="No clips uploaded yet" />;
+      return (
+        <EmptyState title="No camera clips">
+          None were uploaded yet, or they were deleted because the exam ended a while ago.
+        </EmptyState>
+      );
     }
     return (
       <div className="stack">
