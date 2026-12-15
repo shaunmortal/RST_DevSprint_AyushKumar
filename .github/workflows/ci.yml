@@ -9,6 +9,19 @@ jobs:
   backend:
     name: Backend (build, analyzers, format, tests)
     runs-on: ubuntu-latest
+    services:
+      # Throwaway server for the integration tests; trust auth, so no password is needed.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -19,8 +32,10 @@ jobs:
           global-json-file: global.json
       - run: dotnet build --warnaserror
       - run: dotnet format --verify-no-changes
-      - name: Unit tests
+      - name: Unit and integration tests
         working-directory: tests/ExamSphere.Api.Tests
+        env:
+          TEST_DATABASE_CONNECTION_STRING: Host=localhost;Port=5432;Username=postgres
         run: |
           dotnet format --verify-no-changes
           dotnet test -p:TreatWarningsAsErrors=true
