@@ -136,4 +136,20 @@ public class AiFlagRulesTests
         Assert.Equal(AiFlagRules.MaxDetailsLength, details.Length);
         Assert.EndsWith("...", details);
     }
+
+    [Fact]
+    public void Details_NeverCutsAnEmojiInHalf()
+    {
+        var flagged = Clear with { PhoneVisible = true };
+        var prefixLength = AiFlagRules.Details(flagged with { Summary = "" }).Length + " - ".Length;
+        // The emoji's first UTF-16 half falls on the last character that fits before the ellipsis.
+        var fitting = AiFlagRules.MaxDetailsLength - "...".Length - 1 - prefixLength;
+        var verdict = flagged with { Summary = new string('x', fitting) + "😀" + new string('x', 100) };
+
+        var details = AiFlagRules.Details(verdict);
+
+        // Half an emoji is not valid text: PostgreSQL would refuse the row and the flag would be lost.
+        Assert.EndsWith("x...", details);
+        Assert.True(details.Length <= AiFlagRules.MaxDetailsLength);
+    }
 }

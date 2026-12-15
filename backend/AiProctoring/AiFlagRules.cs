@@ -45,9 +45,13 @@ public static class AiFlagRules
         var details =
             $"AI review ({verdict.Model}, {ConfidenceText(verdict.Confidence)} confidence): {string.Join(", ", labels)}"
             + (summary.Length > 0 ? $" - {summary}" : "");
-        return details.Length <= MaxDetailsLength
-            ? details
-            : details[..(MaxDetailsLength - Ellipsis.Length)] + Ellipsis;
+        if (details.Length <= MaxDetailsLength)
+        {
+            return details;
+        }
+        // Half of an emoji (a UTF-16 surrogate pair) is not valid text, and PostgreSQL would refuse the whole row.
+        var cut = MaxDetailsLength - Ellipsis.Length;
+        return details[..(char.IsHighSurrogate(details[cut - 1]) ? cut - 1 : cut)] + Ellipsis;
     }
 
     private static string ConfidenceText(AiConfidence confidence) =>
