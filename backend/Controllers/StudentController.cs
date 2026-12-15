@@ -11,7 +11,11 @@ namespace ExamSphere.Api.Controllers;
 [ApiController]
 [Route("api/student")]
 [Authorize(Roles = AppRoles.Student)]
-public sealed class StudentController(AttemptService attemptService, ResultService resultService) : ControllerBase
+public sealed class StudentController(
+    AttemptService attemptService,
+    ResultService resultService,
+    MonitoringService monitoringService
+) : ControllerBase
 {
     [HttpGet("exams")]
     public Task<List<StudentExamDto>> Exams(CancellationToken cancellationToken) =>
@@ -33,6 +37,21 @@ public sealed class StudentController(AttemptService attemptService, ResultServi
     [HttpPost("attempts/{attemptId:int}/submit")]
     public Task<SubmitResponse> Submit(int attemptId, CancellationToken cancellationToken) =>
         attemptService.SubmitAsync(attemptId, User.GetUserId(), cancellationToken);
+
+    /// <summary>
+    /// Records a browser event (tab switch, focus loss, fullscreen exit, copy/paste...).
+    /// Best-effort review signal only; it never changes marks.
+    /// </summary>
+    [HttpPost("attempts/{attemptId:int}/activity")]
+    public async Task<IActionResult> RecordActivity(
+        int attemptId,
+        ActivityRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        await monitoringService.RecordAsync(attemptId, User.GetUserId(), request, cancellationToken);
+        return NoContent();
+    }
 
     /// <summary>The student's own results, for exams whose results are published.</summary>
     [HttpGet("results")]
