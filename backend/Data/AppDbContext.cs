@@ -123,6 +123,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(l => l.AttemptId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity
+                .HasOne(l => l.Examiner)
+                .WithMany()
+                .HasForeignKey(l => l.ExaminerId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(l => new { l.AttemptId, l.RecordedAtUtc });
         });
 

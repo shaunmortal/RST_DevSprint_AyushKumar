@@ -27,8 +27,17 @@ public sealed record ActivityLogDto(
     string? WarningShown,
     int? DurationSeconds,
     DateTime RecordedAtUtc,
-    DateTime? ClientTimeUtc
+    DateTime? ClientTimeUtc,
+    string? ExaminerName
 );
+
+/// <summary>A warning from the examiner, shown on the student's exam page until they acknowledge it.</summary>
+public sealed record ExaminerWarningRequest(
+    [Required, StringLength(ExaminerActionRules.MaxTextLength)] string? Message
+);
+
+/// <summary>Why the examiner ends the attempt early. Shown to the student and kept in the attempt's timeline.</summary>
+public sealed record EndAttemptRequest([Required, StringLength(ExaminerActionRules.MaxTextLength)] string? Reason);
 
 /// <summary>One assigned student in the live exam monitor.</summary>
 public sealed record StudentMonitorDto(

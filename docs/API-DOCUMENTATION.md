@@ -72,10 +72,10 @@ Validation error (400) lists the invalid fields:
 | 401    | Not authenticated / wrong email or password                                                    |
 | 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                 |
 | 404    | Resource not found or not visible to the caller                                                |
-| 409    | Conflict with current state: duplicate, already submitted, time over, record in use            |
+| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner    |
 | 413    | Camera clip larger than 3 MB                                                                   |
 | 415    | Camera clip that is not `video/webm` or `video/mp4`                                            |
-| 429    | Too many login attempts or camera clip uploads                                                 |
+| 429    | Too many login attempts, camera clip uploads or examiner actions                               |
 | 500    | Unexpected error (logged on the server; no internal details are returned)                      |
 
 ---
@@ -339,6 +339,7 @@ are also on every `/student/exams` item, so students see the rules before they s
 `200 OK` → `{ "savedCount": 2, "serverNowUtc": "...", "deadlineUtc": "..." }`. `null` clears an answer.
 Errors: `400` question not in the exam / option of another question / same question twice / empty list,
 `404` another student's attempt, `409` already submitted or time over (the attempt is finalized at that moment).
+If the examiner ended the exam, the `409` says so with the reason: "Your examiner ended this exam. Reason: …".
 
 ### Submit
 
@@ -379,7 +380,8 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
 webcam stopped or could not be started). Only for your own attempt while it is in progress (`404` / `409` otherwise).
-The server stores its own receive time. A number that is not an event type returns `400`.
+The server stores its own receive time. `ExaminerWarning` and `ExaminerEndedAttempt` are written by the server for the
+examiner's actions; posting them, or a number that is not an event type, returns `400`.
 
 ### Camera clips
 
@@ -450,6 +452,8 @@ Examiners only see their own exams and the students assigned to them; admins see
 | GET    | `/monitoring/exams/{examId}`                     | Live monitor: each assigned student's attempt, progress and event counts       |
 | GET    | `/monitoring/attempts/{attemptId}/camera-clips`  | Camera clips of one attempt in recording order, without the videos             |
 | GET    | `/monitoring/camera-clips/{clipId}`              | Plays one camera clip: the video with its content type                         |
+| POST   | `/monitoring/attempts/{attemptId}/warnings`      | Sends a warning to the student's screen and keeps it in the activity log (204) |
+| POST   | `/monitoring/attempts/{attemptId}/end`           | Ends the attempt now; the saved answers are marked (204)                       |
 
 `GET /dashboard` (admin)
 
@@ -539,6 +543,34 @@ requires the camera is `exam.requireCamera` in `GET /exams/{id}`.
 `GET /monitoring/camera-clips/12` returns the video file itself with its content type (`video/webm; codecs=vp8`).
 Both return `404` for attempts and clips of exams the examiner does not own.
 
+### Warn a student or end their exam
+
+`POST /monitoring/attempts/3/warnings` → `204 No Content`
+
+```json
+{ "message": "Please keep your eyes on your own screen." }
+```
+
+`POST /monitoring/attempts/3/end` → `204 No Content`
+
+```json
+{ "reason": "A mobile phone was used during the exam." }
+```
+
+`message` / `reason`: 1 to 300 characters of plain text after trimming (line breaks allowed, other control characters
+are refused). Both work only while the attempt is in progress, for the exam's examiner or an admin.
+
+- **Warning:** saved in the activity log as `ExaminerWarning` (the text is in `warningShown`) and shown at once on the
+  student's exam page, over the paper, until they press OK.
+- **End:** under the same row lock as a submit, the attempt becomes `EndedByExaminer`, the answers saved so far are
+  marked like any submission, and an `ExaminerEndedAttempt` entry keeps the reason. The student's page closes the
+  paper and shows the reason; any later save or submit returns `409` with that reason.
+- In `GET /monitoring/logs` these entries carry `examinerName`, the examiner or admin who acted (`null` for browser
+  events).
+
+Errors: `400` empty, too long or control characters, `403` student, `404` attempt not found or of another examiner's
+exam, `409` the attempt is no longer in progress, `429` more than 20 actions per minute by one examiner.
+
 > Browser monitoring is **best-effort**. Events and camera clips are review signals for the examiner; they never change
 > marks and do not prove or prevent cheating.
 
@@ -552,13 +584,16 @@ authorization and query as the REST endpoint.
 **Authentication:** the JWT in the `access_token` query string (the SignalR client does this with
 `accessTokenFactory`). The connection is closed when the token expires; the client then connects again.
 
-| Hub method          | Caller                | Effect                                                                     |
-| ------------------- | --------------------- | -------------------------------------------------------------------------- |
-| `WatchExam(examId)` | Examiner (own), Admin | Receive `MonitorChanged` for this exam. Another examiner's exam is refused |
+| Hub method               | Caller                | Effect                                                                     |
+| ------------------------ | --------------------- | -------------------------------------------------------------------------- |
+| `WatchExam(examId)`      | Examiner (own), Admin | Receive `MonitorChanged` for this exam. Another examiner's exam is refused |
+| `JoinAttempt(attemptId)` | Student (own attempt) | Receive the examiner's warnings and the end of this attempt                |
 
-| Event                    | Sent to                    | When                                                                                                      |
-| ------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `MonitorChanged(examId)` | Examiners watching an exam | An attempt starts, answers are saved, an event or clip arrives, an attempt is submitted or auto-submitted |
+| Event                      | Sent to                    | When                                                                                                                     |
+| -------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `MonitorChanged(examId)`   | Examiners watching an exam | An attempt starts, answers are saved, an event or clip arrives, an attempt is submitted, auto-submitted, warned or ended |
+| `ExaminerWarning(message)` | The student's attempt      | The examiner sent a warning                                                                                              |
+| `AttemptEnded(reason)`     | The student's attempt      | The examiner ended the attempt; also sent on `JoinAttempt` if it ended while disconnected                                |
 
 A refused call fails with a `HubException` ("Exam 5 was not found.") and the connection stays open.
 

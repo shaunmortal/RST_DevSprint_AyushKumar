@@ -16,7 +16,7 @@ flowchart LR
         Svc["Services<br/>business rules"]
         Auto["AutoSubmitService<br/>(BackgroundService, every 5 s)"]
         Db["AppDbContext<br/>(EF Core)"]
-        Hub["MonitorHub (SignalR)<br/>change signals"]
+        Hub["MonitorHub (SignalR)<br/>change signals · examiner messages"]
     end
 
     PG[("PostgreSQL")]
@@ -44,7 +44,7 @@ flowchart LR
 | Models        | `backend/Models`             | EF Core entities and enums.                                                                        |
 | Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, login rate limit.                |
 | Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
-| Hubs          | `backend/Hubs`               | SignalR hub of the live monitor: who may watch which exam.                                         |
+| Hubs          | `backend/Hubs`               | SignalR hub of the live monitor: who may listen to which exam or attempt.                          |
 | Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
 | Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests for the pure rules (scoring, scheduling, `.env` parsing).                              |
 
@@ -64,7 +64,8 @@ All services are registered with **dependency injection** in `Program.cs` (scope
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409), concurrency conflicts and PostgreSQL unique or
   foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
-- **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that).
+- **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that); camera clip
+  uploads and examiner actions (warn, end exam) are limited per user.
 
 ## Key design decisions
 
@@ -160,20 +161,25 @@ this can stop a determined student with a second device; it raises the effort an
 
 The live monitor updates as soon as something changes, over SignalR (`/hubs/monitor`). The hub carries **signals, not
 data**: after an attempt starts, answers are saved, an event or camera clip arrives, or an attempt is submitted,
-or auto-submitted, `MonitorNotifier` sends `MonitorChanged(examId)` to the examiners watching that exam,
+auto-submitted, warned or ended, `MonitorNotifier` sends `MonitorChanged(examId)` to the examiners watching that exam,
 and the page re-reads `GET /api/monitoring/exams/{examId}`.
 
 - **One source of truth.** Rows are built by one query with one set of ownership rules; the hub never repeats them,
   and nothing about students travels over it.
 - **Who may listen.** The browser cannot send headers on a WebSocket, so the JWT comes in the `access_token` query
-  string, accepted on the hub path only. `WatchExam` (examiners and admins) checks `ExamAccess.VisibleTo` and joins
-  the SignalR group of that exam; anything else is refused with a `HubException`. The connection closes when the
-  token expires.
+  string, accepted on the hub path only. `WatchExam` (examiners and admins) checks `ExamAccess.VisibleTo`;
+  `JoinAttempt` (students) checks that the attempt is the caller's. Each joins a SignalR group of that exam or attempt;
+  anything else is refused with a `HubException`. The connection closes when the token expires.
 - **The request never waits for the push.** Signals are sent after the transaction commits, and a failed send is
   logged, never returned as an error: the data is already saved and the page catches up anyway.
 - **Bounded load.** Saves, events and clips signal at most once every 3 seconds per attempt (`SignalThrottle`: the first
   change at once, the last one at the end of the window). The page re-reads at most once a second with one request in
   flight, after every (re)connect, and every 30 seconds as a fallback when the connection is down.
+- **Examiner actions.** A warning is a timeline entry (`ExaminerWarning`, with the examiner's id) pushed to the
+  student's attempt group, where it covers the paper until the student presses OK. Ending an attempt takes the same
+  row lock as a submit, marks the saved answers through `AttemptFinalizer` and sets `EndedByExaminer`; the reason is
+  kept in an `ExaminerEndedAttempt` entry, pushed to the student, sent again if their page reconnects later, and
+  returned by any later save or submit.
 - **Limit.** SignalR groups live in one API process. With several instances behind a load balancer, add a backplane
   (Redis or Azure SignalR Service); polling still works without one.
 
@@ -186,7 +192,7 @@ and the page re-reads `GET /api/monitoring/exams/{examId}`.
 | DTO pattern                      | `backend/Dtos` (records), mapping in services                                            |
 | Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes |
 | Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`)                              |
-| Publish/subscribe                | SignalR groups per exam (`MonitorHub`, `MonitorNotifier`)                                |
+| Publish/subscribe                | SignalR groups per exam and per attempt (`MonitorHub`, `MonitorNotifier`)                |
 | Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                          |
 | Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                             |
 | Pure functions for rules         | `Scoring`, `ExamSchedule` (no database, unit tested)                                     |
@@ -203,6 +209,7 @@ and the page re-reads `GET /api/monitoring/exams/{examId}`.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
 - A token in the URL is accepted on the SignalR hub path only; every other endpoint needs the `Authorization` header.
+- Students cannot post the examiner's event types (or undefined ones) as activity; those are written by the server.
 - HTTPS redirection and HSTS outside Development.
 
 ## Frontend structure

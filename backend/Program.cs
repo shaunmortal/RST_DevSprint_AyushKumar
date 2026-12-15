@@ -59,6 +59,7 @@ builder.Services.AddScoped<AttemptFinalizer>();
 builder.Services.AddScoped<AttemptService>();
 builder.Services.AddScoped<MonitoringService>();
 builder.Services.AddScoped<CameraClipService>();
+builder.Services.AddScoped<ExaminerActionService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
 

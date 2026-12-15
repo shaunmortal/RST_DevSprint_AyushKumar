@@ -7,7 +7,7 @@ namespace ExamSphere.Api.Services;
 /// <summary>
 /// Sends the live monitor's pushes through <see cref="MonitorHub"/>. Call after the change is committed. Pushes run in
 /// the background: a request never waits for them, and a failed push is only logged. Nothing depends on a push
-/// arriving: the monitor page also polls.
+/// arriving: the monitor page also polls, and a student's next save reports an ended exam.
 /// </summary>
 public sealed partial class MonitorNotifier(
     IHubContext<MonitorHub> hub,
@@ -17,7 +17,7 @@ public sealed partial class MonitorNotifier(
 {
     private readonly SignalThrottle throttle = new(clock);
 
-    /// <summary>Tells the examiners watching the exam to re-read it now: an attempt started or ended.</summary>
+    /// <summary>Tells the examiners watching the exam to re-read it now: an attempt started, ended or got a warning.</summary>
     public void ExamChanged(int examId) => _ = SendToExamAsync(examId, TimeSpan.Zero);
 
     /// <summary>
@@ -31,6 +31,14 @@ public sealed partial class MonitorNotifier(
             _ = SendToExamAsync(examId, delay);
         }
     }
+
+    /// <summary>Shows the examiner's warning on the student's exam page.</summary>
+    public void SendWarning(int attemptId, string message) =>
+        _ = SendAsync(MonitorHub.AttemptGroup(attemptId), MonitorHub.ExaminerWarning, message);
+
+    /// <summary>Closes the student's exam page with the examiner's reason.</summary>
+    public void SendAttemptEnded(int attemptId, string reason) =>
+        _ = SendAsync(MonitorHub.AttemptGroup(attemptId), MonitorHub.AttemptEnded, reason);
 
     private async Task SendToExamAsync(int examId, TimeSpan delay)
     {

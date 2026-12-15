@@ -21,6 +21,7 @@ erDiagram
     ExamAttempts ||--o{ StudentAnswers : "saves"
     ExamAttempts ||--o| ExamResults : "evaluated as"
     ExamAttempts ||--o{ ExamActivityLogs : "records"
+    Users |o--o{ ExamActivityLogs : "warns or ends (ExaminerId)"
     ExamAttempts ||--o{ CameraClips : "recorded in"
     Questions ||--o{ StudentAnswers : "answered"
     QuestionOptions ||--o{ StudentAnswers : "selected"
@@ -91,7 +92,7 @@ erDiagram
         timestamptz StartedAtUtc
         timestamptz DeadlineUtc "min(start + duration, exam end)"
         timestamptz SubmittedAtUtc "nullable"
-        varchar(30) Status "InProgress | Submitted | AutoSubmitted"
+        varchar(30) Status "InProgress | Submitted | AutoSubmitted | EndedByExaminer"
         xid xmin "row version (concurrency token)"
     }
     StudentAnswers {
@@ -116,9 +117,10 @@ erDiagram
     ExamActivityLogs {
         bigint Id PK
         int AttemptId FK
-        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu | CameraOff | ConnectionLost | PaperTampered"
+        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu | CameraOff | ConnectionLost | PaperTampered | ExaminerWarning | ExaminerEndedAttempt"
         varchar(500) Details "nullable"
-        varchar(300) WarningShown "nullable"
+        varchar(300) WarningShown "nullable; the examiner's text for their entries"
+        int ExaminerId FK "nullable; who warned or ended (examiner entries only)"
         int DurationSeconds "nullable"
         timestamptz RecordedAtUtc "server time (authoritative)"
         timestamptz ClientTimeUtc "browser time (informational)"
@@ -152,7 +154,7 @@ browser's local time zone. Enums are stored as readable text (`varchar(30)`), no
 | `ExamAttempts`     | One attempt per student per exam                        | Unique (`ExaminationId`, `StudentId`); `xmin` row version; index (`Status`, `DeadlineUtc`) for the auto-submit service |
 | `StudentAnswers`   | The selected option per question (saved continuously)   | Unique (`AttemptId`, `QuestionId`); `SelectedOptionId` null means "cleared"                                            |
 | `ExamResults`      | Evaluation of a finalized attempt                       | Unique `AttemptId`, so a result can only be created once                                                               |
-| `ExamActivityLogs` | Browser events during an attempt (review signals only)  | Index (`AttemptId`, `RecordedAtUtc`)                                                                                   |
+| `ExamActivityLogs` | Attempt timeline: browser events and examiner actions   | Index (`AttemptId`, `RecordedAtUtc`)                                                                                   |
 | `CameraClips`      | Webcam clips of about 30 seconds (review evidence only) | Index (`AttemptId`, `RecordedFromUtc`); at most 400 clips and 400 MB per attempt; list queries never read `Data`       |
 
 ## Foreign keys and delete behaviour
@@ -175,6 +177,7 @@ browser's local time zone. Enums are stored as readable text (`varchar(30)`), no
 | `StudentAnswers.SelectedOptionId → QuestionOptions.Id` | Restrict  | Keeps answered options                                                |
 | `ExamResults.AttemptId → ExamAttempts.Id`              | Cascade   | One-to-one with the attempt                                           |
 | `ExamActivityLogs.AttemptId → ExamAttempts.Id`         | Cascade   | Logs belong to their attempt                                          |
+| `ExamActivityLogs.ExaminerId → Users.Id`               | Restrict  | Users are never deleted                                               |
 | `CameraClips.AttemptId → ExamAttempts.Id`              | Cascade   | Clips belong to their attempt                                         |
 
 ## Indexes

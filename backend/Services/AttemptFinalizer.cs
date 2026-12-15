@@ -7,7 +7,8 @@ namespace ExamSphere.Api.Services;
 
 /// <summary>
 /// Closes an in-progress attempt and stores its result. Used by manual submit, by the
-/// auto-submit background service and when a request arrives after the deadline.
+/// auto-submit background service, when a request arrives after the deadline and when an
+/// examiner ends the attempt early.
 /// Callers lock the attempt row first (inside a transaction), so saving an answer,
 /// submitting and auto-submitting the same attempt can never overlap. The xmin row
 /// version and the unique result index are a second safety net against double results.

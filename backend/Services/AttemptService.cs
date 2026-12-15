@@ -11,12 +11,14 @@ namespace ExamSphere.Api.Services;
 /// <summary>
 /// The student side of an exam: list assigned exams, start or resume, save answers, submit.
 /// Every time check uses the server clock. Each change locks the attempt row first, so it
-/// cannot overlap with the auto-submit service. Committed changes are signaled to the live monitor.
+/// cannot overlap with the auto-submit service or an examiner ending the attempt.
+/// Committed changes are signaled to the live monitor.
 /// </summary>
 public sealed class AttemptService(
     AppDbContext db,
     AttemptFinalizer finalizer,
     ResultService results,
+    ExaminerActionService examinerActions,
     MonitorNotifier notifier,
     TimeProvider clock
 )
@@ -175,7 +177,7 @@ public sealed class AttemptService(
         var attempt = await LockAsync(attemptId, studentId, cancellationToken);
         if (attempt.Status != AttemptStatus.InProgress)
         {
-            throw ApiException.Conflict(AlreadySubmittedMessage);
+            throw ApiException.Conflict(await ClosedMessageAsync(attempt, cancellationToken));
         }
 
         var status = Now >= attempt.DeadlineUtc ? AttemptStatus.AutoSubmitted : AttemptStatus.Submitted;
@@ -214,7 +216,7 @@ public sealed class AttemptService(
         var attempt = await LockAsync(attemptId, studentId, cancellationToken);
         if (attempt.Status != AttemptStatus.InProgress)
         {
-            throw ApiException.Conflict(AlreadySubmittedMessage);
+            throw ApiException.Conflict(await ClosedMessageAsync(attempt, cancellationToken));
         }
         if (Now >= attempt.DeadlineUtc)
         {
@@ -225,6 +227,12 @@ public sealed class AttemptService(
         }
         return attempt;
     }
+
+    /// <summary>Why a finished attempt cannot be changed, with the examiner's reason if they ended it.</summary>
+    private async Task<string> ClosedMessageAsync(ExamAttempt attempt, CancellationToken cancellationToken) =>
+        attempt.Status == AttemptStatus.EndedByExaminer
+            ? ExaminerActionRules.EndedMessage(await examinerActions.EndReasonAsync(attempt.Id, cancellationToken))
+            : AlreadySubmittedMessage;
 
     private async Task ValidateAnswersAsync(
         int examId,

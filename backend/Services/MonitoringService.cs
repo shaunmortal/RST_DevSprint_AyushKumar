@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace ExamSphere.Api.Services;
 
 /// <summary>
-/// Browser activity logs. Best-effort review signals only: they never change marks and do not
-/// prove or prevent cheating. Examiners see logs of their own exams, admins see all.
+/// Activity logs: browser events, which are best-effort review signals only (they never change marks and do not
+/// prove or prevent cheating), and the examiner's actions. Examiners see logs of their own exams, admins see all.
 /// </summary>
 public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier, TimeProvider clock)
 {
@@ -25,7 +25,7 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
     )
     {
         var eventType = request.EventType!.Value;
-        if (!Enum.IsDefined(eventType))
+        if (!ExaminerActionRules.StudentCanReport(eventType))
         {
             throw ApiException.BadRequest($"'{eventType}' is not a browser event that can be recorded.");
         }
@@ -99,7 +99,8 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
                 l.WarningShown,
                 l.DurationSeconds,
                 l.RecordedAtUtc,
-                l.ClientTimeUtc
+                l.ClientTimeUtc,
+                l.Examiner != null ? l.Examiner.FullName : null
             ))
             .ToListAsync(cancellationToken);
     }
