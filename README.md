@@ -57,10 +57,32 @@ and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to bot
 | API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                      |
 | Testing        | xUnit unit tests                                                                              |
 | Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI |
+| Containers     | Multi-stage Docker images running as non-root users, Docker Compose for the local demo        |
 
 ## 4. Installation
 
 Full guide with troubleshooting: **[docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md)**.
+
+### Run with Docker
+
+Needs only Docker with Compose v2 (Docker Desktop, or Colima on macOS). In the repository root:
+
+```bash
+printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > .env
+docker compose up --build --wait
+docker compose down
+```
+
+The first command writes random secrets to `.env` (git-ignored; the keys are explained in [`.env.example`](.env.example)).
+The second builds the images, starts PostgreSQL, the API and the web app, and returns once the API is healthy (the
+first build takes a few minutes). Open `http://localhost:3000` and sign in with a demo account; the API is on
+`http://localhost:8080` (Swagger UI at `/swagger`). The third stops everything; add `-v` to delete the database too.
+
+This is a **local demo setup, not a production deployment**: the API runs in Development (migrations, demo data,
+Swagger UI, plain HTTP) and both ports only accept connections from this computer. Details and troubleshooting:
+[docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md#10-run-with-docker).
+
+To run without Docker, follow the steps below.
 
 ### Prerequisites
 
@@ -273,6 +295,7 @@ Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHI
 ├── frontend/                     React + Vite app
 │   └── src/                      api, auth, components, hooks, pages, utils
 ├── docs/                         API, ER diagram, architecture, how to run, Postman, env templates, screenshots
+├── docker-compose.yml            Local demo: PostgreSQL, API and web app in containers
 └── .github/workflows/ci.yml      Build, analyzers, format, tests, lint, Prettier
 ```
 
@@ -296,4 +319,4 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
 - Scalability: run the auto-submit worker as a separate service (or use PostgreSQL `SKIP LOCKED` batches across
   several API instances), cache dashboards, add pagination to all list endpoints, and move activity logs to a
   time-partitioned table.
-- Docker Compose for one-command setup, integration tests with Testcontainers, and end-to-end tests with Playwright.
+- Integration tests with Testcontainers and end-to-end tests with Playwright.

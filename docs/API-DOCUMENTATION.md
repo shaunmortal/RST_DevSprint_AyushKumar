@@ -1,6 +1,6 @@
 # API Documentation
 
-Base URL (development): `http://localhost:5080/api`
+Base URL (development): `http://localhost:5080/api`, or `http://localhost:8080/api` when started with Docker Compose.
 Interactive documentation: **Swagger UI** at `http://localhost:5080/swagger` (Development only).
 Postman collection: [`docs/postman/ExamSphere.postman_collection.json`](postman/ExamSphere.postman_collection.json).
 
