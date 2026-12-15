@@ -42,18 +42,18 @@ flowchart LR
 
 ## Backend layers
 
-| Layer         | Folder                       | Responsibility                                                                                       |
-| ------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Controllers   | `backend/Controllers`        | Routing, `[Authorize(Roles = ...)]`, model validation, HTTP status codes. No business logic.         |
-| DTOs          | `backend/Dtos`               | Request/response records with validation attributes. Entities are never returned directly.           |
-| Services      | `backend/Services`           | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.            |
-| Data access   | `backend/Data`               | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                     |
-| Models        | `backend/Models`             | EF Core entities and enums.                                                                          |
-| AI proctoring | `backend/AiProctoring`       | Optional AI webcam review: settings, upload rules, snapshot queue, worker and Claude client.         |
-| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, login rate limit.                  |
-| Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails.   |
-| Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                    |
-| Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests: scoring, scheduling, camera clips, review priority, AI review rules and worker, `.env`. |
+| Layer         | Folder                       | Responsibility                                                                                                      |
+| ------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Controllers   | `backend/Controllers`        | Routing, `[Authorize(Roles = ...)]`, model validation, HTTP status codes. No business logic.                        |
+| DTOs          | `backend/Dtos`               | Request/response records with validation attributes. Entities are never returned directly.                          |
+| Services      | `backend/Services`           | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.                           |
+| Data access   | `backend/Data`               | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                                    |
+| Models        | `backend/Models`             | EF Core entities and enums.                                                                                         |
+| AI proctoring | `backend/AiProctoring`       | Optional AI webcam review: settings, upload rules, snapshot queue, worker and Claude client.                        |
+| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, login rate limit.                                 |
+| Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails.                  |
+| Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                                   |
+| Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests: scoring, scheduling, camera clips, review priority, AI review rules, worker and Claude client, `.env`. |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
 **asynchronous** and receives the request's `CancellationToken`.
