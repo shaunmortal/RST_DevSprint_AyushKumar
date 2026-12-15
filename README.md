@@ -31,7 +31,7 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 | Role         | What they can do                                                                                                                                                                                                                                                                                                                                                |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs                                                                                                                                                                                                   |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams (optionally with webcam recording) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results · activity logs                                                                        |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams (optionally with webcam recording) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts, AI review flags and a sortable review priority · results · activity logs                                                       |
 | **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · compulsory full screen · AI face and phone check on camera exams (plus the optional AI webcam review) · paper blurred while away from the exam · keeps working through internet cuts · submit with confirmation · see published results |
 
 ## 2. Demo credentials
@@ -322,8 +322,8 @@ How it works:
   the picture is treated as part of the scene, never as an instruction.
 - **Flag.** A flag with medium or high confidence becomes an `AiFlag` activity event at the time the snapshot arrived,
   e.g. `AI review (claude-opus-5-5, high confidence): phone visible - A phone is on the desk.` Examiners see it in the
-  activity logs, and it weighs like a phone in the review priority. Clear answers and low-confidence flags record
-  nothing. Only the server records `AiFlag`; the activity endpoint refuses it.
+  live monitor's "Face / phone" column and the activity logs, and it weighs like a phone in the review priority. Clear
+  answers and low-confidence flags record nothing. Only the server records `AiFlag`; the activity endpoint refuses it.
 - **Snapshots are not stored.** Each one is sent to the Anthropic API once and then dropped from memory. Only the text
   of a flag is kept.
 - **Never blocks the exam.** A full queue answers `503` with `Retry-After` and the page sends the next snapshot later;

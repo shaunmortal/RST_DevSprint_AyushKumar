@@ -16,10 +16,15 @@ export const EVENT_LABELS = {
   LookingAway: "Looking away",
   PhoneDetected: "Phone in view",
   FaceCheckOff: "Face check off",
+  AiFlag: "AI review flag",
 };
 
-/** Events from the in-browser face and phone checks, listed together in the live monitor. */
+/**
+ * Events from the camera checks (the browser's face and phone checks and the server's AI review),
+ * listed together in the live monitor, most serious first.
+ */
 export const FACE_EVENT_TYPES = [
+  "AiFlag",
   "PhoneDetected",
   "MultipleFaces",
   "FaceMissing",
@@ -47,7 +52,7 @@ export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "dan
 export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
 
 export const REVIEW_NOTE =
-  "Monitoring is best-effort. Browser events, face and phone checks and the review priority are review signals only: they never change marks and do not prove cheating.";
+  "Monitoring is best-effort. Browser events, face and phone checks, AI review flags and the review priority are review signals only: they never change marks and do not prove cheating.";
 
 /** { TabHidden: 2, Copy: 1, ... } from a list of activity logs. */
 export function countByType(logs) {
