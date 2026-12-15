@@ -256,7 +256,7 @@ Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHI
 ├── tests/ExamSphere.Api.Tests/   xUnit tests
 ├── frontend/                     React + Vite app
 │   └── src/                      api, auth, components, hooks, pages, utils
-├── docs/                         API, ER diagram, architecture, how to run, Postman, env templates
+├── docs/                         API, ER diagram, architecture, how to run, Postman, env templates, screenshots
 └── .github/workflows/ci.yml      Build, analyzers, format, tests, lint, Prettier
 ```
 
