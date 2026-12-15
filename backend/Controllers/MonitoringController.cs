@@ -1,14 +1,14 @@
-using ExamSphere.Api.Dtos;
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Security;
-using ExamSphere.Api.Services;
-using ExamSphere.Api.Services.Csv;
+using Invigilo.Api.Dtos;
+using Invigilo.Api.Models;
+using Invigilo.Api.Security;
+using Invigilo.Api.Services;
+using Invigilo.Api.Services.Csv;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
-namespace ExamSphere.Api.Controllers;
+namespace Invigilo.Api.Controllers;
 
 /// <summary>
 /// Activity logs, live exam monitor, camera clips, identity photos, warnings and early ends, and dashboard for

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>
 /// Pure per-student ordering, with no database access so it is easy to unit test. Each attempt stores one

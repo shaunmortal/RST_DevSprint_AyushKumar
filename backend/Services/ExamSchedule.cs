@@ -1,4 +1,4 @@
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 public enum ExamStatus
 {

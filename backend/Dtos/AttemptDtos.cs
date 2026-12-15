@@ -1,10 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Services;
+using Invigilo.Api.Models;
+using Invigilo.Api.Services;
 
-namespace ExamSphere.Api.Dtos;
+namespace Invigilo.Api.Dtos;
 
 /// <summary>
 /// An exam assigned to the logged-in student, with their attempt state if they started.

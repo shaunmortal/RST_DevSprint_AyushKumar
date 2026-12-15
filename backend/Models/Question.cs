@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace ExamSphere.Api.Models;
+namespace Invigilo.Api.Models;
 
 /// <summary>A multiple-choice question in an examiner's question bank.</summary>
 public class Question

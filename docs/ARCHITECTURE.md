@@ -59,7 +59,7 @@ flowchart LR
 | Hubs          | `backend/Hubs`               | SignalR hub of the live monitor: who may listen to which exam or attempt.                                                         |
 | Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                                                 |
 | Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform, one structured log line per request.                                     |
-| Tests         | `tests/ExamSphere.Api.Tests` | Unit tests for the pure rules, the AI review worker and Claude client, and integration tests that run the API against PostgreSQL. |
+| Tests         | `tests/Invigilo.Api.Tests` | Unit tests for the pure rules, the AI review worker and Claude client, and integration tests that run the API against PostgreSQL. |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
 **asynchronous** and receives the request's `CancellationToken`.
@@ -244,9 +244,9 @@ events, and are sent when the connection returns.
 
 ### 9. Tested against a real database
 
-Besides the unit tests for the pure rules, `tests/ExamSphere.Api.Tests/Integration` runs the real API in memory
+Besides the unit tests for the pure rules, `tests/Invigilo.Api.Tests/Integration` runs the real API in memory
 (`WebApplicationFactory<Program>`) and calls it over HTTP like the frontend does. Each test run creates its own
-PostgreSQL database (`examsphere_it_<random>`); the migrations build it, the demo users are seeded, and it is dropped
+PostgreSQL database (`invigilo_it_<random>`); the migrations build it, the demo users are seeded, and it is dropped
 at the end. PostgreSQL is used instead of an in-memory provider because the rules depend on it: row locks, the `xmin`
 row version, unique indexes and `timestamptz`. The server's `TimeProvider` is replaced by a clock the tests set, so a
 10:00-11:00 exam runs in seconds. Only `GetUtcNow` is replaced, so the auto-submit timer still ticks in real time, and
@@ -410,7 +410,7 @@ Camera exams open with a system check, like a computer-based test centre, before
   `HTTP GET /api/users/99999 responded 404 in 38.1 ms (user 1, trace 00-6196a2aa...-00)`. The trace id is the `traceId`
   of the ProblemDetails body, so an error a user reports can be found in the log. Health probes are not logged, and
   EF Core's per-query SQL lines are turned down to warnings in `appsettings.json`.
-- **Load test**: `benchmarks/ExamSphere.LoadTest` drives a whole exam for N students at once through the public API
+- **Load test**: `benchmarks/Invigilo.LoadTest` drives a whole exam for N students at once through the public API
   and times the auto-submit of abandoned attempts. Results, bottlenecks and production notes are in
   [BENCHMARKS.md](BENCHMARKS.md).
 

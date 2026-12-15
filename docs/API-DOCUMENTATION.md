@@ -2,7 +2,7 @@
 
 Base URL (development): `http://localhost:5080/api`, or `http://localhost:8080/api` when started with Docker Compose.
 Interactive documentation: **Swagger UI** at `http://localhost:5080/swagger` (Development only).
-Postman collection: [`docs/postman/ExamSphere.postman_collection.json`](postman/ExamSphere.postman_collection.json).
+Postman collection: [`docs/postman/Invigilo.postman_collection.json`](postman/Invigilo.postman_collection.json).
 
 All requests and responses use JSON. Enum values are sent as text (`"Student"`, `"Easy"`, `"TabHidden"`). Only the
 defined names are accepted: a number (`"eventType": 999`) or an unknown or combined name (`"Cut, Paste"`) is rejected
@@ -158,7 +158,7 @@ only a flood reaches that limit, and the events before it are stored.
 `POST /auth/login`
 
 ```json
-{ "email": "student1@examsphere.test", "password": "Student@123" }
+{ "email": "student1@invigilo.test", "password": "Student@123" }
 ```
 
 `200 OK`
@@ -170,7 +170,7 @@ only a flood reaches that limit, and the events before it are stored.
   "user": {
     "id": 3,
     "fullName": "Rahul Verma",
-    "email": "student1@examsphere.test",
+    "email": "student1@invigilo.test",
     "role": "Student",
     "isActive": true,
     "createdAtUtc": "2026-12-15T06:35:30.901092Z"
@@ -197,7 +197,7 @@ stand-in hash), so neither the message nor the response time reveals which email
 ```json
 {
   "fullName": "Neha Singh",
-  "email": "neha@examsphere.test",
+  "email": "neha@invigilo.test",
   "password": "Student@123",
   "role": "Student"
 }
@@ -705,7 +705,7 @@ Result item:
   "examTitle": "C# and Web Basics Quiz",
   "studentId": 3,
   "studentName": "Rahul Verma",
-  "studentEmail": "student1@examsphere.test",
+  "studentEmail": "student1@invigilo.test",
   "status": "Submitted",
   "startedAtUtc": "2026-12-15T06:35:33.758Z",
   "submittedAtUtc": "2026-12-15T06:40:10.2Z",
@@ -728,7 +728,7 @@ query as `GET /results` (no separate scoring):
 
 ```text
 Student,Email,Status,Started (UTC),Submitted (UTC),Obtained marks,Total marks,Percentage,Result,Correct,Wrong,Unanswered
-Rahul Verma,student1@examsphere.test,Submitted,2026-12-15T06:35:33Z,2026-12-15T06:40:10Z,2,15,13.33,Fail,1,1,4
+Rahul Verma,student1@invigilo.test,Submitted,2026-12-15T06:35:33Z,2026-12-15T06:40:10Z,2,15,13.33,Fail,1,1,4
 ```
 
 `examId` is required (`400` without it); an exam that does not exist or belongs to another examiner returns `404`.
@@ -809,7 +809,7 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
 
 ```text
 Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Device time (UTC),Examiner
-2026-12-15T06:41:16Z,C# and Web Basics Quiz,Ananya Gupta,student2@examsphere.test,TabHidden,Left the exam tab,Tab switch recorded (1). Leaving the exam is logged for the examiner.,5,2026-12-15T06:41:15Z,
+2026-12-15T06:41:16Z,C# and Web Basics Quiz,Ananya Gupta,student2@invigilo.test,TabHidden,Left the exam tab,Tab switch recorded (1). Leaving the exam is logged for the examiner.,5,2026-12-15T06:41:15Z,
 ```
 
 `GET /monitoring/exams/1` item:
@@ -818,7 +818,7 @@ Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Dev
 {
   "studentId": 4,
   "studentName": "Ananya Gupta",
-  "studentEmail": "student2@examsphere.test",
+  "studentEmail": "student2@invigilo.test",
   "attemptId": 3,
   "attemptStatus": "InProgress",
   "startedAtUtc": "2026-12-15T06:41:10Z",

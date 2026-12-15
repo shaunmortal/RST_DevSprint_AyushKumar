@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace ExamSphere.Api.Security;
+namespace Invigilo.Api.Security;
 
 /// <summary>
 /// Requests allowed per fixed one-minute window, bound from the "RateLimits" configuration section (for example the

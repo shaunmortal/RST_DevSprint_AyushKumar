@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace ExamSphere.Api.Dtos;
+namespace Invigilo.Api.Dtos;
 
 public sealed record LoginRequest(
     [Required, EmailAddress, MaxLength(256)] string Email,

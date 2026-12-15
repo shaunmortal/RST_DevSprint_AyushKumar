@@ -1,10 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
 
-using ExamSphere.Api.Models;
+using Invigilo.Api.Models;
 
 using Microsoft.Net.Http.Headers;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>
 /// Pure rules for webcam clips, with no database access so they are easy to unit test.

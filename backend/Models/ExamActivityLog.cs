@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace ExamSphere.Api.Models;
+namespace Invigilo.Api.Models;
 
 /// <summary>
 /// One entry of an attempt's timeline: a browser event (tab switch, fullscreen exit, copy/paste...), which is a

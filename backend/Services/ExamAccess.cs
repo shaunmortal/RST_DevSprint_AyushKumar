@@ -1,10 +1,10 @@
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Security;
+using Invigilo.Api.Data;
+using Invigilo.Api.Models;
+using Invigilo.Api.Security;
 
 using Microsoft.EntityFrameworkCore;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>Single place for the rule "admins see every exam, examiners see only the exams they created".</summary>
 public static class ExamAccess

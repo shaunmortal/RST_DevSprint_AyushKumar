@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace ExamSphere.Api.Models;
+namespace Invigilo.Api.Models;
 
 /// <summary>
 /// One of the three photos (centre, left, right) taken in the pre-exam check of an exam that requires the

@@ -1,4 +1,4 @@
-# ExamSphere – Online Examination & Monitoring System
+# Invigilo – Online Examination & Monitoring System
 
 A full-stack online examination platform built with **ASP.NET Core 10**, **Entity Framework Core**, **PostgreSQL** and
 **React**. Administrators manage users and subjects, examiners build question banks and schedule exams, and students
@@ -6,6 +6,10 @@ take timed MCQ exams that the **server** starts, times, auto-submits and evaluat
 the exam as review signals for examiners. On camera exams a pre-exam system check starts the camera and microphone and
 takes three identity photos, and in-browser AI face, phone and voice checks flag a missing face, a second person, a
 phone in view or speech. Optionally, the server also has Claude review a webcam snapshot every 30 seconds.
+
+The problem statement calls the product **ExamSphere**. This project is named **Invigilo** (from _invigilate_) so it
+is easy to tell apart from other submissions; the features follow the problem statement as written. The screenshots
+were taken before the rename and still show the problem statement's name.
 
 Built for **RST DevSprint 2026** (RICR, Raj School of Technology, Bhopal) by **Ayush Kumar**.
 
@@ -23,7 +27,7 @@ Institutions need to run online exams where:
   copy/paste and, on camera exams, a missing face, a second person, a phone in view or a voice) without claiming to
   prevent cheating.
 
-ExamSphere solves this with a server-authoritative exam engine and role-specific web interfaces.
+Invigilo solves this with a server-authoritative exam engine and role-specific web interfaces.
 
 ### Features by role
 
@@ -39,10 +43,10 @@ Created automatically on the first start of the API (development seed data only)
 
 | Role     | Email                      | Password       |
 | -------- | -------------------------- | -------------- |
-| Admin    | `admin@examsphere.test`    | `Admin@123`    |
-| Examiner | `examiner@examsphere.test` | `Examiner@123` |
-| Student  | `student1@examsphere.test` | `Student@123`  |
-| Student  | `student2@examsphere.test` | `Student@123`  |
+| Admin    | `admin@invigilo.test`    | `Admin@123`    |
+| Examiner | `examiner@invigilo.test` | `Examiner@123` |
+| Student  | `student1@invigilo.test` | `Student@123`  |
+| Student  | `student2@invigilo.test` | `Student@123`  |
 
 The seed also creates two subjects, 15 questions and four exams, all assigned to both students:
 
@@ -132,7 +136,7 @@ Copies are in [`docs/backend-env-example.env`](docs/backend-env-example.env) and
 ## 5. API Endpoints
 
 Complete reference with request/response examples and error handling: **[docs/API-DOCUMENTATION.md](docs/API-DOCUMENTATION.md)**.
-Postman collection (94 requests, each with tests): **[docs/postman/ExamSphere.postman_collection.json](docs/postman/ExamSphere.postman_collection.json)**.
+Postman collection (94 requests, each with tests): **[docs/postman/Invigilo.postman_collection.json](docs/postman/Invigilo.postman_collection.json)**.
 
 **Authentication:** `POST /api/auth/login` returns a JWT (8 hours). Send it as `Authorization: Bearer <token>`.
 Every request re-checks that the user is still active and has the same role. Login is limited to 10 attempts per minute
@@ -274,7 +278,7 @@ Pages refer to the problem statement PDF; — marks additions beyond it.
 | ------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Role-based access on the backend                                    | p. 3, p. 6            | `[Authorize(Roles = ...)]` on every controller + ownership checks in services (`ExamAccess.VisibleTo`, `QuestionService`, `AttemptService`)                                                    |
 | Not available before start, opens by itself, cannot start after end | p. 4 rules 1–3, p. 13 | `AttemptService.StartOrResumeAsync` with `ExamSchedule.StatusAt` on the server clock                                                                                                           |
-| Duration = earliest of (start + duration) and exam end              | p. 4 rule 5           | `ExamSchedule.AttemptDeadline`, stored on the attempt; unit tested in `tests/ExamSphere.Api.Tests/ExamScheduleTests.cs`                                                                        |
+| Duration = earliest of (start + duration) and exam end              | p. 4 rule 5           | `ExamSchedule.AttemptDeadline`, stored on the attempt; unit tested in `tests/Invigilo.Api.Tests/ExamScheduleTests.cs`                                                                        |
 | Auto-finalize at the deadline, even if the browser closed           | p. 4 rule 4, p. 13    | `backend/Services/AutoSubmitService.cs` (background service, every 5 s) + finalize-on-request after the deadline                                                                               |
 | Server time is authoritative                                        | p. 4 rule 6, p. 13    | Deadlines and event times use `TimeProvider` on the server; the React countdown is corrected with `serverNowUtc`, cannot gain time from a changed device clock and is display only             |
 | An edit cannot change a running attempt's window                    | —                     | Exam row lock: edits take `FOR UPDATE`, starts take `FOR SHARE` (`ExamService.EnsureNoAttemptsAsync`, `AttemptService.StartOrResumeAsync`)                                                     |
@@ -330,7 +334,7 @@ Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHI
         [`docs/ER-DIAGRAM.md`](docs/ER-DIAGRAM.md), [`backend/Migrations`](backend/Migrations)
   - [x] README with prerequisites, configuration and setup (4): [section 4](#4-installation),
         [`docs/HOW-TO-RUN.md`](docs/HOW-TO-RUN.md)
-  - [x] Postman collection (5, p. 7): [`docs/postman`](docs/postman/ExamSphere.postman_collection.json), every endpoint
+  - [x] Postman collection (5, p. 7): [`docs/postman`](docs/postman/Invigilo.postman_collection.json), every endpoint
         group and the required negative cases
   - [x] Swagger / OpenAPI (6): `/swagger` in Development, [`docs/API-DOCUMENTATION.md`](docs/API-DOCUMENTATION.md)
   - [x] Working application (7): [section 4](#4-installation), [section 6](#6-screenshots)
@@ -455,7 +459,7 @@ is a reason for a person to check the camera clips, not proof, and it **never ch
 ## Project structure
 
 ```text
-├── backend/                      ASP.NET Core Web API (ExamSphere.Api)
+├── backend/                      ASP.NET Core Web API (Invigilo.Api)
 │   ├── AiProctoring/             Optional AI webcam review: snapshot queue, worker, Claude client
 │   ├── Controllers/              Thin HTTP layer
 │   ├── Services/                 Business rules, scoring, auto-submit
@@ -466,8 +470,8 @@ is a reason for a person to check the camera clips, not proof, and it **never ch
 │   ├── Security/                 JWT, roles, current user
 │   ├── Diagnostics/              Health checks, request log
 │   └── Errors/                   Central exception handling
-├── tests/ExamSphere.Api.Tests/   xUnit unit tests, and API integration tests in Integration/
-├── benchmarks/ExamSphere.LoadTest/  Load test: a whole class takes an exam at once
+├── tests/Invigilo.Api.Tests/   xUnit unit tests, and API integration tests in Integration/
+├── benchmarks/Invigilo.LoadTest/  Load test: a whole class takes an exam at once
 ├── frontend/                     React + Vite app
 │   └── src/                      api, auth, components, hooks, pages, proctoring, utils
 ├── docs/                         API, ER diagram, architecture, how to run, Postman, env templates, screenshots
@@ -477,7 +481,7 @@ is a reason for a person to check the camera clips, not proof, and it **never ch
 
 ## Load test
 
-[`benchmarks/ExamSphere.LoadTest`](benchmarks/ExamSphere.LoadTest) runs a whole exam through the API: N students log
+[`benchmarks/Invigilo.LoadTest`](benchmarks/Invigilo.LoadTest) runs a whole exam through the API: N students log
 in at the same moment with no think time, list their exams, start the attempt, save 20 answers one request each and
 submit; then N attempts are left open to time the auto-submit. Measured on an 8-core Apple M1 laptop that also ran
 PostgreSQL and the load generator:
@@ -509,7 +513,7 @@ Every pull request was therefore checked locally with the same commands before i
 clip and identity photo rules, review priority, activity event validation, enum names in requests, examiner warnings and
 early ends, live monitor signal throttling, answer items and per-student shuffling, CSV reading, writing and question
 import, rate limits, security headers, request logging, `.env` parsing, and the AI webcam review's settings, snapshot
-checks, Claude answers, flags and worker) and **28 integration tests** (`tests/ExamSphere.Api.Tests/Integration`).
+checks, Claude answers, flags and worker) and **28 integration tests** (`tests/Invigilo.Api.Tests/Integration`).
 `npm test` in `frontend/` runs **57 tests** for the face, head pose and voice check rules, the question palette states,
 the offline backup of review marks and the time zone conversion.
 

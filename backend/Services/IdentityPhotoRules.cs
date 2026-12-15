@@ -1,6 +1,6 @@
-using ExamSphere.Api.Models;
+using Invigilo.Api.Models;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>Pure rules for the identity photos of the pre-exam check, with no database access.</summary>
 public static class IdentityPhotoRules

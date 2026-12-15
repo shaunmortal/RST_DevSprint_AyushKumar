@@ -1,20 +1,20 @@
 using Microsoft.OpenApi;
 
-namespace ExamSphere.Api.Configuration;
+namespace Invigilo.Api.Configuration;
 
 public static class SwaggerSetup
 {
     private const string BearerScheme = "Bearer";
 
     /// <summary>Swagger/OpenAPI docs with an "Authorize" button that accepts the JWT from /api/auth/login.</summary>
-    public static IServiceCollection AddExamSphereSwagger(this IServiceCollection services) =>
+    public static IServiceCollection AddInvigiloSwagger(this IServiceCollection services) =>
         services.AddSwaggerGen(options =>
         {
             options.SwaggerDoc(
                 "v1",
                 new OpenApiInfo
                 {
-                    Title = "ExamSphere API",
+                    Title = "Invigilo API",
                     Version = "v1",
                     Description = "Online Examination & Monitoring System (RST DevSprint).",
                 }
@@ -34,7 +34,7 @@ public static class SwaggerSetup
                 [new OpenApiSecuritySchemeReference(BearerScheme, document)] = [],
             });
 
-            var xmlDocs = Path.Combine(AppContext.BaseDirectory, "ExamSphere.Api.xml");
+            var xmlDocs = Path.Combine(AppContext.BaseDirectory, "Invigilo.Api.xml");
             if (File.Exists(xmlDocs))
             {
                 options.IncludeXmlComments(xmlDocs);

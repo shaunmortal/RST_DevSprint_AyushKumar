@@ -1,10 +1,10 @@
 using System.Threading.Channels;
 
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Errors;
-using ExamSphere.Api.Services;
+using Invigilo.Api.Data;
+using Invigilo.Api.Errors;
+using Invigilo.Api.Services;
 
-namespace ExamSphere.Api.AiProctoring;
+namespace Invigilo.Api.AiProctoring;
 
 /// <summary>A webcam snapshot waiting in memory for AI review. It is never stored.</summary>
 public sealed record SnapshotJob(int AttemptId, int ExamId, ReadOnlyMemory<byte> Image, DateTime ReceivedAtUtc);

@@ -4,7 +4,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace ExamSphere.Api.Migrations
+namespace Invigilo.Api.Migrations
 {
     /// <inheritdoc />
     public partial class AddIdentityPhotos : Migration

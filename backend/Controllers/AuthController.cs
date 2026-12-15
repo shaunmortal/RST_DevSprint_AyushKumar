@@ -1,12 +1,12 @@
-using ExamSphere.Api.Dtos;
-using ExamSphere.Api.Security;
-using ExamSphere.Api.Services;
+using Invigilo.Api.Dtos;
+using Invigilo.Api.Security;
+using Invigilo.Api.Services;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
-namespace ExamSphere.Api.Controllers;
+namespace Invigilo.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]

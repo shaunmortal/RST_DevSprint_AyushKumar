@@ -1,15 +1,15 @@
-using ExamSphere.Api.AiProctoring;
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Dtos;
-using ExamSphere.Api.Errors;
-using ExamSphere.Api.Models;
+using Invigilo.Api.AiProctoring;
+using Invigilo.Api.Data;
+using Invigilo.Api.Dtos;
+using Invigilo.Api.Errors;
+using Invigilo.Api.Models;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 using Npgsql;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>
 /// The student side of an exam: list assigned exams, start or resume, save answers, submit.

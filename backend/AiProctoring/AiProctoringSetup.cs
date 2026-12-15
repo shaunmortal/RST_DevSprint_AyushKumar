@@ -2,7 +2,7 @@ using System.Threading.Channels;
 
 using Anthropic;
 
-namespace ExamSphere.Api.AiProctoring;
+namespace Invigilo.Api.AiProctoring;
 
 public static class AiProctoringSetup
 {
@@ -10,7 +10,7 @@ public static class AiProctoringSetup
     /// The optional AI webcam review: its settings (checked here, at startup), the snapshot queue and, only when it
     /// is on, the Anthropic client and the worker that reviews the queue. The upload limit is in RateLimitSetup.
     /// </summary>
-    public static IServiceCollection AddExamSphereAiProctoring(
+    public static IServiceCollection AddInvigiloAiProctoring(
         this IServiceCollection services,
         IConfiguration configuration
     )

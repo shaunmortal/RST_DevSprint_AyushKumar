@@ -1,8 +1,8 @@
-using ExamSphere.Api.Data;
+using Invigilo.Api.Data;
 
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace ExamSphere.Api.Diagnostics;
+namespace Invigilo.Api.Diagnostics;
 
 /// <summary>Healthy while PostgreSQL accepts connections: without the database the API cannot serve any request.</summary>
 public sealed class DatabaseHealthCheck(AppDbContext db) : IHealthCheck

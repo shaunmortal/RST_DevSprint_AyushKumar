@@ -1,4 +1,4 @@
-namespace ExamSphere.Api.AiProctoring;
+namespace Invigilo.Api.AiProctoring;
 
 /// <summary>Pure upload rules for AI review snapshots, with no I/O so they are easy to unit test.</summary>
 public static class SnapshotRules

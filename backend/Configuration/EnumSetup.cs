@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace ExamSphere.Api.Configuration;
+namespace Invigilo.Api.Configuration;
 
 /// <summary>
 /// Enums travel as their names ("TabHidden"), and a request may only use a name the enum defines. A value

@@ -173,7 +173,7 @@ export function AiReviewNotice({ seconds }) {
   return (
     <p className="small muted ai-review-notice">
       AI review: a webcam snapshot is checked by an AI service every {seconds} seconds and noted for
-      your examiner. ExamSphere does not keep the snapshots.
+      your examiner. Invigilo does not keep the snapshots.
     </p>
   );
 }

@@ -1,9 +1,9 @@
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Models;
+using Invigilo.Api.Data;
+using Invigilo.Api.Models;
 
 using Microsoft.EntityFrameworkCore;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>
 /// Server-side deadline enforcement: every few seconds, finalizes in-progress attempts whose

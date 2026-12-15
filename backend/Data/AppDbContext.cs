@@ -1,8 +1,8 @@
-using ExamSphere.Api.Models;
+using Invigilo.Api.Models;
 
 using Microsoft.EntityFrameworkCore;
 
-namespace ExamSphere.Api.Data;
+namespace Invigilo.Api.Data;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {

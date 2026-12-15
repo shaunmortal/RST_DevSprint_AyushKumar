@@ -1,6 +1,6 @@
-using ExamSphere.Api.Models;
+using Invigilo.Api.Models;
 
-namespace ExamSphere.Api.Security;
+namespace Invigilo.Api.Security;
 
 /// <summary>Role names for [Authorize(Roles = ...)], taken from <see cref="UserRole"/> so they cannot drift.</summary>
 public static class AppRoles
@@ -11,7 +11,7 @@ public static class AppRoles
     public const string AdminOrExaminer = Admin + "," + Examiner;
 }
 
-/// <summary>Claim names inside ExamSphere JWTs.</summary>
+/// <summary>Claim names inside Invigilo JWTs.</summary>
 public static class AppClaims
 {
     public const string UserId = "sub";

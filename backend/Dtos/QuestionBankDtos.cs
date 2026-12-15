@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 
-using ExamSphere.Api.Models;
+using Invigilo.Api.Models;
 
-namespace ExamSphere.Api.Dtos;
+namespace Invigilo.Api.Dtos;
 
 public sealed record SubjectDto(int Id, string Name, string? Description, int QuestionCount);
 

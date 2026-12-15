@@ -1,12 +1,12 @@
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Dtos;
-using ExamSphere.Api.Errors;
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Security;
+using Invigilo.Api.Data;
+using Invigilo.Api.Dtos;
+using Invigilo.Api.Errors;
+using Invigilo.Api.Models;
+using Invigilo.Api.Security;
 
 using Microsoft.EntityFrameworkCore;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>
 /// The three identity photos (centre, left, right) taken in the pre-exam check of an exam that requires the

@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace ExamSphere.Api.Services.Csv;
+namespace Invigilo.Api.Services.Csv;
 
 /// <summary>One CSV record and the line of the file it starts on (the first line is 1).</summary>
 public sealed record CsvRow(int Line, IReadOnlyList<string> Fields);

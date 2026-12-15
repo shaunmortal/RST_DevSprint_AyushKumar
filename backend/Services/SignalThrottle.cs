@@ -1,4 +1,4 @@
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>
 /// Spaces out the live monitor's signals for one attempt. Answer saves, activity events and camera clips can come

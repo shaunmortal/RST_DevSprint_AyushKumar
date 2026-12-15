@@ -1,4 +1,4 @@
-namespace ExamSphere.Api.AiProctoring;
+namespace Invigilo.Api.AiProctoring;
 
 /// <summary>Reviews one webcam snapshot. An interface, so the worker can be tested without the AI service.</summary>
 public interface ISnapshotClassifier

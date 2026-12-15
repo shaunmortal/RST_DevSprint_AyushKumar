@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace ExamSphere.Api.AiProctoring;
+namespace Invigilo.Api.AiProctoring;
 
 /// <summary>How sure the AI is of what it reports.</summary>
 public enum AiConfidence

@@ -1,9 +1,9 @@
-using ExamSphere.Api.Errors;
-using ExamSphere.Api.Models;
+using Invigilo.Api.Errors;
+using Invigilo.Api.Models;
 
 using Microsoft.EntityFrameworkCore;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>An attempt that is in progress, with what monitoring needs to know about its exam.</summary>
 public sealed record InProgressAttempt(int ExaminationId, bool RequireCamera);

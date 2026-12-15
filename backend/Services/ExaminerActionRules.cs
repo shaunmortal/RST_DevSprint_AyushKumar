@@ -1,6 +1,6 @@
-using ExamSphere.Api.Models;
+using Invigilo.Api.Models;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>
 /// Pure rules for the examiner's actions on a running attempt (a warning, ending the exam early), with no

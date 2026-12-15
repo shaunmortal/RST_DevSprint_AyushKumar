@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Security.Claims;
 
-using ExamSphere.Api.Errors;
-using ExamSphere.Api.Models;
+using Invigilo.Api.Errors;
+using Invigilo.Api.Models;
 
-namespace ExamSphere.Api.Security;
+namespace Invigilo.Api.Security;
 
 /// <summary>The authenticated caller (id and role), taken from the validated JWT.</summary>
 public readonly record struct CurrentUser(int Id, UserRole Role);

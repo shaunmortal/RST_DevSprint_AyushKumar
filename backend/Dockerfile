@@ -1,7 +1,7 @@
 # Build stage: restore before copying the code, so the package layer is reused until the project file changes.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY ExamSphere.Api.csproj ./
+COPY Invigilo.Api.csproj ./
 RUN dotnet restore
 COPY . ./
 RUN dotnet publish --configuration Release --no-restore --output /app -p:UseAppHost=false
@@ -20,4 +20,4 @@ EXPOSE 8080
 # Liveness: the process answers. Readiness (/health/ready) also needs the database and is left to the orchestrator.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=30s \
     CMD curl --fail --silent http://localhost:8080/health/live || exit 1
-ENTRYPOINT ["tini", "--", "dotnet", "ExamSphere.Api.dll"]
+ENTRYPOINT ["tini", "--", "dotnet", "Invigilo.Api.dll"]

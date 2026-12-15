@@ -1,12 +1,12 @@
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Dtos;
-using ExamSphere.Api.Errors;
-using ExamSphere.Api.Models;
+using Invigilo.Api.Data;
+using Invigilo.Api.Dtos;
+using Invigilo.Api.Errors;
+using Invigilo.Api.Models;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>User management for administrators. Users are deactivated, never deleted.</summary>
 public sealed class UserService(AppDbContext db, IPasswordHasher<User> passwordHasher, TimeProvider clock)

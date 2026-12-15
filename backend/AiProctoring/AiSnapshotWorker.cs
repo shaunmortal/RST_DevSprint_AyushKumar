@@ -1,10 +1,10 @@
 using System.Threading.Channels;
 
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Services;
+using Invigilo.Api.Data;
+using Invigilo.Api.Models;
+using Invigilo.Api.Services;
 
-namespace ExamSphere.Api.AiProctoring;
+namespace Invigilo.Api.AiProctoring;
 
 /// <summary>
 /// Reviews queued webcam snapshots with the AI classifier, at most MaxConcurrentRequests at a time, and records an

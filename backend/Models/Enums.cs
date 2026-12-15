@@ -1,4 +1,4 @@
-namespace ExamSphere.Api.Models;
+namespace Invigilo.Api.Models;
 
 public enum UserRole
 {

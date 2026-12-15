@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace ExamSphere.Api.Models;
+namespace Invigilo.Api.Models;
 
 /// <summary>A student's single attempt at an examination (one per student per exam).</summary>
 public class ExamAttempt

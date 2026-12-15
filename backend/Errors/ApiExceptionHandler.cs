@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 using Npgsql;
 
-namespace ExamSphere.Api.Errors;
+namespace Invigilo.Api.Errors;
 
 /// <summary>
 /// Centralized error handling: every exception becomes a ProblemDetails JSON response.

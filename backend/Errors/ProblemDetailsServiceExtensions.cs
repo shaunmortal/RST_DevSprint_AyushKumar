@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 
-namespace ExamSphere.Api.Errors;
+namespace Invigilo.Api.Errors;
 
 public static class ProblemDetailsServiceExtensions
 {

@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 
-namespace ExamSphere.Api.Errors;
+namespace Invigilo.Api.Errors;
 
 /// <summary>
 /// An expected business error (not found, conflict, forbidden...). Services throw it and

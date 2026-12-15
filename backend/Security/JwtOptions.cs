@@ -2,13 +2,13 @@ using System.Text;
 
 using Microsoft.IdentityModel.Tokens;
 
-namespace ExamSphere.Api.Security;
+namespace Invigilo.Api.Security;
 
 /// <summary>JWT settings. The signing secret comes from configuration (JWT_SECRET), never from code.</summary>
 public sealed class JwtOptions
 {
-    public const string Issuer = "ExamSphere.Api";
-    public const string Audience = "ExamSphere.Client";
+    public const string Issuer = "Invigilo.Api";
+    public const string Audience = "Invigilo.Client";
     private const int MinimumSecretLength = 32;
 
     public required SymmetricSecurityKey SigningKey { get; init; }

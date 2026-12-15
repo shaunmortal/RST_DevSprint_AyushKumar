@@ -8,7 +8,7 @@ const RETRY_DELAY_MS = 5000;
 /** An answer is a selected option id; null (or missing) means not answered. */
 export const isAnswered = (optionId) => (optionId ?? null) !== null;
 
-const backupKey = (attemptId) => `examsphere.attempt.${attemptId}.pending`;
+const backupKey = (attemptId) => `invigilo.attempt.${attemptId}.pending`;
 
 function writeBackup(attemptId, pending) {
   try {

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace ExamSphere.Api.Models;
+namespace Invigilo.Api.Models;
 
 /// <summary>
 /// About 30 seconds of webcam video recorded during an attempt, stored as one complete, playable file.

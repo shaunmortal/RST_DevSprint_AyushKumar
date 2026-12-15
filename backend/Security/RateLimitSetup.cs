@@ -2,13 +2,13 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 
-using ExamSphere.Api.AiProctoring;
-using ExamSphere.Api.Errors;
+using Invigilo.Api.AiProctoring;
+using Invigilo.Api.Errors;
 
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
-namespace ExamSphere.Api.Security;
+namespace Invigilo.Api.Security;
 
 /// <summary>
 /// Per-minute request limits from <see cref="RateLimitOptions"/>: per client IP for login, per student for the
@@ -28,7 +28,7 @@ public static class RateLimitSetup
     private const string RejectedMessage = "Too many requests. Please wait a minute and try again.";
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
-    public static IServiceCollection AddExamSphereRateLimits(this IServiceCollection services)
+    public static IServiceCollection AddInvigiloRateLimits(this IServiceCollection services)
     {
         services
             .AddOptions<RateLimitOptions>()

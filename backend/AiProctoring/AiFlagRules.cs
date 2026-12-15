@@ -1,4 +1,4 @@
-namespace ExamSphere.Api.AiProctoring;
+namespace Invigilo.Api.AiProctoring;
 
 /// <summary>
 /// Pure rules that turn an AI verdict into the details of an AiFlag activity event, with no I/O so they are easy

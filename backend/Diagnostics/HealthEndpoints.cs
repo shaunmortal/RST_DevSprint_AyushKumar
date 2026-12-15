@@ -1,9 +1,9 @@
-using ExamSphere.Api.Dtos;
+using Invigilo.Api.Dtos;
 
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace ExamSphere.Api.Diagnostics;
+namespace Invigilo.Api.Diagnostics;
 
 /// <summary>
 /// Probes for a load balancer or container platform. <c>GET /health/live</c> checks nothing but the process, so a
@@ -18,13 +18,13 @@ public static class HealthEndpoints
     // A probe needs a quick answer; a hung connection attempt would otherwise hold it for Npgsql's 15 s timeout.
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(3);
 
-    public static IServiceCollection AddExamSphereHealthChecks(this IServiceCollection services)
+    public static IServiceCollection AddInvigiloHealthChecks(this IServiceCollection services)
     {
         services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: [ReadyTag], timeout: CheckTimeout);
         return services;
     }
 
-    public static IEndpointRouteBuilder MapExamSphereHealthChecks(this IEndpointRouteBuilder endpoints)
+    public static IEndpointRouteBuilder MapInvigiloHealthChecks(this IEndpointRouteBuilder endpoints)
     {
         var health = endpoints.MapGroup("/health").AllowAnonymous().DisableRateLimiting();
         health.MapHealthChecks(

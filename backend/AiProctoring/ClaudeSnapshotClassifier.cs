@@ -4,7 +4,7 @@ using Anthropic;
 using Anthropic.Exceptions;
 using Anthropic.Models.Beta.Messages;
 
-namespace ExamSphere.Api.AiProctoring;
+namespace Invigilo.Api.AiProctoring;
 
 /// <summary>
 /// Reviews a webcam snapshot with Claude through the official Anthropic SDK: one Messages API call with the JPEG and

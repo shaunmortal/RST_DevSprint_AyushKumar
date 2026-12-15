@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 
-using ExamSphere.Api.Models;
+using Invigilo.Api.Models;
 
-namespace ExamSphere.Api.Dtos;
+namespace Invigilo.Api.Dtos;
 
 /// <summary>Public view of a user. The password hash is never included.</summary>
 public sealed record UserDto(int Id, string FullName, string Email, UserRole Role, bool IsActive, DateTime CreatedAtUtc)

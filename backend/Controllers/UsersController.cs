@@ -1,12 +1,12 @@
-using ExamSphere.Api.Dtos;
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Security;
-using ExamSphere.Api.Services;
+using Invigilo.Api.Dtos;
+using Invigilo.Api.Models;
+using Invigilo.Api.Security;
+using Invigilo.Api.Services;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace ExamSphere.Api.Controllers;
+namespace Invigilo.Api.Controllers;
 
 /// <summary>User management. Administrators only.</summary>
 [ApiController]

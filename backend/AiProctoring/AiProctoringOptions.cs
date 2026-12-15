@@ -1,4 +1,4 @@
-namespace ExamSphere.Api.AiProctoring;
+namespace Invigilo.Api.AiProctoring;
 
 /// <summary>
 /// Settings of the optional AI webcam review, from the "AiProctoring" configuration section. It is on when
