@@ -156,14 +156,14 @@ function MonitorTable({ rows, requireCamera, onWatch, onAction }) {
             </th>
             <th className="num">Answered</th>
             <th>Time</th>
+            {showCamera && <th>Face / phone / voice</th>}
+            {showCamera && <th>Camera</th>}
             {EVENT_GROUPS.map((group) => (
               <th key={group.key} className="num">
                 {group.label}
               </th>
             ))}
             <th>Last event</th>
-            {showCamera && <th>Face / phone / voice</th>}
-            {showCamera && <th>Camera</th>}
             <th>Actions</th>
           </tr>
         </thead>
@@ -188,14 +188,14 @@ function MonitorTable({ rows, requireCamera, onWatch, onAction }) {
                 {row.answeredCount} / {row.questionCount}
               </td>
               <td className="small">{progressText(row)}</td>
+              {showCamera && <FaceCell counts={row.eventCounts} />}
+              {showCamera && <CameraCell row={row} onWatch={onWatch} />}
               {EVENT_GROUPS.map((group) => (
                 <td key={group.key} className="num">
                   <EventCount value={groupTotal(row.eventCounts, group)} />
                 </td>
               ))}
               <td className="small">{formatDateTime(row.lastEventAtUtc)}</td>
-              {showCamera && <FaceCell counts={row.eventCounts} />}
-              {showCamera && <CameraCell row={row} onWatch={onWatch} />}
               <td>
                 <AttemptActions row={row} onSelect={onAction} />
               </td>

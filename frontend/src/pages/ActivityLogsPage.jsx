@@ -5,7 +5,14 @@ import { useApi } from "../hooks/useApi.js";
 import { DownloadButton } from "./admin/DownloadButton.jsx";
 import { withQuery } from "./admin/helpers.js";
 import ActivityLogTable from "./exams/ActivityLogTable.jsx";
-import { countByType, EVENT_GROUPS, groupTotal, REVIEW_NOTE } from "./exams/labels.js";
+import {
+  CAMERA_CHECK_TYPES,
+  countByType,
+  EVENT_GROUPS,
+  EVENT_LABELS,
+  groupTotal,
+  REVIEW_NOTE,
+} from "./exams/labels.js";
 import Stat from "./exams/Stat.jsx";
 
 // The API returns at most this many events per request (newest first).
@@ -108,6 +115,9 @@ export default function ActivityLogsPage() {
             <Stat label="Events" value={logs.data.length} />
             {EVENT_GROUPS.map((group) => (
               <Stat key={group.key} label={group.label} value={groupTotal(counts, group)} />
+            ))}
+            {CAMERA_CHECK_TYPES.map((type) => (
+              <Stat key={type} label={EVENT_LABELS[type]} value={counts[type] ?? 0} />
             ))}
           </div>
           {logs.data.length >= MAX_LOGS && (

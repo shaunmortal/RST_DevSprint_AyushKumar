@@ -55,6 +55,11 @@ export const EVENT_GROUPS = [
   { key: "tamper", label: "Paper tampered", types: ["PaperTampered"] },
 ];
 
+/** The camera and AI check events that no EVENT_GROUPS entry counts, for their own summary tiles. */
+export const CAMERA_CHECK_TYPES = FACE_EVENT_TYPES.filter(
+  (type) => !EVENT_GROUPS.some((group) => group.types.includes(type)),
+);
+
 export const ATTEMPT_TONES = {
   InProgress: "info",
   Submitted: "success",

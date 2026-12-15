@@ -5,7 +5,7 @@ import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../component
 import { useApi } from "../hooks/useApi.js";
 import { formatPercent } from "../utils/format.js";
 import Stat from "./exams/Stat.jsx";
-import { EVENT_GROUPS, groupTotal } from "./exams/labels.js";
+import { CAMERA_CHECK_TYPES, EVENT_GROUPS, EVENT_LABELS, groupTotal } from "./exams/labels.js";
 import "./DashboardPage.css";
 
 function resultTotals(exams) {
@@ -126,6 +126,19 @@ function DashboardContent({ dashboard, isExaminer }) {
               label={group.label}
               value={groupTotal(dashboard.eventCounts, group)}
             />
+          ))}
+        </div>
+      </section>
+
+      <section className="card dashboard-section" aria-labelledby="camera-heading">
+        <h2 id="camera-heading">Camera and AI checks</h2>
+        <p className="muted small">
+          On camera exams: the face and phone checks in the student&apos;s browser and the AI webcam
+          review. Review signals only; they never change marks.
+        </p>
+        <div className="stats">
+          {CAMERA_CHECK_TYPES.map((type) => (
+            <Stat key={type} label={EVENT_LABELS[type]} value={dashboard.eventCounts[type] ?? 0} />
           ))}
         </div>
       </section>
