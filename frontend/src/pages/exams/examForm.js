@@ -7,8 +7,12 @@ const HOUR_MS = 60 * MINUTE_MS;
 const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_DURATION_MINUTES = 1440;
+const MAX_PENALTY = 100;
 
-/** A new exam starts in about an hour, stays open for two hours and records the webcam. */
+/**
+ * A new exam starts in about an hour, stays open for two hours, records the webcam and has no
+ * negative marking.
+ */
 export function emptyExamValues(now = Date.now()) {
   const start = Math.ceil((now + HOUR_MS) / MINUTE_MS) * MINUTE_MS;
   return {
@@ -19,6 +23,8 @@ export function emptyExamValues(now = Date.now()) {
     endAt: toLocalInputValue(new Date(start + 2 * HOUR_MS).toISOString()),
     durationMinutes: "30",
     passingMarks: "",
+    wrongAnswerPenalty: "0",
+    unansweredPenalty: "0",
     questionIds: [],
     studentIds: [],
     isPublished: false,
@@ -38,6 +44,8 @@ export function examValuesFrom(detail, activeStudents) {
     durationMinutes:
       detail.exam.durationMinutes === null ? "" : String(detail.exam.durationMinutes),
     passingMarks: String(detail.exam.passingMarks),
+    wrongAnswerPenalty: String(detail.exam.wrongAnswerPenalty),
+    unansweredPenalty: String(detail.exam.unansweredPenalty),
     questionIds: detail.questions.map((question) => question.questionId),
     studentIds: detail.students.map((student) => student.id).filter((id) => activeIds.has(id)),
     isPublished: detail.exam.isPublished,
@@ -94,6 +102,12 @@ export function validateExam(values, totalMarks, now) {
   } else if (Number(values.passingMarks) > totalMarks) {
     errors.passingMarks = `Passing marks cannot be more than the total marks (${totalMarks}).`;
   }
+  for (const name of ["wrongAnswerPenalty", "unansweredPenalty"]) {
+    const penalty = Number(values[name]);
+    if (!isWholeNumber(values[name]) || penalty < 0 || penalty > MAX_PENALTY) {
+      errors[name] = "Enter a whole number of marks from 0 to 100.";
+    }
+  }
   if (values.isPublished && values.studentIds.length === 0) {
     errors.studentIds = "Assign at least one student before publishing.";
   }
@@ -108,6 +122,8 @@ export function toExamRequest(values) {
     subjectId: Number(values.subjectId),
     questionIds: values.questionIds,
     passingMarks: Number(values.passingMarks),
+    wrongAnswerPenalty: Number(values.wrongAnswerPenalty),
+    unansweredPenalty: Number(values.unansweredPenalty),
     startAt: fromLocalInputValue(values.startAt),
     endAt: fromLocalInputValue(values.endAt),
     durationMinutes: values.durationMinutes.trim() === "" ? null : Number(values.durationMinutes),

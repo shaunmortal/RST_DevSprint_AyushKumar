@@ -277,6 +277,12 @@ namespace ExamSphere.Api.Migrations
                     b.Property<int>("TotalMarks")
                         .HasColumnType("integer");
 
+                    b.Property<int>("UnansweredPenalty")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("WrongAnswerPenalty")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedById");

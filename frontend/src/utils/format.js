@@ -59,3 +59,12 @@ export function humanize(text) {
 export function countLabel(count, singular, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
+
+function penaltyText(penalty) {
+  return penalty > 0 ? `loses ${countLabel(penalty, "mark")}` : "gets zero marks";
+}
+
+/** "A wrong answer loses 1 mark; an unanswered question gets zero marks." for an exam. */
+export function markingRulesText({ wrongAnswerPenalty, unansweredPenalty }) {
+  return `A wrong answer ${penaltyText(wrongAnswerPenalty)}; an unanswered question ${penaltyText(unansweredPenalty)}.`;
+}

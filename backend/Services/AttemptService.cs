@@ -56,6 +56,8 @@ public sealed class AttemptService(
             row.Exam.RequireCamera,
             row.Exam.TotalMarks,
             row.Exam.PassingMarks,
+            row.Exam.WrongAnswerPenalty,
+            row.Exam.UnansweredPenalty,
             row.QuestionCount,
             row.Attempt?.Id,
             row.Attempt?.Status,
@@ -283,6 +285,7 @@ public sealed class AttemptService(
             attempt.DeadlineUtc,
             Now,
             attempt.Examination.RequireCamera,
+            attempt.Examination.UnansweredPenalty,
             questions.ConvertAll(q => new AttemptQuestionDto(
                 q.QuestionId,
                 q.DisplayOrder,

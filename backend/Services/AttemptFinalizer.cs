@@ -40,12 +40,16 @@ public sealed class AttemptFinalizer(AppDbContext db, TimeProvider clock)
         var answers = await db
             .StudentAnswers.Where(a => a.AttemptId == attempt.Id)
             .ToDictionaryAsync(a => a.QuestionId, a => a.SelectedOptionId, cancellationToken);
-        var passingMarks = await db
+        var exam = await db
             .Examinations.Where(e => e.Id == attempt.ExaminationId)
-            .Select(e => e.PassingMarks)
+            .Select(e => new
+            {
+                e.PassingMarks,
+                Rules = new MarkingRules(e.WrongAnswerPenalty, e.UnansweredPenalty),
+            })
             .FirstAsync(cancellationToken);
 
-        var score = Scoring.Evaluate(questions, answers, passingMarks);
+        var score = Scoring.Evaluate(questions, answers, exam.PassingMarks, exam.Rules);
         var now = clock.GetUtcNow().UtcDateTime;
 
         attempt.Status = finalStatus;

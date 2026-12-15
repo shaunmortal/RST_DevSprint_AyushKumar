@@ -1,4 +1,5 @@
 import { Badge } from "../../components/ui.jsx";
+import { markingRulesText } from "../../utils/format.js";
 import AssignedStudents from "./AssignedStudents.jsx";
 import { DIFFICULTY_TONES } from "./labels.js";
 
@@ -26,6 +27,7 @@ export default function ExamOverviewTab({ detail, onChanged }) {
             <h2>Questions ({detail.questions.length})</h2>
             <span className="muted">{detail.exam.totalMarks} marks</span>
           </div>
+          <p className="small muted">{markingRulesText(detail.exam)}</p>
           <ol className="question-list">
             {detail.questions.map((question) => (
               <li key={question.questionId}>

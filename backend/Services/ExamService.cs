@@ -207,6 +207,8 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         exam.DurationMinutes = request.DurationMinutes;
         exam.RequireCamera = request.RequireCamera;
         exam.PassingMarks = request.PassingMarks;
+        exam.WrongAnswerPenalty = request.WrongAnswerPenalty;
+        exam.UnansweredPenalty = request.UnansweredPenalty;
         exam.TotalMarks = totalMarks;
         SyncQuestions(exam, questions);
         await SyncAssignmentsAsync(exam, request.StudentIds ?? [], cancellationToken);
@@ -366,6 +368,8 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
                 Exam.RequireCamera,
                 Exam.TotalMarks,
                 Exam.PassingMarks,
+                Exam.WrongAnswerPenalty,
+                Exam.UnansweredPenalty,
                 QuestionCount,
                 AssignedCount,
                 AttemptCount,

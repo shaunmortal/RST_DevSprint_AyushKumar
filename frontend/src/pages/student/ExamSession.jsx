@@ -70,8 +70,21 @@ function MonitorWarning({ warning, onDismiss }) {
   );
 }
 
-function SubmitModal({ open, answeredCount, total, submitting, error, onCancel, onConfirm }) {
+function SubmitModal({
+  open,
+  answeredCount,
+  total,
+  unansweredPenalty,
+  submitting,
+  error,
+  onCancel,
+  onConfirm,
+}) {
   const unanswered = total - answeredCount;
+  const outcome =
+    unansweredPenalty > 0
+      ? `lose ${countLabel(unanswered * unansweredPenalty, "mark")}`
+      : "get zero marks";
   return (
     <Modal
       open={open}
@@ -98,8 +111,8 @@ function SubmitModal({ open, answeredCount, total, submitting, error, onCancel, 
       </p>
       {unanswered > 0 && (
         <div className="alert alert-warning">
-          {unanswered} {unanswered === 1 ? "question is" : "questions are"} not answered and will
-          get zero marks.
+          {unanswered} {unanswered === 1 ? "question is" : "questions are"} not answered and will{" "}
+          {outcome}.
         </div>
       )}
       <p className="muted">After you submit, you cannot change your answers.</p>
@@ -313,6 +326,7 @@ export function ExamSession({ attempt, onFinished }) {
       <SubmitModal
         open={confirmOpen}
         answeredCount={answeredCount}
+        unansweredPenalty={attempt.unansweredPenalty}
         total={questions.length}
         submitting={submitting}
         error={submitError}

@@ -56,6 +56,40 @@ public class ScoringTests
     }
 
     [Fact]
+    public void WrongAnswerPenalty_IsTakenForEachWrongAnswer()
+    {
+        // Question 1 correct (+2), question 2 wrong (-1), question 3 cleared (0).
+        var answers = new Dictionary<int, int?> { [1] = 11, [2] = 22, [3] = null };
+
+        var score = Scoring.Evaluate(Questions, answers, passingMarks: 1, new MarkingRules(1, 0));
+
+        Assert.Equal(new ScoreSummary(10, 1, 10m, true, 1, 1, 1), score);
+    }
+
+    [Fact]
+    public void UnansweredPenalty_IsTakenForEachUnansweredQuestion()
+    {
+        // Question 1 correct (+2), question 2 wrong (0), question 3 never answered (-1).
+        var answers = new Dictionary<int, int?> { [1] = 11, [2] = 22 };
+
+        var score = Scoring.Evaluate(Questions, answers, passingMarks: 2, new MarkingRules(0, 1));
+
+        Assert.Equal(1, score.ObtainedMarks);
+        Assert.False(score.IsPassed);
+    }
+
+    [Fact]
+    public void Penalties_NeverTakeTheTotalBelowZero()
+    {
+        // Two wrong answers and one unanswered question: 0 - 3 - 3 - 3 marks.
+        var answers = new Dictionary<int, int?> { [1] = 12, [2] = 22 };
+
+        var score = Scoring.Evaluate(Questions, answers, passingMarks: 4, new MarkingRules(3, 3));
+
+        Assert.Equal(new ScoreSummary(10, 0, 0m, false, 0, 2, 1), score);
+    }
+
+    [Fact]
     public void Percentage_IsRoundedToTwoDecimals()
     {
         // 2 out of 15 = 13.333...%

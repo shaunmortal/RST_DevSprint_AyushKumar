@@ -17,8 +17,16 @@ public sealed record ExamRequest(
     [Range(1, 1440)] int? DurationMinutes,
     IReadOnlyList<int>? StudentIds,
     bool IsPublished,
-    bool RequireCamera
+    bool RequireCamera,
+    [Range(0, MarkingLimits.MaxPenalty)] int WrongAnswerPenalty,
+    [Range(0, MarkingLimits.MaxPenalty)] int UnansweredPenalty
 );
+
+public static class MarkingLimits
+{
+    /// <summary>Largest number of marks an exam may take away per wrong or unanswered question.</summary>
+    public const int MaxPenalty = 100;
+}
 
 public sealed record AssignStudentsRequest([Required] IReadOnlyList<int> StudentIds);
 
@@ -37,6 +45,8 @@ public sealed record ExamSummaryDto(
     bool RequireCamera,
     int TotalMarks,
     int PassingMarks,
+    int WrongAnswerPenalty,
+    int UnansweredPenalty,
     int QuestionCount,
     int AssignedCount,
     int AttemptCount,

@@ -9,7 +9,7 @@ import {
   FULLSCREEN_SUPPORTED,
   FULLSCREEN_UNSUPPORTED,
 } from "../hooks/useExamMonitor.js";
-import { formatDateTime } from "../utils/format.js";
+import { countLabel, formatDateTime, markingRulesText } from "../utils/format.js";
 import "./student/student.css";
 
 // Exams open at their start time on the server without anyone doing anything;
@@ -90,7 +90,9 @@ function ExamCard({ exam, onStart }) {
         <div>
           <dt>Duration</dt>
           <dd>
-            {exam.durationMinutes ? `${exam.durationMinutes} minutes` : "Until the exam ends"}
+            {exam.durationMinutes
+              ? countLabel(exam.durationMinutes, "minute")
+              : "Until the exam ends"}
           </dd>
         </div>
         <div>
@@ -139,7 +141,7 @@ function StartModal({ exam, cameraCheck, onCancel, onConfirm }) {
         <div className="stack">
           <p>
             {exam.durationMinutes
-              ? `You will have ${exam.durationMinutes} minutes, but the exam closes at ${formatDateTime(exam.endAtUtc)} at the latest.`
+              ? `You will have ${countLabel(exam.durationMinutes, "minute")}, but the exam closes at ${formatDateTime(exam.endAtUtc)} at the latest.`
               : `You can work until the exam closes at ${formatDateTime(exam.endAtUtc)}.`}
           </p>
           <ul className="rules">
@@ -148,6 +150,7 @@ function StartModal({ exam, cameraCheck, onCancel, onConfirm }) {
               even if you close the browser.
             </li>
             <li>Your answers are saved automatically as you go. You can submit only once.</li>
+            <li>{markingRulesText(exam)}</li>
             <li>The exam opens in full screen. Please stay in full screen until you submit.</li>
             <li>
               If you leave the exam window or full screen, the paper is blurred until you choose to
