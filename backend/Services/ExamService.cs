@@ -94,9 +94,12 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         CancellationToken cancellationToken
     )
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockExamAsync(id, cancellationToken);
         var exam = await FindTrackedAsync(id, user, cancellationToken);
         await SyncAssignmentsAsync(exam, request.StudentIds, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await GetAsync(id, user, cancellationToken);
     }
 
@@ -196,12 +199,16 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
     /// edit waits for starts in progress and then sees their attempts, and a start that arrives
     /// during an edit reads the new window. A student can never keep a deadline from the old window.
     /// </summary>
-    private async Task EnsureNoAttemptsAsync(int examId, string action, CancellationToken cancellationToken)
-    {
+    private async Task LockExamAsync(int examId, CancellationToken cancellationToken) =>
         await db.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM \"Examinations\" WHERE \"Id\" = {examId} FOR UPDATE",
             cancellationToken
         );
+
+    /// <summary>Call inside a transaction: locks the exam row (see <see cref="LockExamAsync"/>), then checks.</summary>
+    private async Task EnsureNoAttemptsAsync(int examId, string action, CancellationToken cancellationToken)
+    {
+        await LockExamAsync(examId, cancellationToken);
         if (await db.ExamAttempts.AnyAsync(a => a.ExaminationId == examId, cancellationToken))
         {
             throw ApiException.Conflict($"Students have already started this exam, so it cannot be {action}.");
