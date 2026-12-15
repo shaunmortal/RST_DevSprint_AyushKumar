@@ -2,11 +2,14 @@ import { useEffect, useState } from "react";
 
 import { api } from "../../api/client.js";
 import { Badge, EmptyState, ErrorAlert, Loading } from "../../components/ui.jsx";
-import { formatDateTime, humanize } from "../../utils/format.js";
-import { ATTEMPT_TONES, EVENT_GROUPS, groupTotal, REVIEW_NOTE } from "./labels.js";
+import { countLabel, formatDateTime, humanize } from "../../utils/format.js";
+import CameraClipsModal from "./CameraClipsModal.jsx";
+import { ATTEMPT_TONES, EVENT_GROUPS, groupTotal, REVIEW_NOTE, TIME_FORMAT } from "./labels.js";
 
 const REFRESH_MS = 10_000;
-const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+// Clips are about 30 seconds long and uploaded as each one ends, so 90 seconds without a new one
+// means the video is missing (camera off, upload failing or the student offline).
+const NO_VIDEO_AFTER_MS = 90_000;
 
 function EventCount({ value }) {
   return value > 0 ? <Badge tone="warning">{value}</Badge> : <span className="muted">0</span>;
@@ -19,7 +22,40 @@ function progressText(row) {
   return row.deadlineUtc ? `Time ends ${formatDateTime(row.deadlineUtc)}` : "—";
 }
 
-function MonitorTable({ rows }) {
+/** An attempt in progress whose last clip (or, with no clip yet, whose start) is over 90 s old. */
+function hasNoRecentVideo(row, checkedAt) {
+  if (row.attemptStatus !== "InProgress") {
+    return false;
+  }
+  const since = Date.parse(row.lastCameraClipAtUtc ?? row.startedAtUtc);
+  return checkedAt.getTime() - since > NO_VIDEO_AFTER_MS;
+}
+
+function CameraCell({ row, checkedAt, onWatch }) {
+  return (
+    <td className="small">
+      <div className="row">
+        {countLabel(row.cameraClipCount, "clip")}
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={row.cameraClipCount === 0}
+          aria-label={`Watch ${row.studentName}'s camera clips`}
+          onClick={() => onWatch(row)}
+        >
+          Watch
+        </button>
+      </div>
+      {row.lastCameraClipAtUtc && (
+        <div className="muted">Last {TIME_FORMAT.format(new Date(row.lastCameraClipAtUtc))}</div>
+      )}
+      {hasNoRecentVideo(row, checkedAt) && <Badge tone="warning">No recent video</Badge>}
+    </td>
+  );
+}
+
+function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
+  const showCamera = requireCamera || rows.some((row) => row.cameraClipCount > 0);
   return (
     <div className="table-wrap">
       <table className="table">
@@ -35,6 +71,7 @@ function MonitorTable({ rows }) {
               </th>
             ))}
             <th>Last event</th>
+            {showCamera && <th>Camera</th>}
           </tr>
         </thead>
         <tbody>
@@ -63,6 +100,7 @@ function MonitorTable({ rows }) {
                 </td>
               ))}
               <td className="small">{formatDateTime(row.lastEventAtUtc)}</td>
+              {showCamera && <CameraCell row={row} checkedAt={checkedAt} onWatch={onWatch} />}
             </tr>
           ))}
         </tbody>
@@ -71,9 +109,13 @@ function MonitorTable({ rows }) {
   );
 }
 
-/** Every assigned student's progress and event counts, refreshed every 10 seconds while open. */
-export default function LiveMonitorTab({ examId }) {
+/**
+ * Every assigned student's progress, event counts and webcam clips, refreshed every 10 seconds
+ * while open.
+ */
+export default function LiveMonitorTab({ examId, requireCamera }) {
   const [state, setState] = useState({ rows: null, error: null, updatedAt: null });
+  const [watching, setWatching] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,7 +144,7 @@ export default function LiveMonitorTab({ examId }) {
     <>
       <p className="muted small">
         Refreshes every 10 seconds
-        {state.updatedAt && ` · Last updated ${timeFormat.format(state.updatedAt)}`}
+        {state.updatedAt && ` · Last updated ${TIME_FORMAT.format(state.updatedAt)}`}
       </p>
       <ErrorAlert error={state.error} />
       <p className="alert alert-info">{REVIEW_NOTE}</p>
@@ -110,8 +152,20 @@ export default function LiveMonitorTab({ examId }) {
         (state.rows.length === 0 ? (
           <EmptyState title="No students assigned" />
         ) : (
-          <MonitorTable rows={state.rows} />
+          <MonitorTable
+            rows={state.rows}
+            requireCamera={requireCamera}
+            checkedAt={state.updatedAt}
+            onWatch={setWatching}
+          />
         ))}
+      {watching && (
+        <CameraClipsModal
+          attemptId={watching.attemptId}
+          studentName={watching.studentName}
+          onClose={() => setWatching(null)}
+        />
+      )}
     </>
   );
 }

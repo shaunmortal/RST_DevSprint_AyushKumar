@@ -2,12 +2,17 @@ import { Badge } from "../../components/ui.jsx";
 import AssignedStudents from "./AssignedStudents.jsx";
 import { DIFFICULTY_TONES } from "./labels.js";
 
-/** Instructions, ordered questions and assigned students of one exam (ExamDetailDto). */
+/** Instructions, webcam setting, ordered questions and assigned students (ExamDetailDto). */
 export default function ExamOverviewTab({ detail, onChanged }) {
   return (
     <div className="stack">
       <section className="card">
-        <h2>Instructions</h2>
+        <div className="card-header">
+          <h2>Instructions</h2>
+          <span className="muted">
+            Webcam recording: {detail.exam.requireCamera ? "Required" : "Not required"}
+          </span>
+        </div>
         {detail.description ? (
           <p className="pre-line">{detail.description}</p>
         ) : (

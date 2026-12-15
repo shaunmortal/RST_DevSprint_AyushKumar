@@ -8,6 +8,9 @@ export const EVENT_LABELS = {
   Cut: "Cut",
   Paste: "Paste",
   ContextMenu: "Right-click menu",
+  CameraOff: "Camera off",
+  ConnectionLost: "Connection lost",
+  PaperTampered: "Paper tampered",
 };
 
 /** Event types counted together in the monitor columns and summary tiles. */
@@ -22,6 +25,9 @@ export const EVENT_GROUPS = [
 export const ATTEMPT_TONES = { InProgress: "info", Submitted: "success", AutoSubmitted: "warning" };
 
 export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "danger" };
+
+/** Time of day with seconds ("10:42:30 AM") for the live monitor and camera clips. */
+export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
 
 export const REVIEW_NOTE =
   "Browser monitoring is best-effort. These events are review signals only: they never change marks and do not prove cheating.";

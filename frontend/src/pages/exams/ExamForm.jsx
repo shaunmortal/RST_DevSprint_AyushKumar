@@ -179,6 +179,25 @@ export default function ExamForm({ exam, subjects, students }) {
       </section>
 
       <section className="card form">
+        <h2>Proctoring</h2>
+        <label className="checkbox-item">
+          <input
+            type="checkbox"
+            checked={values.requireCamera}
+            onChange={(event) => setField("requireCamera", event.target.checked)}
+          />
+          <span>
+            Record the student's webcam during the exam
+            <span className="hint">
+              {" "}
+              — students must allow the camera before they can see the questions, and you can watch
+              the clips in the live monitor.
+            </span>
+          </span>
+        </label>
+      </section>
+
+      <section className="card form">
         <div className="card-header">
           <h2>Questions</h2>
           <span className="muted">

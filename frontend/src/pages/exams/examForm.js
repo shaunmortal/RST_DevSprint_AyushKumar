@@ -8,7 +8,7 @@ const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_DURATION_MINUTES = 1440;
 
-/** A new exam starts in about an hour and stays open for two hours. */
+/** A new exam starts in about an hour, stays open for two hours and records the webcam. */
 export function emptyExamValues(now = Date.now()) {
   const start = Math.ceil((now + HOUR_MS) / MINUTE_MS) * MINUTE_MS;
   return {
@@ -22,6 +22,7 @@ export function emptyExamValues(now = Date.now()) {
     questionIds: [],
     studentIds: [],
     isPublished: false,
+    requireCamera: true,
   };
 }
 
@@ -40,6 +41,7 @@ export function examValuesFrom(detail, activeStudents) {
     questionIds: detail.questions.map((question) => question.questionId),
     studentIds: detail.students.map((student) => student.id).filter((id) => activeIds.has(id)),
     isPublished: detail.exam.isPublished,
+    requireCamera: detail.exam.requireCamera,
   };
 }
 
@@ -111,5 +113,6 @@ export function toExamRequest(values) {
     durationMinutes: values.durationMinutes.trim() === "" ? null : Number(values.durationMinutes),
     studentIds: values.studentIds,
     isPublished: values.isPublished,
+    requireCamera: values.requireCamera,
   };
 }
