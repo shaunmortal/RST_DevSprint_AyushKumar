@@ -59,6 +59,8 @@ All services are registered with **dependency injection** in `Program.cs` (scope
   Objects owned by someone else return **404**, so their existence is not revealed. Every exam belongs to an examiner,
   because its questions come from that examiner's bank: an admin creating an exam names the examiner it is for.
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
+  Enums are accepted only as the names they define (`Configuration/EnumSetup.cs`): a number or a combined name such as
+  `"Cut, Paste"` is a 400, so a value without a name can never be stored.
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409), concurrency conflicts and PostgreSQL unique or
   foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
 - **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that).

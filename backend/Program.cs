@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Data;
 using ExamSphere.Api.Errors;
@@ -61,12 +59,10 @@ builder.Services.AddScoped<CameraClipService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
 
-// API plumbing: centralized errors, JSON enums as text, Swagger
+// API plumbing: centralized errors, enums as text (defined names only), Swagger
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
-builder
-    .Services.AddControllers()
-    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddControllers().AddEnumsAsNames();
 builder.Services.AddExamSphereSwagger();
 
 var app = builder.Build();

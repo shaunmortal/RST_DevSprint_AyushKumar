@@ -4,7 +4,9 @@ Base URL (development): `http://localhost:5080/api`
 Interactive documentation: **Swagger UI** at `http://localhost:5080/swagger` (Development only).
 Postman collection: [`docs/postman/ExamSphere.postman_collection.json`](postman/ExamSphere.postman_collection.json).
 
-All requests and responses use JSON. Enum values are sent as text (`"Student"`, `"Easy"`, `"TabHidden"`).
+All requests and responses use JSON. Enum values are sent as text (`"Student"`, `"Easy"`, `"TabHidden"`). Only the
+defined names are accepted: a number (`"eventType": 999`) or an unknown or combined name (`"Cut, Paste"`) is rejected
+with `400`.
 All times are ISO 8601 in **UTC** (`...Z`); requests may use any offset (`2026-12-16T10:00:00+05:30`).
 
 ## Authentication flow
@@ -385,7 +387,8 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 ```
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
-webcam stopped or could not be started). Only for your own attempt while it is in progress (`404` / `409` otherwise).
+webcam stopped or could not be started). Any other value, a number included, is rejected with `400`. Only for your own
+attempt while it is in progress (`404` / `409` otherwise).
 The server stores its own receive time.
 
 ### Camera clips
