@@ -91,7 +91,7 @@ exams that are assigned to both of them:
 
 ## 4. Installation
 
-There are two ways to run Invigilo. **Docker** is the shortest: besides Docker it needs only Git and `openssl`, not .NET, Node.js or PostgreSQL. The **local** way is
+There are two ways to run Invigilo. **Docker** is the shortest: besides Docker it needs only Git, not .NET, Node.js or PostgreSQL. The **local** way is
 for reading and changing the code. Full guide with troubleshooting: **[docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md)**.
 
 ### Prerequisites and versions
@@ -113,6 +113,9 @@ are different, and the PowerShell version is shown below them. The exact package
 
 ### Run with Docker
 
+Start Docker Desktop (or Colima) first: `docker info` must show no error.
+**Windows:** use Git Bash, which comes with Git for Windows, or PowerShell with the changes shown below the commands.
+
 ```bash
 git clone https://github.com/shaunmortal/RST_DevSprint_AyushKumar.git
 cd RST_DevSprint_AyushKumar
@@ -120,7 +123,7 @@ printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(open
 docker compose up --build --wait
 ```
 
-In Windows PowerShell, use this instead of the `printf` line:
+In PowerShell, use this instead of the `printf` line:
 
 ```powershell
 "POSTGRES_PASSWORD=$((New-Guid).ToString('N'))", "JWT_SECRET=$((New-Guid).ToString('N'))" | Set-Content .env
@@ -138,6 +141,8 @@ Swagger UI, plain HTTP) and both ports only accept connections from this compute
 [docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md#11-run-with-docker).
 
 ### Run it locally
+
+**Windows:** use Git Bash, which comes with Git for Windows, or PowerShell with the changes shown below the commands.
 
 #### 1. Start PostgreSQL
 
@@ -158,6 +163,9 @@ Open `backend/.env` and set two values:
   `postgres` (Homebrew on macOS uses your macOS account name), change `Username=postgres` too.
 - `JWT_SECRET`: paste the output of `openssl rand -base64 48`, or any random text of at least 32 characters.
 
+If Git says `Repository not found`, sign in with a GitHub account that has access to the repository, or use
+**Code > Download ZIP** on GitHub.
+
 ```bash
 dotnet run --launch-profile http
 ```
@@ -165,6 +173,9 @@ dotnet run --launch-profile http
 On the first start the API creates the database, applies the migrations and adds the demo data. It is ready when the
 terminal shows `Now listening on: http://localhost:5080`; leave this terminal open. One red `fail` line about the database
 `invigilo` before that is normal: the API looks for the database and then creates it.
+
+With Visual Studio, .NET 10 needs version 2026. Create `backend/.env` first, open `backend/Invigilo.Api.csproj`, choose the
+`http` profile and press F5; no browser window opens. With an older Visual Studio, use the command above.
 
 #### 3. How to run the frontend
 
@@ -180,7 +191,7 @@ npm run dev
 Open **`http://localhost:5173`** and sign in with a [demo account](#2-demo-credentials).
 
 - `Port 5173 is already in use`: stop the `npm run dev` of the other project first. The API accepts only this address.
-- PowerShell says that running scripts is disabled: type `npm.cmd` instead of `npm`.
+- PowerShell says that running scripts is disabled: type `npm.cmd ci` and `npm.cmd run dev`.
 - Anything else: [Troubleshooting](docs/HOW-TO-RUN.md#troubleshooting).
 
 ### Addresses
@@ -206,14 +217,14 @@ the app runs in Docker. The integration tests also need a PostgreSQL server on t
 no connections from outside); without one, leave out the `export` line and they are skipped.
 
 ```bash
-export TEST_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>"
+export TEST_DATABASE_CONNECTION_STRING='Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>'
 dotnet test tests/Invigilo.Api.Tests
 cd frontend
 npm test
 ```
 
-In Windows PowerShell, the first line is
-`$env:TEST_DATABASE_CONNECTION_STRING = "Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>"`.
+In PowerShell, the first line is
+`$env:TEST_DATABASE_CONNECTION_STRING = 'Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>'`.
 
 | Command                                | Expected result                                                                     |
 | -------------------------------------- | ----------------------------------------------------------------------------------- |
