@@ -146,6 +146,7 @@ export function useIdentityCapture({ stream, photosNeeded }) {
       hold = result.hold;
       const oneFace = seen.clear && seen.faces.length === 1;
       setCheck({
+        pose: current,
         status: result.status,
         progress: current ? result.progress : 0,
         manualAllowed: Boolean(current) && oneFace && now - poseSince >= MANUAL_CAPTURE_AFTER_MS,
@@ -184,5 +185,15 @@ export function useIdentityCapture({ stream, photosNeeded }) {
     };
   }, [stream, capture]);
 
-  return { ...check, pose, photos, capture, retake };
+  // Right after a photo, the last sample still describes the previous pose until the next one.
+  const fresh = check.pose === pose || check.status !== "ok";
+  return {
+    ...check,
+    status: fresh ? check.status : "turn",
+    progress: fresh ? check.progress : 0,
+    pose,
+    photos,
+    capture,
+    retake,
+  };
 }

@@ -4,6 +4,9 @@
 import { speechBandLevel } from "./voiceRules.js";
 
 const FFT_SIZE = 1024;
+// Little smoothing between reads, so the level falls within about a second once the room is quiet
+// again; the voice rules already look at several seconds at a time.
+const SMOOTHING = 0.2;
 
 /**
  * Starts reading `stream`'s microphone. Resolves to { read(), close() }, where read() returns the
@@ -20,6 +23,7 @@ export async function createLevelMeter(stream) {
   const source = context.createMediaStreamSource(new MediaStream([track]));
   const analyser = context.createAnalyser();
   analyser.fftSize = FFT_SIZE;
+  analyser.smoothingTimeConstant = SMOOTHING;
   source.connect(analyser);
   const bins = new Uint8Array(analyser.frequencyBinCount);
   return {

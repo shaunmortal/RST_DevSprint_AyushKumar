@@ -6,7 +6,7 @@ import { FULLSCREEN_SUPPORTED, FULLSCREEN_UNSUPPORTED } from "../../hooks/useExa
 import { useIdentityCapture } from "../../hooks/useIdentityCapture.js";
 import { useMicrophoneCheck } from "../../hooks/useMicrophoneCheck.js";
 import { POSES } from "../../proctoring/poseRules.js";
-import { countLabel, formatDateTime, formatTime, markingRulesText } from "../../utils/format.js";
+import { countLabel, formatDateTime, markingRulesText } from "../../utils/format.js";
 import { ExamShell } from "./ExamMessages.jsx";
 import { SystemCheck } from "./SystemCheck.jsx";
 
@@ -87,12 +87,12 @@ function Instructions({ exam }) {
   );
 }
 
-/** "The examination closes at 11:30 AM. ..." The window closes at the same time for everyone. */
+/** The exam window closes at the same time for everyone, however long the check takes. */
 function timingText(exam) {
   if (exam.attemptStatus === "InProgress") {
     return "Your exam is in progress and its timer is running. Complete the check to return to the paper.";
   }
-  return `The examination closes at ${formatTime(exam.endAtUtc)}. Time spent on this check counts towards the time available to you.`;
+  return `The examination closes at ${formatDateTime(exam.endAtUtc)}. Time spent on this check counts towards the time available to you.`;
 }
 
 /** Ready to start: what is still missing, or null. */
