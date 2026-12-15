@@ -1,7 +1,5 @@
 # ExamSphere – Online Examination & Monitoring System
 
-[![CI](https://github.com/shaunmortal/RST_DevSprint_AyushKumar/actions/workflows/ci.yml/badge.svg)](https://github.com/shaunmortal/RST_DevSprint_AyushKumar/actions/workflows/ci.yml)
-
 A full-stack online examination platform built with **ASP.NET Core 10**, **Entity Framework Core**, **PostgreSQL** and
 **React**. Administrators manage users and subjects, examiners build question banks and schedule exams, and students
 take timed MCQ exams that the **server** starts, times, auto-submits and evaluates. Browser activity is recorded during
@@ -58,7 +56,7 @@ and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to bot
 | Frontend       | React 19, React Router, Vite, plain CSS design system                                         |
 | API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                      |
 | AI proctoring  | MediaPipe Tasks Vision in the browser: BlazeFace and EfficientDet-Lite0 detectors             |
-| Testing        | xUnit unit tests (backend), Node's built-in test runner (frontend face check rules)           |
+| Testing        | xUnit unit tests, API integration tests on PostgreSQL, `node --test` for the face check rules |
 | Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI |
 
 ## 4. Installation
@@ -108,7 +106,9 @@ Complete reference with request/response examples and error handling: **[docs/AP
 Postman collection: **[docs/postman/ExamSphere.postman_collection.json](docs/postman/ExamSphere.postman_collection.json)**.
 
 **Authentication:** `POST /api/auth/login` returns a JWT (8 hours). Send it as `Authorization: Bearer <token>`.
-Every request re-checks that the user is still active and has the same role. Login is limited to 10 attempts per minute per IP.
+Every request re-checks that the user is still active and has the same role. Login is limited to 10 attempts per minute
+per IP; answer saves, activity events and camera clips have per-student limits. All limits are configurable
+([rate limits](docs/API-DOCUMENTATION.md#rate-limits)).
 
 | Area       | Endpoints                                                                                                                                                                                               | Roles                        |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
@@ -121,6 +121,8 @@ Every request re-checks that the user is still active and has the same role. Log
 | Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                | Student                      |
 | Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`                                                                                                                                 | Student / Examiner, Admin    |
 | Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                                                                      | Student / Examiner, Admin    |
+| Webcam     | `POST /api/student/attempts/{id}/camera-clips`, `GET /api/monitoring/attempts/{id}/camera-clips`, `GET /api/monitoring/camera-clips/{clipId}`                                                           | Student / Examiner, Admin    |
+| Health     | `GET /health/live` (process up), `GET /health/ready` (database reachable, `503` if not)                                                                                                                 | Anonymous                    |
 
 Example – start (or resume) an exam:
 
@@ -223,10 +225,12 @@ erDiagram
     ExamAttempts ||--o{ StudentAnswers : saves
     ExamAttempts ||--o| ExamResults : "evaluated as"
     ExamAttempts ||--o{ ExamActivityLogs : records
+    ExamAttempts ||--o{ CameraClips : "webcam clips"
 ```
 
-11 tables: `Users`, `Subjects`, `Questions`, `QuestionOptions`, `Examinations`, `ExamQuestions`, `ExamAssignments`,
-`ExamAttempts`, `StudentAnswers`, `ExamResults`, `ExamActivityLogs`. Migration: [`backend/Migrations`](backend/Migrations).
+12 tables: the 11 from the brief (`Users`, `Subjects`, `Questions`, `QuestionOptions`, `Examinations`, `ExamQuestions`,
+`ExamAssignments`, `ExamAttempts`, `StudentAnswers`, `ExamResults`, `ExamActivityLogs`) plus `CameraClips` for the
+optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations).
 
 ## How the key rules are enforced
 
@@ -252,6 +256,8 @@ erDiagram
 | Watermark, tamper guard, no printing (extra)              | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                         |
 | Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                                                       |
 | Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                                                           |
+| Security headers                                          | `backend/Security/SecurityHeaders.cs`: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` on every response, strict CSP on `/api`                                  |
+| Request log and error tracing                             | `RequestLoggingMiddleware`: one structured line per request (method, path, status, ms, user, trace id); the same `traceId` is in every error body                                  |
 
 Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
@@ -311,23 +317,66 @@ checks pause while the camera is off. Every event is a signal for a person to re
 │   ├── Data/                     AppDbContext and seed data
 │   ├── Migrations/               EF Core migrations
 │   ├── Security/                 JWT, roles, current user
+│   ├── Diagnostics/              Health checks, request log
 │   └── Errors/                   Central exception handling
-├── tests/ExamSphere.Api.Tests/   xUnit tests
+├── tests/ExamSphere.Api.Tests/   xUnit unit tests, and API integration tests in Integration/
+├── benchmarks/ExamSphere.LoadTest/  Load test: a whole class takes an exam at once
 ├── frontend/                     React + Vite app
 │   └── src/                      api, auth, components, hooks, pages, proctoring, utils
 ├── docs/                         API, ER diagram, architecture, how to run, Postman, env templates, screenshots
 └── .github/workflows/ci.yml      Build, analyzers, format, tests, lint, Prettier
 ```
 
+## Load test
+
+[`benchmarks/ExamSphere.LoadTest`](benchmarks/ExamSphere.LoadTest) runs a whole exam through the API: N students log
+in at the same moment with no think time, list their exams, start the attempt, save 20 answers one request each and
+submit; then N attempts are left open to time the auto-submit. Measured on an 8-core Apple M1 laptop that also ran
+PostgreSQL and the load generator:
+
+| Students | Requests | Errors |   Wall time |    Req/s | Answer save p95 |    Login p95 | All auto-submitted after close |
+| -------: | -------: | -----: | ----------: | -------: | --------------: | -----------: | -----------------------------: |
+|       50 |     1200 |      0 |       0.9 s |     1271 |           39 ms |       409 ms |                          5.1 s |
+|      200 |     4800 |      0 |       4.7 s |     1013 |          148 ms |      2304 ms |                          3.3 s |
+|      500 |    12000 |      0 | 11.6–14.4 s | 835–1032 |      443–592 ms | 4735–5246 ms |                      3.1–4.7 s |
+
+Login is the bottleneck by design (PBKDF2 password hashing is CPU-bound); answer saves stay under 0.6 s at p95 even
+with 500 students. Machine, exact commands, all tables and what would change in production:
+**[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
+
 ## Quality checks
 
-Every pull request runs in GitHub Actions:
+The CI workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these checks, and every merge was also
+checked locally with the same commands:
 
-- Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test`
+- Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test` (unit
+  and integration tests, with a PostgreSQL service container); the load test is built and format-checked the same
+  way (not run)
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face check rules), `vite build`
 
+`dotnet test` runs **78 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
+camera clip rules, rate limits, security headers, request logging, `.env` parsing) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). The
+integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
+clock in place of the server clock, on an exam open from 10:00 to 11:00:
+
+| Area           | What the integration tests check                                                               |
+| -------------- | ---------------------------------------------------------------------------------------------- |
+| Authentication | Wrong password or no token → 401; a student on examiner and admin endpoints → 403              |
+| Exam window    | Starting at 09:59:59 or at 11:00 → 403; starting at 10:05 with 30 minutes → deadline 10:35     |
+| Late joiner    | Exam 10:00-11:00 with 60 minutes, joined at 10:40 → deadline 11:00, not 11:40                  |
+| Deadline       | A save at the deadline → 409 and not scored; answers saved before it are scored by auto-submit |
+| Submit         | Two submits at the same moment → one 200, one 409, one result                                  |
+| One attempt    | Starting again after submitting → 409; the exam still has one result                           |
+| Marking rules  | Wrong-answer and unanswered penalties are taken off; the total never goes below 0              |
+| Student access | Another student's attempt → 404; no correct answers in the attempt payload                     |
+| Examiners      | Another examiner's exam is not listed; opening it or its results → 404                         |
+| Results        | A student sees their result only after the examiner publishes results                          |
+
+The integration tests are skipped when `TEST_DATABASE_CONNECTION_STRING` is not set; see
+[How to Run](docs/HOW-TO-RUN.md#integration-tests).
+
 Development used feature branches (`feature/auth`, `feature/question-bank`, `feature/exams`, `feature/exam-attempts`,
-`feature/monitoring-dashboard`, `feature/frontend`) merged through pull requests.
+`feature/monitoring-dashboard`, `feature/frontend`, `feature/exam-integrity`) merged through pull requests.
 
 ## 8. Future Improvements
 
@@ -341,4 +390,6 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
 - Scalability: run the auto-submit worker as a separate service (or use PostgreSQL `SKIP LOCKED` batches across
   several API instances), cache dashboards, add pagination to all list endpoints, and move activity logs to a
   time-partitioned table.
-- Docker Compose for one-command setup, integration tests with Testcontainers, and end-to-end tests with Playwright.
+- Docker Compose for one-command setup, and end-to-end tests with Playwright.
+- Webcam clips: move the videos from PostgreSQL to object storage (S3 or Azure Blob) with a retention policy. They
+  are kept in the database for the hackathon so that one backup covers everything; a student-hour is about 54 MB.

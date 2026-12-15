@@ -15,7 +15,7 @@ public sealed class AuthController(AuthService authService, UserService userServ
     /// <summary>Log in with email and password. Returns a JWT to send as "Authorization: Bearer &lt;token&gt;".</summary>
     [HttpPost("login")]
     [AllowAnonymous]
-    [EnableRateLimiting(AuthenticationSetup.LoginRateLimitPolicy)]
+    [EnableRateLimiting(RateLimitSetup.LoginPolicy)]
     public Task<LoginResponse> Login(LoginRequest request, CancellationToken cancellationToken) =>
         authService.LoginAsync(request, cancellationToken);
 

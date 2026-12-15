@@ -48,15 +48,21 @@ export function ConnectionBanner({ saveStatus, pendingCount, deadlineUtc, remain
 
   if (offline) {
     const offlineSeconds = ((connection.offlineAt ?? remainingMs) - remainingMs) / 1000;
+    // Only the first part is a live region, so a screen reader announces it once: the time
+    // offline below changes every second and the count with every answer.
     return (
       <div className="exam-alerts">
-        <div className="alert alert-error" role="alert">
-          <strong>No connection for {formatCountdown(offlineSeconds)}.</strong>{" "}
-          {pendingCount > 0
-            ? `${countLabel(pendingCount, "answer")} kept on this device will be sent automatically when the connection returns.`
-            : "Every answer you chose before is already saved on the server."}{" "}
-          The timer keeps running, and only answers that reach the server before{" "}
-          {formatTime(deadlineUtc)} count. Do not close or refresh this tab.
+        <div className="alert alert-error">
+          <div role="alert">
+            <strong>No connection.</strong> The timer keeps running, and only answers that reach the
+            server before {formatTime(deadlineUtc)} count. Do not close or refresh this tab.
+          </div>
+          <div className="small">
+            Offline for {formatCountdown(offlineSeconds)}.{" "}
+            {pendingCount > 0
+              ? `${countLabel(pendingCount, "answer")} kept on this device will be sent automatically when the connection returns.`
+              : "Every answer you chose before is already saved on the server."}
+          </div>
         </div>
       </div>
     );

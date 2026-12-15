@@ -18,7 +18,13 @@ public static class CameraClipRules
     public const int MaxContentTypeLength = 100;
 
     // A student can only fill their own attempt, but these bound how much storage one attempt can use.
-    public const int MaxClipsPerAttempt = 400;
+    // The browser records a clip every 30 seconds. Four per minute of the attempt's planned length, plus a margin,
+    // also covers the short clips cut by reloads and camera restarts, so an honest student never reaches the count.
+    public const int MaxClipsPerPlannedMinute = 4;
+    public const int ExtraClipsPerAttempt = 40;
+
+    // A fixed total: about 7.5 hours of video at the exam page's 120 kbit/s. Scale it with the planned length,
+    // like the clip count, if camera exams ever get longer than that.
     public const long MaxBytesPerAttempt = 400L * 1024 * 1024;
 
     /// <summary>A clip recorded just before the end, or queued while offline, arrives after the submit.</summary>
@@ -41,26 +47,35 @@ public static class CameraClipRules
         || (submittedAtUtc is DateTime submitted && nowUtc <= submitted + LateUploadWindow);
 
     /// <summary>
-    /// The time span a clip covers. The browser's start time is kept between the attempt start and now,
-    /// and the end is never later than now, so a wrong device clock cannot move a clip outside the attempt.
+    /// The time span a clip covers, kept inside the attempt so that a wrong device clock or a clip that arrives
+    /// late cannot move it outside. The attempt ends at attemptEndUtc (the submit time, or the deadline while it
+    /// is in progress) or now, whichever is earlier. The clip ends by then, and the browser's start time is kept
+    /// between the attempt start and that end minus the duration.
     /// </summary>
     public static (DateTime FromUtc, DateTime ToUtc) RecordedSpan(
         DateTime startedAtUtc,
         int durationMs,
         DateTime attemptStartedAtUtc,
+        DateTime attemptEndUtc,
         DateTime nowUtc
     )
     {
-        var fromUtc = startedAtUtc < attemptStartedAtUtc ? attemptStartedAtUtc : startedAtUtc;
-        if (fromUtc > nowUtc)
-        {
-            fromUtc = nowUtc;
-        }
-
-        var toUtc = fromUtc.AddMilliseconds(durationMs);
-        return (fromUtc, toUtc < nowUtc ? toUtc : nowUtc);
+        var endUtc = Earlier(attemptEndUtc, nowUtc);
+        var fromUtc = Later(Earlier(startedAtUtc, endUtc.AddMilliseconds(-durationMs)), attemptStartedAtUtc);
+        return (fromUtc, Earlier(fromUtc.AddMilliseconds(durationMs), endUtc));
     }
 
-    public static bool IsWithinAttemptLimits(int savedClipCount, long savedBytes, int newClipBytes) =>
-        savedClipCount < MaxClipsPerAttempt && savedBytes + newClipBytes <= MaxBytesPerAttempt;
+    /// <summary>Whether one more clip fits the attempt; plannedLength is its deadline minus its start.</summary>
+    public static bool IsWithinAttemptLimits(
+        TimeSpan plannedLength,
+        int savedClipCount,
+        long savedBytes,
+        int newClipBytes
+    ) =>
+        savedClipCount < (Math.Ceiling(plannedLength.TotalMinutes) * MaxClipsPerPlannedMinute) + ExtraClipsPerAttempt
+        && savedBytes + newClipBytes <= MaxBytesPerAttempt;
+
+    private static DateTime Earlier(DateTime first, DateTime second) => first < second ? first : second;
+
+    private static DateTime Later(DateTime first, DateTime second) => first > second ? first : second;
 }
