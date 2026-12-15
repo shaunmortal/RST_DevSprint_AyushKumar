@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace ExamSphere.LoadTest;
@@ -48,6 +49,6 @@ internal static class ApiCalls
 
     /// <summary>An error status, a timeout or an odd body fails one student; cancelling stops the whole run.</summary>
     public static bool IsFailedCall(Exception exception, CancellationToken cancellationToken) =>
-        exception is HttpRequestException or InvalidDataException or JsonException
+        exception is HttpRequestException or SocketException or InvalidDataException or JsonException
         || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested);
 }
