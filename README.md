@@ -88,7 +88,7 @@ The seed also creates two subjects, 15 questions and four exams, all assigned to
 
 ## 4. Installation
 
-There are two ways to run Invigilo. **Docker** is the shortest and needs only Docker and Git. The **local** way is
+There are two ways to run Invigilo. **Docker** is the shortest: besides Docker it needs only Git and `openssl`, not .NET, Node.js or PostgreSQL. The **local** way is
 for reading and changing the code. Full guide with troubleshooting: **[docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md)**.
 
 ### Prerequisites and versions
@@ -143,7 +143,8 @@ cp .env.example .env
 
 Open `backend/.env` and set two values:
 
-- `DATABASE_CONNECTION_STRING`: replace `<your-postgres-password>` with your PostgreSQL password.
+- `DATABASE_CONNECTION_STRING`: replace `<your-postgres-password>` with your PostgreSQL password. If your user is not
+  `postgres` (Homebrew on macOS uses your macOS account name), change `Username=postgres` too.
 - `JWT_SECRET`: paste the output of `openssl rand -base64 48`, or any random text of at least 32 characters.
 
 ```bash
@@ -183,7 +184,9 @@ Open **`http://localhost:5173`** and sign in with a [demo account](#2-demo-crede
 4. Submit the exam as the student. The marks are now under **Results** for the examiner, and the student sees them after
    the examiner publishes the results.
 
-Then run the automated tests from the repository root:
+Then run the automated tests in a new terminal, from the repository root. They need the .NET SDK and Node.js, also when
+the app runs in Docker. The integration tests also need a PostgreSQL server on this computer (the one in Docker accepts
+no connections from outside); without one, leave out the `export` line and they are skipped.
 
 ```bash
 export TEST_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>"

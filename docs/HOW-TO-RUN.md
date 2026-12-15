@@ -222,6 +222,7 @@ depends on those keys.
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_CONNECTION_STRING is not set` on start              | Create `backend/.env` (step 4) or set the user secret.                                                            |
 | `JWT_SECRET must be set and at least 32 characters long`      | Use a longer secret, e.g. `openssl rand -base64 48`.                                                              |
+| `role "postgres" does not exist`                              | Set `Username=` in the connection string to your PostgreSQL user (Homebrew: your macOS account name).             |
 | `password authentication failed for user "postgres"`          | Wrong password in the connection string. Test it with `psql -U postgres -h localhost`.                            |
 | `Connection refused` on port 5432                             | PostgreSQL is not running. Start the service (pgAdmin, `brew services start postgresql`, or the Windows service). |
 | Address already in use on 5000                                | macOS AirPlay Receiver uses port 5000; the API uses 5080 by default. Change `API_PORT` if 5080 is also taken.     |
