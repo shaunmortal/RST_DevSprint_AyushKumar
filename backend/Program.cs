@@ -1,5 +1,6 @@
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Data;
+using ExamSphere.Api.Diagnostics;
 using ExamSphere.Api.Errors;
 using ExamSphere.Api.Models;
 using ExamSphere.Api.Security;
@@ -40,6 +41,7 @@ builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 
 // Security
 builder.Services.AddExamSphereAuthentication(JwtOptions.FromConfiguration(builder.Configuration));
+builder.Services.AddExamSphereRateLimits();
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy => policy.WithOrigins(frontendOrigin).AllowAnyHeader().AllowAnyMethod())
 );
@@ -64,10 +66,16 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddControllers().AddEnumsAsNames();
 builder.Services.AddExamSphereSwagger();
+builder.Services.AddExamSphereHealthChecks();
 
 var app = builder.Build();
 
+app.UseSecurityHeaders();
+// Outside the exception handler, so the line shows the final status code of errors too.
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseExceptionHandler();
+// Empty error responses (401, 403, unknown routes) also become ProblemDetails with a traceId.
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
@@ -87,6 +95,7 @@ app.UseAuthorization();
 // After authentication, so limits can be counted per logged-in user.
 app.UseRateLimiter();
 
+app.MapExamSphereHealthChecks();
 app.MapControllers();
 
 await app.RunAsync();

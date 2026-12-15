@@ -8,6 +8,8 @@ All requests and responses use JSON. Enum values are sent as text (`"Student"`, 
 defined names are accepted: a number (`"eventType": 999`) or an unknown or combined name (`"Cut, Paste"`) is rejected
 with `400`.
 All times are ISO 8601 in **UTC** (`...Z`); requests may use any offset (`2026-12-16T10:00:00+05:30`).
+Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`;
+responses under `/api` also carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 
 ## Authentication flow
 
@@ -29,7 +31,7 @@ sequenceDiagram
 1. `POST /api/auth/login` returns a JWT valid for **8 hours**. It carries the user id (`sub`), email, name and role.
 2. Send it on every request: `Authorization: Bearer <token>`.
 3. On every request the API also checks the database, so a deactivated user or a changed role is rejected at once (401).
-4. Login is limited to **10 attempts per minute per IP** (429 Too Many Requests).
+4. Login is limited to **10 attempts per minute per IP** by default (429 Too Many Requests, see [Rate limits](#rate-limits)).
 
 | Status | Meaning                                                             |
 | ------ | ------------------------------------------------------------------- |
@@ -39,7 +41,9 @@ sequenceDiagram
 
 ## Error format
 
-Every error is an RFC 7807 **ProblemDetails** object.
+Every error is an RFC 7807 **ProblemDetails** object, including `401`, `403` and unknown routes. Its `traceId` is also
+written in the API's log line for that request (`HTTP GET /api/... responded 404 in 3.1 ms (user 7, trace 00-...)`), so
+an error a user reports can be found in the server log.
 
 Business rule error:
 
@@ -76,8 +80,61 @@ Validation error (400) lists the invalid fields:
 | 413    | Camera clip larger than 3 MB                                                                   |
 | 415    | Camera clip that is not `video/webm` or `video/mp4`                                            |
 | 422    | Camera clip refused because the attempt reached its recording limit                            |
-| 429    | Too many login attempts or camera clip uploads                                                 |
+| 429    | A rate limit was reached (login, answer saves, activity events, camera clips)                  |
 | 500    | Unexpected error (logged on the server; no internal details are returned)                      |
+
+## Health checks
+
+For a load balancer or container platform. They are outside `/api`, anonymous and never rate limited.
+
+| Method | Path            | Checks                              | Status                      |
+| ------ | --------------- | ----------------------------------- | --------------------------- |
+| GET    | `/health/live`  | Nothing but the process itself      | `200`                       |
+| GET    | `/health/ready` | PostgreSQL accepts a new connection | `200`, `503` when unhealthy |
+
+`GET http://localhost:5080/health/ready` → `200 OK`
+
+```json
+{
+  "status": "Healthy",
+  "totalDurationMs": 4.6,
+  "checks": [{ "name": "database", "status": "Healthy", "durationMs": 4.1 }]
+}
+```
+
+Liveness checks no dependency, so a database outage takes instances out of rotation (readiness `503`) instead of
+getting them restarted. The database check gives up after 3 seconds. The body never contains exception messages or
+connection details.
+
+## Rate limits
+
+Each limit counts requests in a fixed one-minute window. Change them in the `RateLimits` configuration section, e.g. with
+the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to start if a value is not a positive number.
+
+| Endpoint                                   | Counted per | Setting                   | Default |
+| ------------------------------------------ | ----------- | ------------------------- | ------- |
+| `POST /auth/login`                         | Client IP   | `LoginPerMinute`          | 10      |
+| `PUT /student/attempts/{id}/answers`       | Student     | `AnswerSavesPerMinute`    | 120     |
+| `POST /student/attempts/{id}/activity`     | Student     | `ActivityEventsPerMinute` | 60      |
+| `POST /student/attempts/{id}/camera-clips` | Student     | `CameraClipsPerMinute`    | 12      |
+
+The exam page autosaves at most about 75 times a minute even when a student clicks non-stop, and an honest student
+causes only a few activity events in a whole exam, so the student limits only stop scripts and floods. A whole class
+behind one network address (a school lab) shares the login limit: raise `LoginPerMinute` before a large exam.
+
+A refused request gets `429 Too Many Requests` with a `Retry-After` header (seconds) and a ProblemDetails body:
+
+```json
+{
+  "title": "Too Many Requests",
+  "status": 429,
+  "detail": "Too many requests. Please wait a minute and try again.",
+  "traceId": "00-26e374289c0b57e9754a585769c6a782-14b5b9dc233ca0e2-00"
+}
+```
+
+The exam page keeps a refused answer and saves it again a few seconds later. A refused activity event is not retried;
+only a flood reaches that limit, and the events before it are stored.
 
 ---
 
