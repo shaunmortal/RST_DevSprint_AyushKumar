@@ -5,6 +5,7 @@ import { useAuth } from "../auth/authContext.js";
 import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { formatDateTime } from "../utils/format.js";
+import { CsvImportModal } from "./admin/CsvImportModal.jsx";
 import { UserFormModal } from "./admin/UserFormModal.jsx";
 import { useAction, withQuery } from "./admin/helpers.js";
 
@@ -56,6 +57,8 @@ export default function UsersPage() {
   const [role, setRole] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [notice, setNotice] = useState(null);
   // null = closed, { user: null } = new user, { user } = edit that user
   const [dialog, setDialog] = useState(null);
   const { data: users, error, loading, reload } = useApi(withQuery("/users", { role, search }));
@@ -81,16 +84,27 @@ export default function UsersPage() {
     reload();
   }
 
+  function handleImported(message) {
+    setNotice(message);
+    setImporting(false);
+    reload();
+  }
+
   return (
     <>
       <PageHeader
         title="Users"
         subtitle="Create accounts, change roles and activate or deactivate users."
       >
+        <button type="button" className="btn" onClick={() => setImporting(true)}>
+          Import CSV
+        </button>
         <button type="button" className="btn btn-primary" onClick={() => setDialog({ user: null })}>
           New user
         </button>
       </PageHeader>
+
+      <div aria-live="polite">{notice && <p className="alert alert-success">{notice}</p>}</div>
 
       <form className="toolbar" onSubmit={handleSearch}>
         <div className="field">
@@ -154,6 +168,18 @@ export default function UsersPage() {
 
       {dialog && (
         <UserFormModal user={dialog.user} onClose={() => setDialog(null)} onSaved={handleSaved} />
+      )}
+      {importing && (
+        <CsvImportModal
+          path="/users/import"
+          item="user"
+          maxRows={200}
+          onClose={() => setImporting(false)}
+          onImported={handleImported}
+        >
+          One user per row, below the column headings of the template. The role is Admin, Examiner
+          or Student; an empty role means Student. Every password needs 8 to 128 characters.
+        </CsvImportModal>
       )}
     </>
   );
