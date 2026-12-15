@@ -18,6 +18,8 @@ public abstract class IntegrationTest(ApiFactory api)
     protected const string ExaminerEmail = "examiner@examsphere.test";
     private const string ExaminerPassword = "Examiner@123";
     private const string StudentPassword = "Student@123";
+    private const string AdminEmail = "admin@examsphere.test";
+    private const string AdminPassword = "Admin@123";
 
     private static readonly DateTime ExamDay = new(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc);
 
@@ -27,6 +29,8 @@ public abstract class IntegrationTest(ApiFactory api)
 
     /// <summary>A time of day on the exam day, in UTC, e.g. At("10:40").</summary>
     protected static DateTime At(string time) => ExamDay + TimeSpan.Parse(time, CultureInfo.InvariantCulture);
+
+    protected Task<LoggedInUser> AdminAsync() => api.LoginAsync(AdminEmail, AdminPassword);
 
     protected Task<LoggedInUser> ExaminerAsync() => api.LoginAsync(ExaminerEmail, ExaminerPassword);
 

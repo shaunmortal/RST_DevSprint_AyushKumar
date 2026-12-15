@@ -281,7 +281,7 @@ checked locally with the same commands:
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `vite build`
 
 `dotnet test` runs **60 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
-camera clip rules, `.env` parsing) and **15 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). The
+camera clip rules, `.env` parsing) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). The
 integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
 clock in place of the server clock, on an exam open from 10:00 to 11:00:
 
@@ -292,8 +292,10 @@ clock in place of the server clock, on an exam open from 10:00 to 11:00:
 | Late joiner    | Exam 10:00-11:00 with 60 minutes, joined at 10:40 → deadline 11:00, not 11:40                  |
 | Deadline       | A save at the deadline → 409 and not scored; answers saved before it are scored by auto-submit |
 | Submit         | Two submits at the same moment → one 200, one 409, one result                                  |
+| One attempt    | Starting again after submitting → 409; the exam still has one result                           |
 | Marking rules  | Wrong-answer and unanswered penalties are taken off; the total never goes below 0              |
 | Student access | Another student's attempt → 404; no correct answers in the attempt payload                     |
+| Examiners      | Another examiner's exam is not listed; opening it or its results → 404                         |
 | Results        | A student sees their result only after the examiner publishes results                          |
 
 The integration tests are skipped when `TEST_DATABASE_CONNECTION_STRING` is not set; see

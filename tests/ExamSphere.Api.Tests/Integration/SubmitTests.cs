@@ -29,6 +29,24 @@ public sealed class SubmitTests(ApiFactory api) : IntegrationTest(api)
     }
 
     [DatabaseFact]
+    public async Task StartingAgain_AfterSubmitting_IsRefused()
+    {
+        // Arrange: one attempt per student, and it is already submitted.
+        var student = await StudentAsync(1);
+        var exam = await CreateExamAsync([student]);
+        Clock.Set(At("10:10"));
+        var attempt = await StartAttemptAsync(student, exam.Id).ReadAsync<AttemptDto>();
+        await SubmitAsync(student, attempt.AttemptId).ReadAsync<SubmitResponse>();
+
+        // Act
+        using var response = await StartAttemptAsync(student, exam.Id);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Single(await ExamResultsAsync(exam.Id));
+    }
+
+    [DatabaseFact]
     public async Task Score_TakesOffTheWrongAnswerAndUnansweredPenalties()
     {
         // Arrange: 2 marks off per wrong answer and 1 per unanswered question.
