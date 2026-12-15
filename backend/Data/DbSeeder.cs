@@ -23,7 +23,7 @@ public static class DbSeeder
             return;
         }
 
-        var hasher = new PasswordHasher<User>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
         User NewUser(string name, string email, UserRole role, string password)
         {
             var user = new User
