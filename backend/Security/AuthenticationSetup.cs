@@ -61,7 +61,7 @@ public static class AuthenticationSetup
 
     /// <summary>
     /// A JWT stays valid until it expires, so also check the database on every request:
-    /// deactivated users, and users whose role was changed, are rejected immediately.
+    /// deactivated users, and users whose role or password was changed, are rejected immediately.
     /// </summary>
     private static async Task RejectInactiveOrChangedUsersAsync(TokenValidatedContext context)
     {
@@ -77,12 +77,17 @@ public static class AuthenticationSetup
         var user = await db
             .Users.AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new { u.IsActive, u.Role })
+            .Select(u => new { u.IsActive, u.Role, u.PasswordHash })
             .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
 
-        if (user is null || !user.IsActive || user.Role.ToString() != tokenRole)
+        if (
+            user is null
+            || !user.IsActive
+            || user.Role.ToString() != tokenRole
+            || PasswordStamp.Of(user.PasswordHash) != principal?.FindFirstValue(AppClaims.PasswordStamp)
+        )
         {
-            context.Fail("This account is inactive or its role has changed. Please log in again.");
+            context.Fail("This account is inactive, or its role or password has changed. Please log in again.");
         }
     }
 }

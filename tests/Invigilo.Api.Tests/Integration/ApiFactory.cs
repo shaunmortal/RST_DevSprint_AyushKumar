@@ -48,8 +48,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public TestClock Clock { get; } = new();
 
     /// <summary>
-    /// Logs a user in once per run and reuses the client: the API allows 10 logins a minute
-    /// per address, and every in-memory request comes from the same one.
+    /// Logs a user in once per run and reuses the client, so the password is hashed only once.
     /// </summary>
     public async Task<LoggedInUser> LoginAsync(string email, string password)
     {
@@ -73,6 +72,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         // win over user secrets and .env, so a test run never touches the developer's own database.
         builder.UseSetting("DATABASE_CONNECTION_STRING", _connectionString);
         builder.UseSetting("JWT_SECRET", Convert.ToBase64String(RandomNumberGenerator.GetBytes(JwtSecretBytes)));
+        // Every test logs in from the same in-memory address; the login limit is not tested here.
+        builder.UseSetting($"{RateLimitOptions.SectionName}:{nameof(RateLimitOptions.LoginPerMinute)}", "1000");
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<TimeProvider>();
