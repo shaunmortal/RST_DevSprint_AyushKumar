@@ -64,7 +64,7 @@ The seed also creates two subjects, 15 questions and four exams, all assigned to
 | API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                                                            |
 | AI proctoring  | MediaPipe Tasks Vision in the browser: BlazeFace and EfficientDet-Lite0 detectors; optional Claude review with the Anthropic C# SDK |
 | Testing        | xUnit unit tests, API integration tests on PostgreSQL, `node --test` for the frontend rules                                         |
-| Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI                                       |
+| Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions workflow                                 |
 | Containers     | Multi-stage Docker images running as non-root users, Docker Compose for the local demo                                              |
 
 ## 4. Installation
@@ -494,8 +494,10 @@ with 500 students. Machine, exact commands, all tables and what would change in 
 
 ## Quality checks
 
-The CI workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these checks, and every merge was also
-checked locally with the same commands:
+The repository is private during the hackathon, and GitHub does not start Actions jobs for it on this account, so the
+CI workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) shows failed runs on GitHub in which no step ran.
+Every pull request was therefore checked locally with the same commands before it was merged (last full run on
+15 December 2026):
 
 - Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test` (unit
   and integration tests, with a PostgreSQL service container); the load test is built and format-checked the same
@@ -530,8 +532,9 @@ clock in place of the server clock, on an exam open from 10:00 to 11:00:
 The integration tests are skipped when `TEST_DATABASE_CONNECTION_STRING` is not set; see
 [How to Run](docs/HOW-TO-RUN.md#integration-tests).
 
-Development used feature branches (`feature/auth`, `feature/question-bank`, `feature/exams`, `feature/exam-attempts`,
-`feature/monitoring-dashboard`, `feature/frontend`, `feature/exam-integrity`) merged through pull requests.
+Each feature and fix was built on its own branch (for example `feature/auth`, `feature/exams`, `feature/pre-exam-check`,
+`feature/ai-proctoring`, `fix/review-findings`) and merged into `main` through a pull request once the checks above
+passed locally.
 
 ## 8. Future Improvements
 
@@ -547,6 +550,9 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
 - End-to-end tests with Playwright.
 - Identity checks: compare the face in the camera clips with the identity photos on the server, and an examiner
   approval step before the paper opens.
-- Voice detection that tells one speaker from two (speaker diarization), instead of measuring speech-band energy.
+- Voice detection that tells one speaker from two (speaker diarization). Today the check flags speech of any kind by
+  measuring speech-band energy, so it cannot tell whether a second person is talking.
+- AI webcam review: keep the snapshot queue in a durable store (a PostgreSQL table or a message broker) instead of an
+  in-memory channel, so snapshots waiting for review survive an API restart.
 - Webcam clips: move the videos and identity photos from PostgreSQL to object storage (S3 or Azure Blob) with a retention policy. They
   are kept in the database for the hackathon so that one backup covers everything; a student-hour is about 65 MB with audio (54 MB without).
