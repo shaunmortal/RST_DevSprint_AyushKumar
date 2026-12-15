@@ -390,7 +390,8 @@ checked locally with the same commands:
 camera clip rules, review priority, activity event validation, examiner warnings and early ends, live monitor signal
 throttling, answer items and per-student shuffling, CSV reading, writing and question import, rate limits, security
 headers, request logging, `.env` parsing) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`).
-`npm test` in `frontend/` runs **29 tests** for the face check rules and the question palette states.
+`npm test` in `frontend/` runs **31 tests** for the face check rules, the question palette states and the offline
+backup of review marks.
 
 The integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
 clock in place of the server clock, on an exam open from 10:00 to 11:00:

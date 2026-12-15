@@ -117,8 +117,9 @@ nets, `ExamAttempts` has a row-version (`xmin`) concurrency token, `ExamResults.
 ### 4. Answers are saved continuously and survive refresh
 
 Each answer is written to `localStorage` first and then sent to the API in small batches. After a refresh or a network
-drop, the exam page loads the server copy and re-sends anything still pending, so no answer is lost. Starting an exam
-that is already in progress simply resumes it.
+drop, the exam page loads the server copy and re-sends anything still pending, so no answer is lost. Marks for review
+follow the same rule: a mark the server has not confirmed is kept on the device and sent again when the paper opens.
+Starting an exam that is already in progress simply resumes it.
 
 **When the internet drops**, the student keeps answering. A banner shows how long the connection has been down and how
 many answers are waiting on the device, and says plainly that the timer keeps running and only answers that reach the
