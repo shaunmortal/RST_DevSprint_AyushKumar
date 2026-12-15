@@ -26,11 +26,11 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 
 ### Features by role
 
-| Role         | What they can do                                                                                                                                                                                                                                                                                                           |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs                                                                                                                                                              |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams (optionally with webcam recording and per-student shuffling) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results · activity logs         |
-| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · compulsory full screen · AI face and phone check on camera exams · paper blurred while away from the exam · keeps working through internet cuts · submit with confirmation · see published results |
+| Role         | What they can do                                                                                                                                                                                                                                                                                                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs                                                                                                                                                                                                                 |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams (optionally with webcam recording and per-student shuffling) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results · activity logs                                                            |
+| **Student**  | See assigned exams · start within the scheduled window · computer-based test (CBT) screen with autosave, question palette and mark for review · server-based countdown · compulsory full screen · AI face and phone check on camera exams · paper blurred while away from the exam · keeps working through internet cuts · exam summary before submit · see published results |
 
 ## 2. Demo credentials
 
@@ -195,7 +195,7 @@ Taken from the running app with the seeded demo data. The files are in [`docs/sc
 
 ![Student exam list](docs/screenshots/08-student-my-exams.png)
 
-**Exam screen (student).** Server-based timer, question navigator, autosave status and a monitoring warning.
+**Exam screen (student).** Laid out like a computer-based test: time left from the server, the marking scheme of each question, a question palette with the five CBT states and mark for review.
 
 ![Student exam screen](docs/screenshots/09-student-exam-screen.png)
 
@@ -247,6 +247,7 @@ optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations
 | Automatic evaluation                                      | `backend/Services/Scoring.cs` (marks, percentage, pass/fail); unit tested in `ScoringTests.cs`                                                                                     |
 | Configured marking rules (default: zero marks)            | Per exam `WrongAnswerPenalty` and `UnansweredPenalty` (default 0) applied by `Scoring.Evaluate`; the total never goes below 0                                                      |
 | Per-student question and option order (extra)             | `AttemptShuffle.cs`: random seed per attempt, Fisher-Yates with SplitMix64; same order on resume, ids unchanged so scoring is unaffected; `AttemptShuffleTests.cs`                 |
+| Mark for review (extra)                                   | `StudentAnswers.MarkedForReview`, saved on the server and shown in the question palette; a mark never changes the score (`Scoring.SelectedOptions`, `ScoringTests.cs`)             |
 | Results visibility                                        | `ResultService`: students see published results only, examiners their exams, admins all                                                                                            |
 | Browser activity monitoring                               | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                                                              |
 | Paper lock, compulsory full screen (extra)                | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                              |

@@ -7,29 +7,17 @@ import { useCameraRecorder } from "../../hooks/useCameraRecorder.js";
 import { useExamMonitor } from "../../hooks/useExamMonitor.js";
 import { useFaceMonitor } from "../../hooks/useFaceMonitor.js";
 import { usePaperLock } from "../../hooks/usePaperLock.js";
+import { useReviewMarks } from "../../hooks/useReviewMarks.js";
 import { useServerCountdown } from "../../hooks/useServerCountdown.js";
 import { useTamperGuard } from "../../hooks/useTamperGuard.js";
-import { countLabel, formatCountdown } from "../../utils/format.js";
+import { useVisitedQuestions } from "../../hooks/useVisitedQuestions.js";
+import { countLabel } from "../../utils/format.js";
 import { ConnectionBanner } from "./ConnectionBanner.jsx";
-import {
-  CameraPreview,
-  FaceCheckStatus,
-  PaperLock,
-  TamperedPaper,
-  Watermark,
-} from "./Proctoring.jsx";
-import { QuestionNavigator, QuestionView } from "./QuestionPanel.jsx";
-
-const WARNING_REMAINING_MS = 5 * 60 * 1000;
-const DANGER_REMAINING_MS = 60 * 1000;
-
-const SAVE_STATUS_TEXT = {
-  saved: "All answers saved",
-  pending: "Saving...",
-  saving: "Saving...",
-  offline: "Offline – answers kept on this device, will retry",
-  failed: "Could not save – answers kept on this device, will retry",
-};
+import { ExamTopBar } from "./ExamTopBar.jsx";
+import { PaperLock, TamperedPaper, Watermark } from "./Proctoring.jsx";
+import { QuestionView } from "./QuestionPanel.jsx";
+import { ExamSummaryTable, QuestionPalette } from "./QuestionPalette.jsx";
+import { questionState } from "./questionStatus.js";
 
 const NOT_SAVED_MESSAGE =
   "Some answers are not saved on the server yet. Check your connection and submit again.";
@@ -46,13 +34,6 @@ function timeOverMessage(error) {
   return error.status === 409
     ? "Time is over. Your exam was submitted automatically."
     : "Time is over. The server submits your exam automatically at the deadline, but this device could not reach it to confirm.";
-}
-
-function timerTone(remainingMs) {
-  if (remainingMs <= DANGER_REMAINING_MS) {
-    return "danger";
-  }
-  return remainingMs <= WARNING_REMAINING_MS ? "warning" : "";
 }
 
 function MonitorWarning({ warning, onDismiss }) {
@@ -79,6 +60,7 @@ function MonitorWarning({ warning, onDismiss }) {
 
 function SubmitModal({
   open,
+  states,
   answeredCount,
   total,
   unansweredPenalty,
@@ -115,9 +97,7 @@ function SubmitModal({
         </>
       }
     >
-      <p>
-        You have answered <strong>{answeredCount}</strong> of <strong>{total}</strong> questions.
-      </p>
+      <ExamSummaryTable states={states} />
       {unanswered > 0 && (
         <div className="alert alert-warning">
           {unanswered} {unanswered === 1 ? "question is" : "questions are"} not answered and will{" "}
@@ -183,9 +163,40 @@ export function ExamSession({ attempt, onFinished }) {
     onTamper: handleTamper,
   });
 
+  const marks = useReviewMarks({ attemptId, questions, onClosed: handleClosed });
+  const { visited, visit } = useVisitedQuestions(attemptId, questions[0].questionId);
+
   const answeredCount = questions.filter((q) => isAnswered(sync.answers[q.questionId])).length;
+  const states = questions.map((q) =>
+    questionState({
+      answered: isAnswered(sync.answers[q.questionId]),
+      marked: marks.marked.has(q.questionId),
+      visited: visited.has(q.questionId),
+    }),
+  );
   const question = questions[currentIndex];
   const locked = submitting || timeUp;
+
+  function goTo(index) {
+    setCurrentIndex(index);
+    visit(questions[index].questionId);
+  }
+
+  // Clear Response stays enabled, so keyboard focus is not lost when the answer goes.
+  function clearResponse() {
+    if (isAnswered(sync.answers[question.questionId])) {
+      sync.selectAnswer(question.questionId, null);
+    }
+  }
+
+  /** Save & Next and Mark for Review & Next: set this question's mark, then show the next one. */
+  function setMarkAndNext(marked) {
+    if (marks.marked.has(question.questionId) !== marked) {
+      marks.setMark(question.questionId, marked);
+    }
+    sync.flush(); // answers are autosaved; this only sends the latest one without waiting
+    goTo(Math.min(currentIndex + 1, questions.length - 1));
+  }
 
   function finish(outcome) {
     if (finishedRef.current) {
@@ -296,35 +307,9 @@ export function ExamSession({ attempt, onFinished }) {
   }
 
   return (
-    <div className="exam-page" ref={rootRef}>
+    <div className="exam-page cbt-screen" ref={rootRef}>
       <p className="print-notice">Printing is disabled during the exam.</p>
-      <header className="exam-header">
-        <div className="exam-header-inner">
-          <div className="exam-title">
-            <h1>{attempt.title}</h1>
-            <div className="small muted">
-              Answered {answeredCount} of {questions.length} ·{" "}
-              <output className={`save-status ${sync.status}`}>
-                {SAVE_STATUS_TEXT[sync.status]}
-              </output>
-            </div>
-          </div>
-          {camera.stream && <CameraPreview stream={camera.stream} />}
-          {camera.stream && faceCheck && <FaceCheckStatus status={faceCheck} />}
-          <div className={`exam-timer ${timerTone(remainingMs)}`}>
-            <span className="small">Time left</span>
-            <strong>{formatCountdown(remainingMs / 1000)}</strong>
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setConfirmOpen(true)}
-            disabled={locked}
-          >
-            Submit exam
-          </button>
-        </div>
-      </header>
+      <ExamTopBar title={attempt.title} saveStatus={sync.status} remainingMs={remainingMs} />
 
       <ConnectionBanner
         saveStatus={sync.status}
@@ -347,41 +332,36 @@ export function ExamSession({ attempt, onFinished }) {
 
       <main className="exam-body">
         <Watermark attemptId={attemptId} />
-        <aside className="card exam-sidebar">
-          <QuestionNavigator
-            questions={questions}
-            answers={sync.answers}
-            currentIndex={currentIndex}
-            onSelect={setCurrentIndex}
-          />
-          {attempt.instructions && (
-            <details className="exam-instructions-box">
-              <summary>Instructions</summary>
-              <p>{attempt.instructions}</p>
-            </details>
-          )}
-          <p className="small muted">
-            Leaving the exam window blurs the paper until you return. Tab switches, focus loss,
-            full-screen exits and copy/paste attempts are recorded for your examiner to review. If
-            the internet drops, keep this tab open: your answers wait on this device and are sent
-            when the connection returns.
-          </p>
-        </aside>
         <QuestionView
           question={question}
-          index={currentIndex}
-          total={questions.length}
+          number={currentIndex + 1}
+          wrongAnswerPenalty={attempt.wrongAnswerPenalty}
+          unansweredPenalty={attempt.unansweredPenalty}
           selectedOptionId={sync.answers[question.questionId] ?? null}
           disabled={locked}
           onAnswer={sync.selectAnswer}
-          onPrevious={() => setCurrentIndex((index) => index - 1)}
-          onNext={() => setCurrentIndex((index) => index + 1)}
+          onClear={clearResponse}
+          onPrevious={() => goTo(currentIndex - 1)}
+          onMarkAndNext={() => setMarkAndNext(true)}
+          onSaveAndNext={() => setMarkAndNext(false)}
+        />
+        <QuestionPalette
+          questions={questions}
+          states={states}
+          currentIndex={currentIndex}
+          onSelect={goTo}
+          cameraStream={camera.stream}
+          faceCheck={faceCheck}
+          instructions={attempt.instructions}
+          submitDisabled={locked}
+          onSubmit={() => setConfirmOpen(true)}
         />
       </main>
 
       <SubmitModal
         key={confirmKey}
         open={confirmOpen}
+        states={states}
         answeredCount={answeredCount}
         unansweredPenalty={attempt.unansweredPenalty}
         total={questions.length}
