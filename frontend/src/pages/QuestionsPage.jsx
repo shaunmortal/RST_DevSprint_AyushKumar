@@ -132,6 +132,10 @@ export default function QuestionsPage() {
   const close = () => setDialog(null);
   const setFilter = (name, value) => setFilters((current) => ({ ...current, [name]: value }));
   function handleSaved() {
+    // New and imported questions are first in the list. An edit or a delete stays on its page.
+    if (!dialog.question) {
+      pagination.onChange(1);
+    }
     setDialog(null);
     reload();
   }
