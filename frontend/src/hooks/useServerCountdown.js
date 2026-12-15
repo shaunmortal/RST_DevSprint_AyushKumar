@@ -7,7 +7,7 @@ function estimateServerNow(sync) {
   // The larger of the two clocks: setting the device clock back cannot add time (the monotonic
   // clock wins), and a laptop sleep, which pauses the monotonic clock on some systems, still
   // counts (the device clock wins). Setting the clock forward makes the countdown reach zero
-  // early unless a save re-syncs it first, and the time-up submit then ends the attempt early.
+  // early, so the exam page asks the server before it treats the time as over.
   const elapsed = Math.max(performance.now() - sync.monotonicMs, Date.now() - sync.deviceMs);
   return sync.serverMs + elapsed;
 }
@@ -25,13 +25,15 @@ function clockSync(serverNowUtc) {
  * time. It is display only: the server finalizes the attempt at the deadline on its own.
  *
  * Returns { remainingMs, syncClock(serverNowUtc), serverNow() }; serverNow() is the estimated
- * server time in milliseconds. `onExpire` runs once when the time reaches zero.
+ * server time in milliseconds. `onExpire` runs once when the time reaches zero; a later
+ * syncClock with time left re-arms it.
  */
 export function useServerCountdown(deadlineUtc, serverNowUtc, onExpire) {
   const [remainingMs, setRemainingMs] = useState(() =>
     Math.max(0, Date.parse(deadlineUtc) - Date.parse(serverNowUtc)),
   );
   const syncRef = useRef(null);
+  const expiredRef = useRef(false);
   const onExpireRef = useRef(onExpire);
 
   useEffect(() => {
@@ -40,13 +42,13 @@ export function useServerCountdown(deadlineUtc, serverNowUtc, onExpire) {
 
   useEffect(() => {
     syncRef.current = clockSync(serverNowUtc);
+    expiredRef.current = false;
     const deadline = Date.parse(deadlineUtc);
-    let expired = false;
     const timer = setInterval(() => {
       const remaining = Math.max(0, deadline - estimateServerNow(syncRef.current));
       setRemainingMs(remaining);
-      if (remaining === 0 && !expired) {
-        expired = true;
+      if (remaining === 0 && !expiredRef.current) {
+        expiredRef.current = true;
         onExpireRef.current();
       }
     }, TICK_MS);
@@ -56,6 +58,7 @@ export function useServerCountdown(deadlineUtc, serverNowUtc, onExpire) {
   /** Starts again from a fresh server timestamp (e.g. from each save response). */
   const syncClock = useCallback((serverNow) => {
     syncRef.current = clockSync(serverNow);
+    expiredRef.current = false;
   }, []);
 
   const serverNow = useCallback(() => estimateServerNow(syncRef.current), []);

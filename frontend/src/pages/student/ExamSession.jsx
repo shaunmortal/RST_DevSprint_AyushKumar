@@ -136,6 +136,7 @@ export function ExamSession({ attempt, onFinished }) {
   const submittingRef = useRef(false);
   const finishedRef = useRef(false);
   const timeUpRef = useRef(false);
+  const checkingTimeRef = useRef(false);
   const rootRef = useRef(null);
   const [tamperReason, setTamperReason] = useState(null);
 
@@ -206,11 +207,37 @@ export function ExamSession({ attempt, onFinished }) {
     setConfirmOpen(true);
   }
 
-  function handleTimeUp() {
+  // The countdown estimates the server's clock from this device's clocks, so a device clock set
+  // forward reaches zero early. Ask the server first: with time left the countdown carries on,
+  // and only a real time-up ends the attempt.
+  async function handleTimeUp() {
+    if (timeUpRef.current || checkingTimeRef.current) {
+      return;
+    }
+    checkingTimeRef.current = true;
+    const timeLeft = await serverHasTimeLeft();
+    checkingTimeRef.current = false;
+    if (timeLeft || finishedRef.current) {
+      return;
+    }
     timeUpRef.current = true;
     setTimeUp(true);
     setConfirmOpen(false);
     submitExam();
+  }
+
+  /** Resumes the attempt (the start endpoint is idempotent) to read the server's clock. */
+  async function serverHasTimeLeft() {
+    try {
+      const fresh = await api(`/student/exams/${attempt.examId}/attempt`, { method: "POST" });
+      if (Date.parse(fresh.deadlineUtc) > Date.parse(fresh.serverNowUtc)) {
+        syncClock(fresh.serverNowUtc);
+        return true;
+      }
+    } catch {
+      // Closed (409) or unreachable: the time is treated as over, as before.
+    }
+    return false;
   }
 
   // Also finishes a manual submit that was still running when the time ran out: after the
