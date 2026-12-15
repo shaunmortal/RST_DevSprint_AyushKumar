@@ -376,8 +376,23 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 ```
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
-webcam stopped or could not be started). Only for your own attempt while it is in progress (`404` / `409` otherwise).
-The server stores its own receive time.
+webcam stopped or could not be started), `ConnectionLost` (the device was offline), `PaperTampered` (the page was
+changed outside the app), and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`,
+`LookingAway`, `PhoneDetected` and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason).
+Only for your own attempt while it is in progress (`404` / `409` otherwise). The server stores its own receive time.
+
+The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
+long the condition had lasted by then. No picture is sent:
+
+```json
+{
+  "eventType": "FaceMissing",
+  "details": "No face was visible on the camera.",
+  "warningShown": "We can't see your face",
+  "durationSeconds": 4,
+  "clientTime": "2026-12-15T08:59:32.820Z"
+}
+```
 
 ### Camera clips
 
@@ -445,7 +460,7 @@ Examiners only see their own exams and the students assigned to them; admins see
 | ------ | ------------------------------------------------ | ------------------------------------------------------------------------------ |
 | GET    | `/dashboard`                                     | Totals, exam status counts, per-exam participation and pass/fail, event counts |
 | GET    | `/monitoring/logs?examId=&studentId=&attemptId=` | Activity log entries, newest first (max 1000)                                  |
-| GET    | `/monitoring/exams/{examId}`                     | Live monitor: each assigned student's attempt, progress and event counts       |
+| GET    | `/monitoring/exams/{examId}`                     | Live monitor: assigned students' attempts, progress, events, review priority   |
 | GET    | `/monitoring/attempts/{attemptId}/camera-clips`  | Camera clips of one attempt in recording order, without the videos             |
 | GET    | `/monitoring/camera-clips/{clipId}`              | Plays one camera clip: the video with its content type                         |
 
@@ -467,7 +482,14 @@ Examiners only see their own exams and the students assigned to them; admins see
     "Cut": 0,
     "Paste": 1,
     "ContextMenu": 0,
-    "CameraOff": 0
+    "CameraOff": 0,
+    "ConnectionLost": 0,
+    "PaperTampered": 0,
+    "FaceMissing": 0,
+    "MultipleFaces": 0,
+    "LookingAway": 0,
+    "PhoneDetected": 0,
+    "FaceCheckOff": 0
   },
   "exams": [
     {
@@ -509,13 +531,28 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
     "Cut": 0,
     "Paste": 1,
     "ContextMenu": 0,
-    "CameraOff": 0
+    "CameraOff": 0,
+    "ConnectionLost": 0,
+    "PaperTampered": 0,
+    "FaceMissing": 0,
+    "MultipleFaces": 0,
+    "LookingAway": 1,
+    "PhoneDetected": 1,
+    "FaceCheckOff": 0
   },
   "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
   "cameraClipCount": 4,
-  "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z"
+  "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z",
+  "reviewPriority": "High",
+  "reviewReasons": ["PhoneDetected", "TabHidden", "FullscreenExit"]
 }
 ```
+
+`reviewPriority` (`None`, `Low`, `Medium`, `High`) tells an examiner whose clips and log to check first, and
+`reviewReasons` lists up to 3 event types that weighed most. Each event scores 5 points (`PhoneDetected`,
+`MultipleFaces`, `PaperTampered`), 2 (`FaceMissing`, `TabHidden`, `FullscreenExit`, `CameraOff`, `FaceCheckOff`), 1
+(`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`, `ContextMenu`) or 0 (`ConnectionLost`); `Low` starts at 1 point,
+`Medium` at 5 and `High` at 10. The example scores 12. The priority is a review aid only and never changes marks.
 
 `lastCameraClipAtUtc` is the end of the latest clip, so a camera that stopped uploading is easy to spot. Whether the exam
 requires the camera is `exam.requireCamera` in `GET /exams/{id}`.
@@ -537,5 +574,5 @@ requires the camera is `exam.requireCamera` in `GET /exams/{id}`.
 `GET /monitoring/camera-clips/12` returns the video file itself with its content type (`video/webm; codecs=vp8`).
 Both return `404` for attempts and clips of exams the examiner does not own.
 
-> Browser monitoring is **best-effort**. Events and camera clips are review signals for the examiner; they never change
-> marks and do not prove or prevent cheating.
+> Browser monitoring and the AI face and phone checks are **best-effort**. Events, the review priority and camera clips
+> are review signals for the examiner; they never change marks and do not prove or prevent cheating.

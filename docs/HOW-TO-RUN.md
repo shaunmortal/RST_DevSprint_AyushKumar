@@ -102,8 +102,8 @@ Quiz", 30 minutes) and one that **starts tomorrow** ("Mathematics Unit Test"), b
 cd backend && dotnet build --warnaserror && dotnet format --verify-no-changes
 cd ../tests/ExamSphere.Api.Tests && dotnet test
 
-# Frontend: lint, formatting, production build
-cd ../../frontend && npm run lint && npm run format:check && npm run build
+# Frontend: lint, formatting, unit tests, production build
+cd ../../frontend && npm run lint && npm run format:check && npm test && npm run build
 ```
 
 ## 8. Postman
@@ -135,3 +135,4 @@ dotnet run --launch-profile http     # recreates the schema and the demo data
 | `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute.                                                        |
 | Logged out right after a user was deactivated or changed role | Expected: tokens are re-checked against the database on every request.                                            |
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |
+| "Face check unavailable" on a camera exam                     | Allow `cdn.jsdelivr.net` and `storage.googleapis.com`: the MediaPipe files could not load. The exam still works.  |

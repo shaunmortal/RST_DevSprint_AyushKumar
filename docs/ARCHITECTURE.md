@@ -7,6 +7,7 @@ flowchart LR
     subgraph Browser["Browser (React 19 + Vite)"]
         UI["Pages per role<br/>Admin · Examiner · Student"]
         Monitor["useExamMonitor<br/>visibility · focus · fullscreen · clipboard"]
+        Face["useFaceMonitor<br/>AI face · phone checks (on device)"]
         Backup["Answer backup<br/>(localStorage)"]
     end
 
@@ -22,6 +23,7 @@ flowchart LR
 
     UI -- "HTTPS JSON + Bearer JWT" --> MW --> Ctrl --> Svc --> Db --> PG
     Monitor -- "activity events" --> MW
+    Face -- "face / phone events" --> MW
     Backup -. "re-sync after refresh / offline" .-> MW
     Auto --> Db
 ```
@@ -42,7 +44,7 @@ flowchart LR
 | Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, login rate limit.                |
 | Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
 | Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
-| Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests for the pure rules (scoring, scheduling, `.env` parsing).                              |
+| Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests for the pure rules (scoring, scheduling, camera clips, review priority, `.env`).       |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
 **asynchronous** and receives the request's `CancellationToken`.
@@ -146,7 +148,38 @@ paper should be locked, the exam is replaced by a "Paper tampered" screen, a `Pa
 student reloads the original paper. Text selection is disabled on the paper, and printing shows only a notice. None of
 this can stop a determined student with a second device; it raises the effort and leaves evidence.
 
-### 7. Editing rules that protect results
+### 7. AI face and phone checks run on the device
+
+For exams with `RequireCamera`, `useFaceMonitor` feeds the camera stream to a hidden `<video>` and runs two MediaPipe
+models on it in the browser: the BlazeFace short-range face detector about once a second, and the EfficientDet-Lite0
+object detector, limited to the "cell phone" class, every 2 seconds. Detecting on the device means no extra video is
+uploaded, the server needs no GPU and its load does not grow with the number of students, and the checks keep running
+while the connection is down: their events wait in the same retry queue as the other activity events.
+
+- **Rules as pure functions.** `frontend/src/proctoring/faceRules.js` turns detections into events without any browser
+  API, so it is unit tested with Node's built-in test runner. Each condition is an episode: it starts only after the
+  condition has lasted (a missing face or a turned head about 4 seconds, two faces in 2 checks in a row, a phone with at
+  least 50% confidence in 2 of the last 3 checks) and ends after 3 clean checks in a row. One event is sent per episode,
+  when it starts, so a long absence is one event rather than one per second.
+- **Head pose from the face keypoints.** Yaw and pitch come from BlazeFace's eye and nose keypoints, measured along
+  the eye axis so that tilting the head sideways does not change them; no heavier face-mesh model is needed. The first 5
+  confident, roughly frontal frames give the student's own baseline, so a webcam above or beside the screen is not
+  "looking away". Looking up is not counted.
+- **Loaded only when needed.** `@mediapipe/tasks-vision` is imported with `import()` only on camera exams, so other
+  pages never download it; the WebAssembly runtime and the models come from jsDelivr and Google's model storage. The
+  version is pinned exactly (`0.10.35`) because the runtime must match the JavaScript API, and because releases from
+  1.0.0 on also send usage metrics to Google.
+- **Failure is recorded, not enforced.** If the files cannot be loaded or a check throws, one `FaceCheckOff` event with
+  the reason is recorded, the student sees "Face check unavailable" and the exam continues. A blocked download must
+  never cost a student their exam.
+- **Review priority on the server.** `IntegrityReview` is a pure static class that weighs an attempt's event counts
+  (5 points: phone, second person, tampered page; 2: missing face, tab switch, full-screen exit, camera off, face check
+  off; 1: looking away, focus loss, copy/cut/paste, right-click; 0: lost connection) into `None`, `Low` (from 1),
+  `Medium` (from 5) or `High` (from 10), with the three event types that weighed most. The live monitor computes it on
+  every read and never stores it, so the weights can change without a migration. Like every other signal, it never
+  changes marks.
+
+### 8. Editing rules that protect results
 
 - Question options are updated **in place**, so saved answers keep pointing to the same option ids.
 - A question used in an exam cannot be deleted or change its marks; once students attempted an exam with it, it cannot be edited.
@@ -163,9 +196,11 @@ this can stop a determined student with a second device; it raises the effort an
 | Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`)                              |
 | Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                          |
 | Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                             |
-| Pure functions for rules         | `Scoring`, `ExamSchedule` (no database, unit tested)                                     |
+| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `faceRules.js` (no I/O, unit tested)       |
+| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks   |
+| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                   |
 | Injected clock                   | `TimeProvider` so time-based logic is testable                                           |
-| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`                                     |
+| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`                   |
 
 ## Security measures
 
@@ -184,7 +219,8 @@ this can stop a determined student with a second device; it raises the effort an
 | `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, ProblemDetails → readable errors, offline message   |
 | `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                          |
 | `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)      |
-| `src/hooks/`          | `useApi` data loading and the exam-specific hooks (monitoring, answer sync, countdown) |
+| `src/hooks/`          | `useApi` data loading and exam hooks (monitoring, face checks, answer sync, countdown) |
+| `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests  |
 | `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`   |
 | `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                      |
 
@@ -201,3 +237,5 @@ endpoint checks the role and ownership itself.
 | React + Vite                                        | Fast development build; `REACT_APP_*` variables kept via Vite `envPrefix`  |
 | Plain CSS design system                             | No UI framework needed; small bundle                                       |
 | Oxlint + Prettier, .NET analyzers + `dotnet format` | Enforced in CI on every pull request                                       |
+| MediaPipe Tasks Vision, pinned to `0.10.35`         | Runs in the browser: no server GPU, no extra uploads, no usage metrics     |
+| Node's built-in test runner                         | Tests the pure face check rules with no extra dependency                   |
