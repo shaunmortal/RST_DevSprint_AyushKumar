@@ -82,6 +82,9 @@ public abstract class IntegrationTest(ApiFactory api)
         params AnswerItem[] answers
     ) => student.Client.PutAsJsonAsync($"api/student/attempts/{attemptId}/answers", new SaveAnswersRequest(answers));
 
+    protected static Task<HttpResponseMessage> SubmitAsync(LoggedInUser student, int attemptId) =>
+        student.Client.PostAsync($"api/student/attempts/{attemptId}/submit", content: null);
+
     /// <summary>The results of one exam, as its examiner sees them.</summary>
     protected async Task<List<ResultDto>> ExamResultsAsync(int examId)
     {
@@ -100,15 +103,21 @@ public abstract class IntegrationTest(ApiFactory api)
             CorrectOptionIndex: 0
         );
         var question = await examiner.PostAsJsonAsync("api/questions", request).ReadAsync<QuestionDto>();
-        return new TestQuestion(question.Id, question.Options.Single(option => option.IsCorrect).Id);
+        return new TestQuestion(
+            question.Id,
+            question.Options.Single(option => option.IsCorrect).Id,
+            question.Options.First(option => !option.IsCorrect).Id
+        );
     }
 }
 
 /// <summary>An exam made by <see cref="IntegrationTest"/>, with its questions named by their marks.</summary>
 public sealed record TestExam(int Id, TestQuestion TwoMarks, TestQuestion ThreeMarks, TestQuestion FiveMarks);
 
-/// <summary>A question of a <see cref="TestExam"/> with a ready-made right answer.</summary>
-public sealed record TestQuestion(int Id, int CorrectOptionId)
+/// <summary>A question of a <see cref="TestExam"/> with ready-made right and wrong answers.</summary>
+public sealed record TestQuestion(int Id, int CorrectOptionId, int WrongOptionId)
 {
     public AnswerItem Correct => new(Id, CorrectOptionId);
+
+    public AnswerItem Wrong => new(Id, WrongOptionId);
 }
