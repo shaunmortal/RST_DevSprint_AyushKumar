@@ -72,6 +72,8 @@ erDiagram
         boolean IsPublished
         boolean ResultsPublished
         boolean RequireCamera "record the webcam during attempts"
+        boolean ShuffleQuestions "own question order per student, default false"
+        boolean ShuffleOptions "own option order per student, default false"
         timestamptz CreatedAtUtc
     }
     ExamQuestions {
@@ -92,13 +94,15 @@ erDiagram
         timestamptz DeadlineUtc "min(start + duration, exam end)"
         timestamptz SubmittedAtUtc "nullable"
         varchar(30) Status "InProgress | Submitted | AutoSubmitted"
+        bigint ShuffleSeed "random, set at start; gives the student's order"
         xid xmin "row version (concurrency token)"
     }
     StudentAnswers {
         int Id PK
         int AttemptId FK "UK with QuestionId"
         int QuestionId FK
-        int SelectedOptionId FK "nullable = cleared"
+        int SelectedOptionId FK "nullable = not answered"
+        boolean MarkedForReview "reminder only, never scored"
         timestamptz UpdatedAtUtc
     }
     ExamResults {
@@ -150,7 +154,7 @@ browser's local time zone. Enums are stored as readable text (`varchar(30)`), no
 | `ExamQuestions`    | Questions in an exam, in the examiner's order           | Composite key (`ExaminationId`, `QuestionId`)                                                                          |
 | `ExamAssignments`  | Students allowed to take an exam                        | Composite key (`ExaminationId`, `StudentId`)                                                                           |
 | `ExamAttempts`     | One attempt per student per exam                        | Unique (`ExaminationId`, `StudentId`); `xmin` row version; index (`Status`, `DeadlineUtc`) for the auto-submit service |
-| `StudentAnswers`   | The selected option per question (saved continuously)   | Unique (`AttemptId`, `QuestionId`); `SelectedOptionId` null means "cleared"                                            |
+| `StudentAnswers`   | The selected option and review mark per question        | Unique (`AttemptId`, `QuestionId`); `SelectedOptionId` null = not answered; `MarkedForReview` never changes the score  |
 | `ExamResults`      | Evaluation of a finalized attempt                       | Unique `AttemptId`, so a result can only be created once                                                               |
 | `ExamActivityLogs` | Browser and face check events (review signals only)     | Index (`AttemptId`, `RecordedAtUtc`)                                                                                   |
 | `CameraClips`      | Webcam clips of about 30 seconds (review evidence only) | Index (`AttemptId`, `RecordedFromUtc`); at most 400 clips and 400 MB per attempt; list queries never read `Data`       |
