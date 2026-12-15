@@ -104,6 +104,7 @@ Quiz", 30 minutes) and one that **starts tomorrow** ("Mathematics Unit Test"), b
 # Backend: build with analyzers (0 warnings), formatting, unit tests
 cd backend && dotnet build --warnaserror && dotnet format --verify-no-changes
 cd ../tests/ExamSphere.Api.Tests && dotnet test
+cd ../../benchmarks/ExamSphere.LoadTest && dotnet build --warnaserror && dotnet format --verify-no-changes
 
 # Frontend: lint, formatting, production build
 cd ../../frontend && npm run lint && npm run format:check && npm run build

@@ -298,7 +298,8 @@ with 500 students. Machine, exact commands, all tables and what would change in 
 
 Every pull request runs in GitHub Actions:
 
-- Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test`
+- Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test`; the
+  load test is built and format-checked the same way (not run)
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `vite build`
 
 Development used feature branches (`feature/auth`, `feature/question-bank`, `feature/exams`, `feature/exam-attempts`,
