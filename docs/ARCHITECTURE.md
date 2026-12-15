@@ -74,7 +74,9 @@ limiter runs after authentication so it can count requests per logged-in user.
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
   the token is also checked against the database, so a token is **rejected immediately once the user is deactivated or
   gets a new role or password**, even if it has not expired yet. A login with an unknown email still verifies a password hash, so it
-  takes as long as a wrong password and response times do not reveal which emails have an account.
+  takes as long as a wrong password and response times do not reveal which emails have an account. Users change their own
+  password with the current one; the update only replaces the hash that was checked, so it cannot undo a reset made by
+  an administrator at the same moment.
 - **Authorization**: role-based (`Admin`, `Examiner`, `Student`) on every controller, plus **ownership checks in the
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
   Objects owned by someone else return **404**, so their existence is not revealed. Every exam belongs to an examiner,
@@ -90,7 +92,7 @@ limiter runs after authentication so it can count requests per logged-in user.
   `UseStatusCodePages` turns empty error responses (401, 403, unknown routes) into ProblemDetails as well, so every
   error carries a `traceId`.
 - **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
-  startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per
+  startup): login per IP address (default 10), password changes per user (5), answer saves (120), activity events (60) and camera clips (12) per
   student, and the examiner's warnings and early ends (20) per examiner or admin. The defaults are far above what the
   exam page and the live monitor send. AI review snapshots are limited per student to twice the snapshot rate, derived
   from `AiProctoring:SnapshotIntervalSeconds` (4 a minute at the default 30 seconds). A refused request gets 429 ProblemDetails with `Retry-After`.
@@ -423,7 +425,7 @@ Camera exams open with a system check, like a computer-based test centre, before
 | Folder / file           | Purpose                                                                                                                       |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `src/api/client.js`     | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message              |
-| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                                 |
+| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`), `useAuth`, password change                                                   |
 | `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                             |
 | `src/hooks/`            | `useApi` data loading, exam hooks (monitoring, face checks, AI snapshots, answers, review marks, countdown), live monitor hub |
 | `src/proctoring/`       | Face, phone and voice checks: the MediaPipe loader, pure rules (`faceRules.js`, `poseRules.js`, `voiceRules.js`) and tests    |

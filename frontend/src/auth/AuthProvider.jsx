@@ -25,13 +25,33 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, [logout]);
 
-  const login = useCallback(async (email, password) => {
-    const data = await api("/auth/login", { method: "POST", body: { email, password } });
+  const startSession = useCallback((data) => {
     setToken(data.token);
     setUser(data.user);
     return data.user;
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, logout }), [user, loading, login, logout]);
+  const login = useCallback(
+    async (email, password) =>
+      startSession(await api("/auth/login", { method: "POST", body: { email, password } })),
+    [startSession],
+  );
+
+  /** Ends every session of this account; this tab goes on with the new token. */
+  const changePassword = useCallback(
+    async (currentPassword, newPassword) =>
+      startSession(
+        await api("/auth/change-password", {
+          method: "POST",
+          body: { currentPassword, newPassword },
+        }),
+      ),
+    [startSession],
+  );
+
+  const value = useMemo(
+    () => ({ user, loading, login, changePassword, logout }),
+    [user, loading, login, changePassword, logout],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

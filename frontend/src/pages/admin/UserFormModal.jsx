@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { api } from "../../api/client.js";
+import { passwordError } from "../../auth/passwordRules.js";
 import { Field, FormModal } from "./forms.jsx";
 import { emailError, hasErrors, lengthError, useAction } from "./helpers.js";
 
@@ -14,9 +15,8 @@ function validate(values, isNew) {
     role: ROLES.includes(values.role) ? undefined : "Choose a role.",
   };
   // Passwords are not trimmed: spaces can be part of a password.
-  const { password } = values;
-  if ((isNew || password) && (password.length < 8 || password.length > 128)) {
-    errors.password = "Password must be 8 to 128 characters.";
+  if (isNew || values.password) {
+    errors.password = passwordError(values.password);
   }
   return errors;
 }
