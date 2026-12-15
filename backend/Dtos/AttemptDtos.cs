@@ -15,8 +15,11 @@ public sealed record StudentExamDto(
     DateTime StartAtUtc,
     DateTime EndAtUtc,
     int? DurationMinutes,
+    bool RequireCamera,
     int TotalMarks,
     int PassingMarks,
+    int WrongAnswerPenalty,
+    int UnansweredPenalty,
     int QuestionCount,
     int? AttemptId,
     AttemptStatus? AttemptStatus,
@@ -49,6 +52,8 @@ public sealed record AttemptDto(
     DateTime StartedAtUtc,
     DateTime DeadlineUtc,
     DateTime ServerNowUtc,
+    bool RequireCamera,
+    int UnansweredPenalty,
     IReadOnlyList<AttemptQuestionDto> Questions
 );
 

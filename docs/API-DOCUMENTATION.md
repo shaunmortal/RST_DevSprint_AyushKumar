@@ -71,7 +71,10 @@ Validation error (400) lists the invalid fields:
 | 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                 |
 | 404    | Resource not found or not visible to the caller                                                |
 | 409    | Conflict with current state: duplicate, already submitted, time over, record in use            |
-| 429    | Too many login attempts                                                                        |
+| 413    | Camera clip larger than 3 MB                                                                   |
+| 415    | Camera clip that is not `video/webm` or `video/mp4`                                            |
+| 422    | Camera clip refused because the attempt reached its recording limit                            |
+| 429    | Too many login attempts or camera clip uploads                                                 |
 | 500    | Unexpected error (logged on the server; no internal details are returned)                      |
 
 ---
@@ -220,7 +223,10 @@ Examiners manage their own exams; admins can see and manage all exams.
   "endAt": "2026-12-16T12:00:00+05:30",
   "durationMinutes": 30,
   "studentIds": [3, 4],
-  "isPublished": true
+  "isPublished": true,
+  "requireCamera": true,
+  "wrongAnswerPenalty": 1,
+  "unansweredPenalty": 0
 }
 ```
 
@@ -237,8 +243,11 @@ Examiners manage their own exams; admins can see and manage all exams.
   "startAtUtc": "2026-12-16T04:30:00Z",
   "endAtUtc": "2026-12-16T06:30:00Z",
   "durationMinutes": 30,
+  "requireCamera": true,
   "totalMarks": 6,
   "passingMarks": 3,
+  "wrongAnswerPenalty": 1,
+  "unansweredPenalty": 0,
   "questionCount": 3,
   "assignedCount": 2,
   "attemptCount": 0,
@@ -252,16 +261,24 @@ marks (total is calculated from the questions); only active students can be assi
 student. After the first attempt the exam cannot be edited, unpublished or deleted, and a started student cannot be
 removed (`409`).
 
+`requireCamera` (optional, default `false`): students must keep their webcam on during the exam; the exam page records
+it in short clips for the examiner (see [Camera clips](#camera-clips)).
+
+`wrongAnswerPenalty` and `unansweredPenalty` (optional, 0-100, default `0`): the marking rules. Each wrong answer and each
+unanswered question loses that many marks; with the default `0` they get zero marks. The total never goes below 0. Both
+are also on every `/student/exams` item, so students see the rules before they start.
+
 ## Attempts and answers (Student)
 
-| Method | Path                                     | Description                                               |
-| ------ | ---------------------------------------- | --------------------------------------------------------- |
-| GET    | `/student/exams`                         | Assigned, published exams with my attempt status          |
-| POST   | `/student/exams/{examId}/attempt`        | **Start** the exam, or **resume** the attempt in progress |
-| PUT    | `/student/attempts/{attemptId}/answers`  | Save one or more answers (batch)                          |
-| POST   | `/student/attempts/{attemptId}/submit`   | Submit (final)                                            |
-| POST   | `/student/attempts/{attemptId}/activity` | Record a browser activity event (`204`)                   |
-| GET    | `/student/results`                       | My results for exams whose results are published          |
+| Method | Path                                         | Description                                               |
+| ------ | -------------------------------------------- | --------------------------------------------------------- |
+| GET    | `/student/exams`                             | Assigned, published exams with my attempt status          |
+| POST   | `/student/exams/{examId}/attempt`            | **Start** the exam, or **resume** the attempt in progress |
+| PUT    | `/student/attempts/{attemptId}/answers`      | Save one or more answers (batch)                          |
+| POST   | `/student/attempts/{attemptId}/submit`       | Submit (final)                                            |
+| POST   | `/student/attempts/{attemptId}/activity`     | Record a browser activity event (`204`)                   |
+| POST   | `/student/attempts/{attemptId}/camera-clips` | Upload a webcam clip (`201`)                              |
+| GET    | `/student/results`                           | My results for exams whose results are published          |
 
 ### Start or resume
 
@@ -277,6 +294,8 @@ removed (`409`).
   "startedAtUtc": "2026-12-15T06:35:33.758Z",
   "deadlineUtc": "2026-12-15T07:05:33.758Z",
   "serverNowUtc": "2026-12-15T06:35:33.811Z",
+  "requireCamera": true,
+  "unansweredPenalty": 0,
   "questions": [
     {
       "questionId": 1,
@@ -298,6 +317,8 @@ removed (`409`).
 - Options never include the correct answer.
 - `deadlineUtc` = earlier of (start + duration) and the exam's end time, calculated by the server.
 - `serverNowUtc` lets the browser correct its countdown for a wrong device clock.
+- `requireCamera`: the exam page records the webcam (also on every `/student/exams` item, so the browser can ask for the
+  camera before the attempt starts).
 - Errors: `403` "This exam has not started yet." / "This exam has ended. It can no longer be started.",
   `404` not assigned or not published, `409` "You have already submitted this exam." or "Time is over. Your exam was submitted automatically."
 
@@ -323,7 +344,11 @@ Errors: `400` question not in the exam / option of another question / same quest
 `POST /student/attempts/1/submit` → `200 OK`
 
 ```json
-{ "status": "Submitted", "submittedAtUtc": "2026-12-15T06:40:10.2Z", "result": null }
+{
+  "status": "Submitted",
+  "submittedAtUtc": "2026-12-15T06:40:10.2Z",
+  "result": null
+}
 ```
 
 `result` is filled only if the examiner already published results. Submitting again returns
@@ -334,7 +359,7 @@ every 5 seconds), even if the browser is closed. `submittedAtUtc` is then the de
 
 ### Evaluation
 
-Correct answer = the question's marks; wrong or unanswered = 0 (no negative marking).
+Correct answer = the question's marks; a wrong answer and an unanswered question lose the exam's `wrongAnswerPenalty` and `unansweredPenalty` (both 0 by default, so they get zero marks). The total never goes below 0.
 Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ passing marks.
 
 ### Activity event
@@ -351,8 +376,43 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 }
 ```
 
-`eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`.
-Only for your own attempt while it is in progress (`404` / `409` otherwise). The server stores its own receive time.
+`eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
+webcam stopped or could not be started), `ConnectionLost` (the device had no connection; `durationSeconds` is how long
+it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed).
+Only for your own attempt while it is in progress (`404` / `409` otherwise).
+The server stores its own receive time.
+
+### Camera clips
+
+For exams with `requireCamera`, the exam page records the webcam in independent clips of about 30 seconds. Each clip is
+a complete, playable file, uploaded as soon as it ends; clips recorded while offline are queued and uploaded later.
+
+`POST /student/attempts/1/camera-clips?startedAt=2026-12-15T06:36:03.120Z&durationMs=30000` with the raw video as the
+body and `Content-Type: video/webm` or `video/mp4` (parameters such as `;codecs=vp8` are allowed) → `201 Created`
+
+```json
+{
+  "id": 12,
+  "recordedFromUtc": "2026-12-15T06:36:03.12Z",
+  "recordedToUtc": "2026-12-15T06:36:33.12Z",
+  "sizeBytes": 452311
+}
+```
+
+- `startedAt`: when the clip started; the exam page sends its server-corrected time. ISO 8601 with offset (URL-encode a `+` as `%2B`).
+  `durationMs`: 1000-120000.
+- The server keeps every clip inside the attempt, whatever the device clock says. The attempt's end is the earliest of
+  now, the deadline and the submit time. `recordedFromUtc` is `startedAt` moved into [attempt start, end - `durationMs`]
+  and `recordedToUtc` is `recordedFromUtc` + `durationMs`, but never later than the end.
+- Accepted only for exams with `requireCamera`, while the attempt is in progress and up to **10 minutes after it was
+  submitted**, for clips that arrive late.
+- Limits: 3 MB per clip; per attempt, 4 clips per minute of its planned length (deadline - start) plus 40, and 400 MB in
+  total; 12 uploads per minute per student. The exam page makes about 2 clips a minute, so the clip count is never
+  reached by a normal attempt.
+- Errors: `400` missing `startedAt`, `durationMs` out of range or empty body, `404` another student's attempt, `409` the
+  exam does not record the camera or the attempt ended more than 10 minutes ago, `413` clip above 3 MB, `415` other
+  content type, `422` "The recording limit for this attempt was reached." (clip count or total size; the attempt itself
+  goes on), `429` too many uploads.
 
 ## Results
 
@@ -394,6 +454,8 @@ Examiners only see their own exams and the students assigned to them; admins see
 | GET    | `/dashboard`                                     | Totals, exam status counts, per-exam participation and pass/fail, event counts |
 | GET    | `/monitoring/logs?examId=&studentId=&attemptId=` | Activity log entries, newest first (max 1000)                                  |
 | GET    | `/monitoring/exams/{examId}`                     | Live monitor: each assigned student's attempt, progress and event counts       |
+| GET    | `/monitoring/attempts/{attemptId}/camera-clips`  | Camera clips of one attempt in recording order, without the videos             |
+| GET    | `/monitoring/camera-clips/{clipId}`              | Plays one camera clip: the video with its content type                         |
 
 `GET /dashboard` (admin)
 
@@ -412,7 +474,10 @@ Examiners only see their own exams and the students assigned to them; admins see
     "Copy": 1,
     "Cut": 0,
     "Paste": 1,
-    "ContextMenu": 0
+    "ContextMenu": 0,
+    "CameraOff": 0,
+    "ConnectionLost": 0,
+    "PaperTampered": 0
   },
   "exams": [
     {
@@ -453,11 +518,39 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
     "Copy": 1,
     "Cut": 0,
     "Paste": 1,
-    "ContextMenu": 0
+    "ContextMenu": 0,
+    "CameraOff": 0,
+    "ConnectionLost": 0,
+    "PaperTampered": 0
   },
-  "lastEventAtUtc": "2026-12-15T06:41:16.574Z"
+  "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
+  "cameraClipCount": 4,
+  "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z",
+  "serverNowUtc": "2026-12-15T06:43:20.1Z"
 }
 ```
 
-> Browser monitoring is **best-effort**. Events are review signals for the examiner; they never change marks and do not
-> prove or prevent cheating.
+`lastCameraClipAtUtc` is when the latest clip arrived and `serverNowUtc` is when the response was made (the same on
+every row), both by the server clock. The page compares the two, so a camera that stopped uploading is easy to spot and
+a wrong clock on the student's or the examiner's device changes nothing: an attempt in progress with no clip for 90
+seconds shows "No recent video". Whether the exam requires the camera is `exam.requireCamera` in `GET /exams/{id}`.
+
+`GET /monitoring/attempts/3/camera-clips`
+
+```json
+[
+  {
+    "id": 12,
+    "recordedFromUtc": "2026-12-15T06:41:12.5Z",
+    "recordedToUtc": "2026-12-15T06:41:42.5Z",
+    "sizeBytes": 452311,
+    "contentType": "video/webm;codecs=vp8"
+  }
+]
+```
+
+`GET /monitoring/camera-clips/12` returns the video file itself with its content type (`video/webm; codecs=vp8`).
+Both return `404` for attempts and clips of exams the examiner does not own.
+
+> Browser monitoring is **best-effort**. Events and camera clips are review signals for the examiner; they never change
+> marks and do not prove or prevent cheating.

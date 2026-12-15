@@ -13,9 +13,13 @@ namespace ExamSphere.Api.Security;
 public static class AuthenticationSetup
 {
     public const string LoginRateLimitPolicy = "login";
+    public const string CameraClipRateLimitPolicy = "camera-clips";
     private const int LoginAttemptsPerMinute = 10;
 
-    /// <summary>JWT bearer authentication, role authorization and a brute-force limit on login.</summary>
+    // A clip ends about every 30 seconds; the headroom lets clips queued while offline catch up.
+    private const int CameraClipsPerMinute = 12;
+
+    /// <summary>JWT bearer authentication, role authorization, a brute-force limit on login and an upload limit.</summary>
     public static IServiceCollection AddExamSphereAuthentication(this IServiceCollection services, JwtOptions jwt)
     {
         services.AddSingleton(jwt);
@@ -49,6 +53,18 @@ public static class AuthenticationSetup
                         _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = LoginAttemptsPerMinute,
+                            Window = TimeSpan.FromMinutes(1),
+                        }
+                    )
+            );
+            limiter.AddPolicy(
+                CameraClipRateLimitPolicy,
+                context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.User.FindFirstValue(AppClaims.UserId) ?? "anonymous",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = CameraClipsPerMinute,
                             Window = TimeSpan.FromMinutes(1),
                         }
                     )

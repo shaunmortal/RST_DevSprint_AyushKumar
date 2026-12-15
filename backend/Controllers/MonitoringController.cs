@@ -7,12 +7,17 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ExamSphere.Api.Controllers;
 
-/// <summary>Activity logs, live exam monitor and dashboard for admins (all exams) and examiners (own exams).</summary>
+/// <summary>
+/// Activity logs, live exam monitor, camera clips and dashboard for admins (all exams) and examiners (own exams).
+/// </summary>
 [ApiController]
 [Route("api")]
 [Authorize(Roles = AppRoles.AdminOrExaminer)]
-public sealed class MonitoringController(MonitoringService monitoringService, DashboardService dashboardService)
-    : ControllerBase
+public sealed class MonitoringController(
+    MonitoringService monitoringService,
+    DashboardService dashboardService,
+    CameraClipService cameraClipService
+) : ControllerBase
 {
     [HttpGet("dashboard")]
     public Task<DashboardDto> Dashboard(CancellationToken cancellationToken) =>
@@ -29,4 +34,21 @@ public sealed class MonitoringController(MonitoringService monitoringService, Da
     [HttpGet("monitoring/exams/{examId:int}")]
     public Task<List<StudentMonitorDto>> ExamMonitor(int examId, CancellationToken cancellationToken) =>
         monitoringService.ExamMonitorAsync(examId, User.GetCurrentUser(), cancellationToken);
+
+    /// <summary>The webcam clips of one attempt in recording order, without the videos.</summary>
+    [HttpGet("monitoring/attempts/{attemptId:int}/camera-clips")]
+    public Task<List<CameraClipDto>> CameraClips(int attemptId, CancellationToken cancellationToken) =>
+        cameraClipService.ListAsync(attemptId, User.GetCurrentUser(), cancellationToken);
+
+    /// <summary>Plays one webcam clip: the video with the content type it was uploaded with.</summary>
+    [HttpGet("monitoring/camera-clips/{clipId:long}")]
+    public async Task<IActionResult> PlayCameraClip(long clipId, CancellationToken cancellationToken)
+    {
+        var (data, contentType) = await cameraClipService.GetVideoAsync(
+            clipId,
+            User.GetCurrentUser(),
+            cancellationToken
+        );
+        return File(data, contentType);
+    }
 }

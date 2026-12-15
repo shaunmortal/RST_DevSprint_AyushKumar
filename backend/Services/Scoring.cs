@@ -2,6 +2,12 @@ namespace ExamSphere.Api.Services;
 
 public sealed record ScoringQuestion(int QuestionId, int Marks, int CorrectOptionId);
 
+/// <summary>
+/// Marks taken away for each wrong answer and for each unanswered question, as configured on the exam.
+/// The default (0, 0) gives wrong and unanswered questions zero marks.
+/// </summary>
+public readonly record struct MarkingRules(int WrongAnswerPenalty, int UnansweredPenalty);
+
 public sealed record ScoreSummary(
     int TotalMarks,
     int ObtainedMarks,
@@ -16,13 +22,15 @@ public sealed record ScoreSummary(
 public static class Scoring
 {
     /// <summary>
-    /// A correct answer earns the question's marks. Wrong and unanswered questions earn zero
-    /// (no negative marking). Passed when obtained marks reach the passing marks.
+    /// A correct answer earns the question's marks. A wrong answer and an unanswered question lose the
+    /// penalty set in <paramref name="rules"/> (zero by default). The total never goes below zero.
+    /// Passed when obtained marks reach the passing marks.
     /// </summary>
     public static ScoreSummary Evaluate(
         IReadOnlyList<ScoringQuestion> questions,
         IReadOnlyDictionary<int, int?> selectedOptionByQuestion,
-        int passingMarks
+        int passingMarks,
+        MarkingRules rules = default
     )
     {
         var obtained = 0;
@@ -35,6 +43,7 @@ public static class Scoring
             if (!selectedOptionByQuestion.TryGetValue(question.QuestionId, out var selected) || selected is null)
             {
                 unanswered++;
+                obtained -= rules.UnansweredPenalty;
             }
             else if (selected == question.CorrectOptionId)
             {
@@ -44,8 +53,12 @@ public static class Scoring
             else
             {
                 wrong++;
+                obtained -= rules.WrongAnswerPenalty;
             }
         }
+
+        // Penalties cannot make the total negative, so the percentage stays between 0 and 100.
+        obtained = Math.Max(0, obtained);
 
         var total = questions.Sum(q => q.Marks);
         var percentage = total == 0 ? 0m : Math.Round(obtained * 100m / total, 2);

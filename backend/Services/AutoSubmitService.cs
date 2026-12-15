@@ -19,6 +19,10 @@ public sealed partial class AutoSubmitService(
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
     private const int BatchSize = 100;
 
+    // Many attempts can share one end time; keep going in the same tick, but stop at a bound so a
+    // batch of attempts that keep failing cannot loop forever.
+    private const int MaxBatchesPerTick = 20;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(Interval, clock);
@@ -26,7 +30,13 @@ public sealed partial class AutoSubmitService(
         {
             try
             {
-                await FinalizeExpiredAttemptsAsync(stoppingToken);
+                for (var batch = 0; batch < MaxBatchesPerTick; batch++)
+                {
+                    if (await FinalizeExpiredAttemptsAsync(stoppingToken) < BatchSize)
+                    {
+                        break;
+                    }
+                }
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -36,7 +46,8 @@ public sealed partial class AutoSubmitService(
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    private async Task FinalizeExpiredAttemptsAsync(CancellationToken cancellationToken)
+    /// <summary>Finalizes up to one batch of expired attempts and returns how many were found.</summary>
+    private async Task<int> FinalizeExpiredAttemptsAsync(CancellationToken cancellationToken)
     {
         List<int> expiredIds;
         await using (var scope = scopeFactory.CreateAsyncScope())
@@ -63,6 +74,7 @@ public sealed partial class AutoSubmitService(
                 LogAttemptFailed(logger, attemptId, exception);
             }
         }
+        return expiredIds.Count;
     }
 
     private async Task FinalizeOneAsync(int attemptId, CancellationToken cancellationToken)

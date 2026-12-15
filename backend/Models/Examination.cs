@@ -24,6 +24,12 @@ public class Examination
 
     public int PassingMarks { get; set; }
 
+    /// <summary>Marks taken away for each wrong answer (negative marking). Zero by default.</summary>
+    public int WrongAnswerPenalty { get; set; }
+
+    /// <summary>Marks taken away for each unanswered question. Zero by default.</summary>
+    public int UnansweredPenalty { get; set; }
+
     public DateTime StartAtUtc { get; set; }
 
     public DateTime EndAtUtc { get; set; }
@@ -36,6 +42,9 @@ public class Examination
 
     /// <summary>Students can see their result only after the examiner publishes results.</summary>
     public bool ResultsPublished { get; set; }
+
+    /// <summary>Students must keep their webcam on; the browser uploads short clips for the examiner.</summary>
+    public bool RequireCamera { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
 

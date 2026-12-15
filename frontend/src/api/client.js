@@ -41,13 +41,16 @@ function problemMessage(problem, status) {
 
 /**
  * Calls the API. `path` starts after /api, e.g. api("/exams").
+ * A Blob body (e.g. a camera clip) is sent as is; other bodies are sent as JSON.
+ * With `responseType: "blob"` a successful response is returned as a Blob (e.g. a video).
  * Throws ApiError with a user-friendly message; status 0 means the server could not be reached.
  */
-export async function api(path, { method = "GET", body, signal } = {}) {
+export async function api(path, { method = "GET", body, signal, responseType = "json" } = {}) {
   const token = getToken();
-  const headers = { Accept: "application/json" };
+  const isBlob = body instanceof Blob;
+  const headers = { Accept: responseType === "blob" ? "*/*" : "application/json" };
   if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
+    headers["Content-Type"] = isBlob ? body.type : "application/json";
   }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -58,7 +61,7 @@ export async function api(path, { method = "GET", body, signal } = {}) {
     response = await fetch(`${API_URL}/api${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || isBlob ? body : JSON.stringify(body),
       signal,
     });
   } catch (error) {
@@ -70,6 +73,9 @@ export async function api(path, { method = "GET", body, signal } = {}) {
 
   if (response.status === 204) {
     return null;
+  }
+  if (response.ok && responseType === "blob") {
+    return response.blob();
   }
   const data = await response.json().catch(() => null);
   if (!response.ok) {

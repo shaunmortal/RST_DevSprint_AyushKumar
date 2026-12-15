@@ -122,7 +122,9 @@ export default function ExamDetailPage() {
         {tab === "results" && (
           <ResultsTab examId={exam.id} resultsPublished={exam.resultsPublished} />
         )}
-        {tab === "monitor" && <LiveMonitorTab examId={exam.id} />}
+        {tab === "monitor" && (
+          <LiveMonitorTab examId={exam.id} requireCamera={exam.requireCamera} />
+        )}
         {tab === "activity" && <ActivityTab examId={exam.id} />}
       </div>
     </>

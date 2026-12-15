@@ -31,4 +31,13 @@ public enum ActivityType
     Cut,
     Paste,
     ContextMenu,
+
+    /// <summary>The webcam stopped, or could not be started, during an exam that requires it.</summary>
+    CameraOff,
+
+    /// <summary>The device had no connection; the duration is how long it lasted.</summary>
+    ConnectionLost,
+
+    /// <summary>The exam page was changed outside the app, e.g. the watermark or the paper lock removed.</summary>
+    PaperTampered,
 }

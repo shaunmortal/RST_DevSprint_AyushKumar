@@ -1,7 +1,5 @@
 # ExamSphere – Online Examination & Monitoring System
 
-[![CI](https://github.com/shaunmortal/RST_DevSprint_AyushKumar/actions/workflows/ci.yml/badge.svg)](https://github.com/shaunmortal/RST_DevSprint_AyushKumar/actions/workflows/ci.yml)
-
 A full-stack online examination platform built with **ASP.NET Core 10**, **Entity Framework Core**, **PostgreSQL** and
 **React**. Administrators manage users and subjects, examiners build question banks and schedule exams, and students
 take timed MCQ exams that the **server** starts, times, auto-submits and evaluates. Browser activity is recorded during
@@ -26,11 +24,11 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 
 ### Features by role
 
-| Role         | What they can do                                                                                                                                                         |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs            |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams · assign students · publish exams and results · live monitor · results · activity logs |
-| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · submit with confirmation · see published results |
+| Role         | What they can do                                                                                                                                                                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs                                                                                                                    |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams (optionally with webcam recording) · assign students · publish exams and results · live monitor with camera clips · results · activity logs                                                    |
+| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · compulsory full screen · paper blurred while away from the exam · keeps working through internet cuts · submit with confirmation · see published results |
 
 ## 2. Demo credentials
 
@@ -118,6 +116,7 @@ Every request re-checks that the user is still active and has the same role. Log
 | Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                | Student                      |
 | Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`                                                                                                                                 | Student / Examiner, Admin    |
 | Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                                                                      | Student / Examiner, Admin    |
+| Webcam     | `POST /api/student/attempts/{id}/camera-clips`, `GET /api/monitoring/attempts/{id}/camera-clips`, `GET /api/monitoring/camera-clips/{clipId}`                                                           | Student / Examiner, Admin    |
 
 Example – start (or resume) an exam:
 
@@ -149,7 +148,11 @@ Authorization: Bearer <student token>
 Errors use RFC 7807 ProblemDetails, e.g. starting before the scheduled time:
 
 ```json
-{ "title": "Forbidden", "status": 403, "detail": "This exam has not started yet." }
+{
+  "title": "Forbidden",
+  "status": 403,
+  "detail": "This exam has not started yet."
+}
 ```
 
 ## 6. Screenshots
@@ -216,28 +219,36 @@ erDiagram
     ExamAttempts ||--o{ StudentAnswers : saves
     ExamAttempts ||--o| ExamResults : "evaluated as"
     ExamAttempts ||--o{ ExamActivityLogs : records
+    ExamAttempts ||--o{ CameraClips : "webcam clips"
 ```
 
-11 tables: `Users`, `Subjects`, `Questions`, `QuestionOptions`, `Examinations`, `ExamQuestions`, `ExamAssignments`,
-`ExamAttempts`, `StudentAnswers`, `ExamResults`, `ExamActivityLogs`. Migration: [`backend/Migrations`](backend/Migrations).
+12 tables: the 11 from the brief (`Users`, `Subjects`, `Questions`, `QuestionOptions`, `Examinations`, `ExamQuestions`,
+`ExamAssignments`, `ExamAttempts`, `StudentAnswers`, `ExamResults`, `ExamActivityLogs`) plus `CameraClips` for the
+optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations).
 
 ## How the key rules are enforced
 
-| Requirement                                               | Implementation                                                                                                                              |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Role-based access on the backend                          | `[Authorize(Roles = ...)]` on every controller + ownership checks in services (`ExamAccess.VisibleTo`, `QuestionService`, `AttemptService`) |
-| Not available before start, cannot start after end        | `AttemptService.StartOrResumeAsync` with `ExamSchedule.StatusAt` on the server clock                                                        |
-| Duration = earliest of (start + duration) and exam end    | `ExamSchedule.AttemptDeadline`, stored on the attempt; unit tested in `tests/ExamSphere.Api.Tests/ExamScheduleTests.cs`                     |
-| Auto-finalize at the deadline, even if the browser closed | `backend/Services/AutoSubmitService.cs` (background service, every 5 s) + finalize-on-request after the deadline                            |
-| Server time is authoritative                              | Deadlines and event times use `TimeProvider` on the server; the React countdown is corrected with `serverNowUtc` and is display only        |
-| UTC storage, local display                                | `timestamptz` columns in UTC; `frontend/src/utils/format.js` converts to the browser's time zone                                            |
-| Save/update answers, state kept after refresh             | `PUT /student/attempts/{id}/answers` (upsert) + local backup and re-sync on the exam page; the start endpoint resumes the attempt           |
-| No duplicate submissions or results                       | Row lock (`AttemptFinalizer.LockAsync`), `xmin` concurrency token, unique indexes on attempts and results                                   |
-| Automatic evaluation                                      | `backend/Services/Scoring.cs` (marks, percentage, pass/fail, unanswered = 0); unit tested in `ScoringTests.cs`                              |
-| Results visibility                                        | `ResultService`: students see published results only, examiners their exams, admins all                                                     |
-| Browser activity monitoring                               | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                       |
-| Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                |
-| Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                    |
+| Requirement                                               | Implementation                                                                                                                                                                     |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Role-based access on the backend                          | `[Authorize(Roles = ...)]` on every controller + ownership checks in services (`ExamAccess.VisibleTo`, `QuestionService`, `AttemptService`)                                        |
+| Not available before start, cannot start after end        | `AttemptService.StartOrResumeAsync` with `ExamSchedule.StatusAt` on the server clock                                                                                               |
+| Duration = earliest of (start + duration) and exam end    | `ExamSchedule.AttemptDeadline`, stored on the attempt; unit tested in `tests/ExamSphere.Api.Tests/ExamScheduleTests.cs`                                                            |
+| Auto-finalize at the deadline, even if the browser closed | `backend/Services/AutoSubmitService.cs` (background service, every 5 s) + finalize-on-request after the deadline                                                                   |
+| Server time is authoritative                              | Deadlines and event times use `TimeProvider` on the server; the React countdown is corrected with `serverNowUtc`, cannot gain time from a changed device clock and is display only |
+| An edit cannot change a running attempt's window          | Exam row lock: edits take `FOR UPDATE`, starts take `FOR SHARE` (`ExamService.EnsureNoAttemptsAsync`, `AttemptService.StartOrResumeAsync`)                                         |
+| UTC storage, local display                                | `timestamptz` columns in UTC; `frontend/src/utils/format.js` converts to the browser's time zone                                                                                   |
+| Save/update answers, state kept after refresh             | `PUT /student/attempts/{id}/answers` (upsert) + local backup and re-sync on the exam page; the start endpoint resumes the attempt                                                  |
+| Network interruption                                      | `ConnectionBanner.jsx`: offline time, answers waiting on the device, leave-page warning; answers sent on reconnect; the timer never pauses                                         |
+| No duplicate submissions or results                       | Row lock (`AttemptFinalizer.LockAsync`), `xmin` concurrency token, unique indexes on attempts and results                                                                          |
+| Automatic evaluation                                      | `backend/Services/Scoring.cs` (marks, percentage, pass/fail); unit tested in `ScoringTests.cs`                                                                                     |
+| Configured marking rules (default: zero marks)            | Per exam `WrongAnswerPenalty` and `UnansweredPenalty` (default 0) applied by `Scoring.Evaluate`; the total never goes below 0                                                      |
+| Results visibility                                        | `ResultService`: students see published results only, examiners their exams, admins all                                                                                            |
+| Browser activity monitoring                               | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                                                              |
+| Paper lock, compulsory full screen (extra)                | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                              |
+| Webcam recording (extra, per exam)                        | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips → `POST /student/attempts/{id}/camera-clips`; examiners watch them in the live monitor                           |
+| Watermark, tamper guard, no printing (extra)              | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                         |
+| Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                                                       |
+| Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                                                           |
 
 Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
@@ -262,17 +273,18 @@ Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHI
 
 ## Quality checks
 
-Every pull request runs in GitHub Actions:
+The CI workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these checks, and every merge was also
+checked locally with the same commands:
 
 - Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test`
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `vite build`
 
 Development used feature branches (`feature/auth`, `feature/question-bank`, `feature/exams`, `feature/exam-attempts`,
-`feature/monitoring-dashboard`, `feature/frontend`) merged through pull requests.
+`feature/monitoring-dashboard`, `feature/frontend`, `feature/exam-integrity`) merged through pull requests.
 
 ## 8. Future Improvements
 
-- Question types beyond single-answer MCQ (multiple answers, numeric, descriptive with manual grading) and negative marking.
+- Question types beyond single-answer MCQ (multiple answers, numeric, descriptive with manual grading).
 - Question shuffling per student and random question pools.
 - Student groups/batches for bulk assignment; CSV import of users and questions.
 - Real-time live monitor with SignalR instead of polling.
@@ -281,3 +293,5 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
   several API instances), cache dashboards, add pagination to all list endpoints, and move activity logs to a
   time-partitioned table.
 - Docker Compose for one-command setup, integration tests with Testcontainers, and end-to-end tests with Playwright.
+- Webcam clips: move the videos from PostgreSQL to object storage (S3 or Azure Blob) with a retention policy. They
+  are kept in the database for the hackathon so that one backup covers everything; a student-hour is about 54 MB.

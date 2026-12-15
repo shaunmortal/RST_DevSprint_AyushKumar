@@ -53,8 +53,11 @@ public sealed class AttemptService(
             row.Exam.StartAtUtc,
             row.Exam.EndAtUtc,
             row.Exam.DurationMinutes,
+            row.Exam.RequireCamera,
             row.Exam.TotalMarks,
             row.Exam.PassingMarks,
+            row.Exam.WrongAnswerPenalty,
+            row.Exam.UnansweredPenalty,
             row.QuestionCount,
             row.Attempt?.Id,
             row.Attempt?.Status,
@@ -66,6 +69,13 @@ public sealed class AttemptService(
     /// <summary>Starts the attempt, or resumes it after a refresh. Only one attempt per student per exam.</summary>
     public async Task<AttemptDto> StartOrResumeAsync(int examId, int studentId, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Shared lock on the exam row from the window check to the insert. Starts do not block each
+        // other; an examiner edit (FOR UPDATE, see ExamService.EnsureNoAttemptsAsync) waits for it.
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM \"Examinations\" WHERE \"Id\" = {examId} FOR SHARE",
+            cancellationToken
+        );
         var exam =
             await db
                 .Examinations.AsNoTracking()
@@ -80,7 +90,6 @@ public sealed class AttemptService(
             .FirstOrDefaultAsync(cancellationToken);
         if (existingId is int attemptId)
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await LockOpenAttemptAsync(attemptId, studentId, transaction, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return await BuildAttemptDtoAsync(attemptId, cancellationToken);
@@ -106,6 +115,7 @@ public sealed class AttemptService(
         db.ExamAttempts.Add(attempt);
         // Two tabs starting at once: the unique (exam, student) index rejects the second with 409.
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await BuildAttemptDtoAsync(attempt.Id, cancellationToken);
     }
 
@@ -123,7 +133,12 @@ public sealed class AttemptService(
         var saved = await db
             .StudentAnswers.Where(a => a.AttemptId == attemptId)
             .ToDictionaryAsync(a => a.QuestionId, cancellationToken);
+        // The deadline was checked under the row lock a moment ago; never stamp a save after it.
         var now = Now;
+        if (now > attempt.DeadlineUtc)
+        {
+            now = attempt.DeadlineUtc;
+        }
         foreach (var item in request.Answers)
         {
             if (saved.TryGetValue(item.QuestionId, out var answer))
@@ -269,6 +284,8 @@ public sealed class AttemptService(
             attempt.StartedAtUtc,
             attempt.DeadlineUtc,
             Now,
+            attempt.Examination.RequireCamera,
+            attempt.Examination.UnansweredPenalty,
             questions.ConvertAll(q => new AttemptQuestionDto(
                 q.QuestionId,
                 q.DisplayOrder,

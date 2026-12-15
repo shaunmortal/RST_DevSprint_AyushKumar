@@ -1,4 +1,4 @@
-/* Exam detail page: status badges under the title and the overview lists. */
+/* Exam detail page: status badges under the title, the overview lists and the clip player. */
 
 .exam-badges {
   margin: -0.75rem 0 1.25rem;
@@ -24,4 +24,13 @@
 .pre-line {
   white-space: pre-line;
   margin: 0.5rem 0 0;
+}
+
+/* Camera clip player: fills the dialog width and leaves room for the clip picker. */
+.clip-video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  background: #000;
+  border-radius: 8px;
 }
