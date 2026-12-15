@@ -70,6 +70,8 @@ dotnet run --launch-profile http
 
 - API: `http://localhost:5080/api`
 - Swagger UI: `http://localhost:5080/swagger`
+- Health: `http://localhost:5080/health/ready` returns `"status": "Healthy"` once the database is reachable
+  (`/health/live` only checks that the process runs).
 - On first start you will see the migration being applied and the demo data being created.
 
 ## 6. Configure and run the frontend
@@ -108,10 +110,10 @@ cd ../../frontend && npm run lint && npm run format:check && npm run build
 
 ## 8. Postman
 
-Import `docs/postman/ExamSphere.postman_collection.json`. The collection uses the variable `baseUrl`
-(`http://localhost:5080/api`) and stores the tokens from the login requests automatically. Run the folders in order;
-they include the negative cases (no token, wrong role, invalid input, starting an exam outside its window, submitting a
-finalized attempt).
+Import `docs/postman/ExamSphere.postman_collection.json`. The collection uses the variables `baseUrl`
+(`http://localhost:5080/api`) and `healthUrl` (`http://localhost:5080/health`) and stores the tokens from the login
+requests automatically. Run the folders in order; they include the negative cases (no token, wrong role, invalid input,
+starting an exam outside its window, submitting a finalized attempt).
 
 ## 9. Reset the demo data
 

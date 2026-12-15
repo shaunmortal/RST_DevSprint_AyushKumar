@@ -42,6 +42,7 @@ flowchart LR
 | Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, login rate limit.                |
 | Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
 | Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
+| Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform.                                           |
 | Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests for the pure rules (scoring, scheduling, `.env` parsing).                              |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
@@ -176,6 +177,13 @@ this can stop a determined student with a second device; it raises the effort an
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
 - HTTPS redirection and HSTS outside Development.
+
+## Operations
+
+- **Health checks**: `GET /health/live` answers as long as the process runs; `GET /health/ready` also opens a database
+  connection (`DatabaseHealthCheck`, 3-second timeout) and returns `503` while PostgreSQL is unreachable. A load
+  balancer should send traffic by readiness and restart by liveness, so a database outage does not restart every
+  instance. Both are anonymous and never rate limited, and the body holds only statuses and durations.
 
 ## Frontend structure
 

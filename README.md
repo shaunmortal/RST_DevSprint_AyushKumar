@@ -118,6 +118,7 @@ Every request re-checks that the user is still active and has the same role. Log
 | Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                | Student                      |
 | Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`                                                                                                                                 | Student / Examiner, Admin    |
 | Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                                                                      | Student / Examiner, Admin    |
+| Health     | `GET /health/live` (process up), `GET /health/ready` (database reachable, `503` if not)                                                                                                                 | Anonymous                    |
 
 Example – start (or resume) an exam:
 
@@ -262,6 +263,7 @@ Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHI
 │   ├── Data/                     AppDbContext and seed data
 │   ├── Migrations/               EF Core migrations
 │   ├── Security/                 JWT, roles, current user
+│   ├── Diagnostics/              Health checks
 │   └── Errors/                   Central exception handling
 ├── tests/ExamSphere.Api.Tests/   xUnit tests
 ├── frontend/                     React + Vite app

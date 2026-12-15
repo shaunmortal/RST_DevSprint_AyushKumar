@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Data;
+using ExamSphere.Api.Diagnostics;
 using ExamSphere.Api.Errors;
 using ExamSphere.Api.Models;
 using ExamSphere.Api.Security;
@@ -68,6 +69,7 @@ builder
     .Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddExamSphereSwagger();
+builder.Services.AddExamSphereHealthChecks();
 
 var app = builder.Build();
 
@@ -91,6 +93,7 @@ app.UseAuthorization();
 // After authentication, so limits can be counted per logged-in user.
 app.UseRateLimiter();
 
+app.MapExamSphereHealthChecks();
 app.MapControllers();
 
 await app.RunAsync();

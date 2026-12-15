@@ -76,6 +76,29 @@ Validation error (400) lists the invalid fields:
 | 429    | Too many login attempts or camera clip uploads                                                 |
 | 500    | Unexpected error (logged on the server; no internal details are returned)                      |
 
+## Health checks
+
+For a load balancer or container platform. They are outside `/api`, anonymous and never rate limited.
+
+| Method | Path            | Checks                              | Status                      |
+| ------ | --------------- | ----------------------------------- | --------------------------- |
+| GET    | `/health/live`  | Nothing but the process itself      | `200`                       |
+| GET    | `/health/ready` | PostgreSQL accepts a new connection | `200`, `503` when unhealthy |
+
+`GET http://localhost:5080/health/ready` → `200 OK`
+
+```json
+{
+  "status": "Healthy",
+  "totalDurationMs": 4.6,
+  "checks": [{ "name": "database", "status": "Healthy", "durationMs": 4.1 }]
+}
+```
+
+Liveness checks no dependency, so a database outage takes instances out of rotation (readiness `503`) instead of
+getting them restarted. The database check gives up after 3 seconds. The body never contains exception messages or
+connection details.
+
 ---
 
 ## Auth
