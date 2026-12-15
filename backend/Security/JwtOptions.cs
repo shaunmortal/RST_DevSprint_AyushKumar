@@ -25,6 +25,14 @@ public sealed class JwtOptions
             );
         }
 
+        // The .env.example files ship "<paste-a-random-secret-...>", which is long enough but public.
+        if (secret.StartsWith('<') && secret.EndsWith('>'))
+        {
+            throw new InvalidOperationException(
+                "JWT_SECRET is still the .env.example placeholder; generate one with: openssl rand -base64 48"
+            );
+        }
+
         return new JwtOptions { SigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)) };
     }
 }
