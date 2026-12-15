@@ -1,15 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { Badge, EmptyState, ErrorAlert, Loading, Modal, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
-import { enterFullscreen } from "../hooks/useExamMonitor.js";
-import { formatDateTime } from "../utils/format.js";
+import { CAMERA_HELP, requestCameraPermission } from "../hooks/useCameraRecorder.js";
+import {
+  enterFullscreen,
+  FULLSCREEN_SUPPORTED,
+  FULLSCREEN_UNSUPPORTED,
+} from "../hooks/useExamMonitor.js";
+import { countLabel, formatDateTime, markingRulesText } from "../utils/format.js";
 import "./student/student.css";
 
 // Exams open at their start time on the server without anyone doing anything;
 // refreshing the list regularly makes the "Start exam" button appear on time.
 const REFRESH_INTERVAL_MS = 30_000;
+
+const NO_CAMERA_CHECK = { checking: false, error: null };
 
 const FINISHED_ATTEMPTS = {
   Submitted: ["Submitted", "success"],
@@ -83,7 +90,9 @@ function ExamCard({ exam, onStart }) {
         <div>
           <dt>Duration</dt>
           <dd>
-            {exam.durationMinutes ? `${exam.durationMinutes} minutes` : "Until the exam ends"}
+            {exam.durationMinutes
+              ? countLabel(exam.durationMinutes, "minute")
+              : "Until the exam ends"}
           </dd>
         </div>
         <div>
@@ -104,7 +113,8 @@ function ExamCard({ exam, onStart }) {
   );
 }
 
-function StartModal({ exam, onCancel, onConfirm }) {
+function StartModal({ exam, consent, onConsentChange, cameraCheck, onCancel, onConfirm }) {
+  const needsConsent = Boolean(exam?.requireCamera) && !consent;
   return (
     <Modal
       open={Boolean(exam)}
@@ -115,8 +125,13 @@ function StartModal({ exam, onCancel, onConfirm }) {
           <button type="button" className="btn" onClick={onCancel}>
             Cancel
           </button>
-          <button type="button" className="btn btn-primary" onClick={onConfirm}>
-            Start exam
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onConfirm}
+            disabled={cameraCheck.checking || needsConsent || !FULLSCREEN_SUPPORTED}
+          >
+            {cameraCheck.checking ? "Checking camera..." : "Start exam"}
           </button>
         </>
       }
@@ -125,7 +140,7 @@ function StartModal({ exam, onCancel, onConfirm }) {
         <div className="stack">
           <p>
             {exam.durationMinutes
-              ? `You will have ${exam.durationMinutes} minutes, but the exam closes at ${formatDateTime(exam.endAtUtc)} at the latest.`
+              ? `You will have ${countLabel(exam.durationMinutes, "minute")}, but the exam closes at ${formatDateTime(exam.endAtUtc)} at the latest.`
               : `You can work until the exam closes at ${formatDateTime(exam.endAtUtc)}.`}
           </p>
           <ul className="rules">
@@ -134,12 +149,58 @@ function StartModal({ exam, onCancel, onConfirm }) {
               even if you close the browser.
             </li>
             <li>Your answers are saved automatically as you go. You can submit only once.</li>
+            <li>{markingRulesText(exam)}</li>
             <li>The exam opens in full screen. Please stay in full screen until you submit.</li>
+            <li>
+              If you leave the exam window or full screen, the paper is blurred until you choose to
+              return. The timer keeps running.
+            </li>
+            <li>
+              If the internet drops, the timer keeps running. Keep the tab open: your answers wait
+              on this device and are sent when the connection returns. Only answers that reach the
+              server before the end count.
+            </li>
+            {exam.requireCamera && (
+              <li>
+                Your webcam is recorded in short video clips (no sound) from start to submit. Only
+                your examiner and admins can watch them, and they never change your marks. Allow the
+                camera when the browser asks; the questions stay hidden while it is off.
+              </li>
+            )}
+            {exam.requireCamera && (
+              <li>
+                Your browser also checks the camera for your face and for a phone: keep your face in
+                view, look at the screen and keep phones away. The checks run on your device and
+                upload no extra pictures. Anything unusual is noted for your examiner to review; it
+                never changes your marks.
+              </li>
+            )}
             <li>
               Tab switches, leaving the window, leaving full screen, and copy, paste or right-click
               attempts are recorded for your examiner to review. They do not change your marks.
             </li>
           </ul>
+          {exam.requireCamera && (
+            <label className="checkbox-item">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(event) => onConsentChange(event.target.checked)}
+              />
+              I agree that my webcam is recorded during this exam.
+            </label>
+          )}
+          {!FULLSCREEN_SUPPORTED && (
+            <div className="alert alert-error" role="alert">
+              {FULLSCREEN_UNSUPPORTED}
+            </div>
+          )}
+          {cameraCheck.error && (
+            <div className="alert alert-error" role="alert">
+              {cameraCheck.error} Your attempt has not started yet, but the exam still closes at{" "}
+              {formatDateTime(exam.endAtUtc)}.
+            </div>
+          )}
         </div>
       )}
     </Modal>
@@ -149,6 +210,11 @@ function StartModal({ exam, onCancel, onConfirm }) {
 export default function MyExamsPage() {
   const { data: exams, error, loading, refreshing, reload } = useApi("/student/exams");
   const [examToStart, setExamToStart] = useState(null);
+  const [consent, setConsent] = useState(false);
+  const [cameraCheck, setCameraCheck] = useState(NO_CAMERA_CHECK);
+  // The Start click whose camera check is running. Cancelling or leaving the page clears it,
+  // so a camera answer that arrives afterwards cannot start the exam.
+  const pendingStartRef = useRef(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -156,9 +222,41 @@ export default function MyExamsPage() {
     return () => clearInterval(timer);
   }, [reload]);
 
-  function startExam() {
+  useEffect(() => {
+    return () => {
+      pendingStartRef.current = null;
+    };
+  }, []);
+
+  function chooseExam(exam) {
+    setConsent(false);
+    setCameraCheck(NO_CAMERA_CHECK);
+    setExamToStart(exam);
+  }
+
+  function cancelStart() {
+    pendingStartRef.current = null;
+    setExamToStart(null);
+  }
+
+  async function startExam() {
+    const exam = examToStart;
     enterFullscreen(); // must happen inside the click; the exam screen keeps the same page
-    navigate(`/my-exams/${examToStart.examId}/take`);
+    if (exam.requireCamera) {
+      // Ask for the camera before the attempt (and its timer) starts.
+      const thisStart = {};
+      pendingStartRef.current = thisStart;
+      setCameraCheck({ checking: true, error: null });
+      const status = await requestCameraPermission();
+      if (pendingStartRef.current !== thisStart) {
+        return; // cancelled, or the page was left, during the check
+      }
+      if (status !== "on") {
+        setCameraCheck({ checking: false, error: CAMERA_HELP[status] });
+        return;
+      }
+    }
+    navigate(`/my-exams/${exam.examId}/take`);
   }
 
   if (loading) {
@@ -183,10 +281,17 @@ export default function MyExamsPage() {
       )}
       <div className="grid-2">
         {exams?.map((exam) => (
-          <ExamCard key={exam.examId} exam={exam} onStart={() => setExamToStart(exam)} />
+          <ExamCard key={exam.examId} exam={exam} onStart={() => chooseExam(exam)} />
         ))}
       </div>
-      <StartModal exam={examToStart} onCancel={() => setExamToStart(null)} onConfirm={startExam} />
+      <StartModal
+        exam={examToStart}
+        consent={consent}
+        onConsentChange={setConsent}
+        cameraCheck={cameraCheck}
+        onCancel={cancelStart}
+        onConfirm={startExam}
+      />
     </>
   );
 }

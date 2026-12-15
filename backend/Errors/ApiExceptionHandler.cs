@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 
 using Npgsql;
@@ -25,6 +23,8 @@ public sealed partial class ApiExceptionHandler(
         var (status, detail) = exception switch
         {
             ApiException api => (api.StatusCode, api.Message),
+            // Raised by the server while reading a request body, e.g. 413 when it is above [RequestSizeLimit].
+            BadHttpRequestException badRequest => (badRequest.StatusCode, badRequest.Message),
             DbUpdateConcurrencyException => (
                 StatusCodes.Status409Conflict,
                 "This record was changed by another request. Refresh and try again."
@@ -51,20 +51,8 @@ public sealed partial class ApiExceptionHandler(
             LogUnhandled(logger, exception, httpContext.Request.Method, httpContext.Request.Path);
         }
 
-        httpContext.Response.StatusCode = status;
-        return await problemDetailsService.TryWriteAsync(
-            new ProblemDetailsContext
-            {
-                HttpContext = httpContext,
-                ProblemDetails = new ProblemDetails
-                {
-                    Status = status,
-                    Title = ReasonPhrases.GetReasonPhrase(status),
-                    Detail = detail,
-                    Extensions = (exception as ApiException)?.Extensions.ToDictionary() ?? [],
-                },
-            }
-        );
+        var extensions = (exception as ApiException)?.Extensions.ToDictionary();
+        return await problemDetailsService.WriteErrorAsync(httpContext, status, detail, extensions);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled error on {Method} {Path}")]

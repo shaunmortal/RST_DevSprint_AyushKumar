@@ -16,7 +16,6 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
 {
     private const int MaxLogsPerRequest = 1000;
 
-    // ponytail: no per-attempt cap on events; a student can only flood their own attempt's log. Add a rate limit if that becomes a problem.
     public async Task RecordAsync(
         int attemptId,
         int studentId,
@@ -28,10 +27,12 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             await db
                 .ExamAttempts.AsNoTracking()
                 .Where(a => a.Id == attemptId && a.StudentId == studentId)
-                .Select(a => new { a.Status })
+                .Select(a => new { a.Status, a.DeadlineUtc })
                 .FirstOrDefaultAsync(cancellationToken)
             ?? throw ApiException.NotFound($"Attempt {attemptId} was not found.");
-        if (attempt.Status != AttemptStatus.InProgress)
+        var now = clock.GetUtcNow().UtcDateTime;
+        // After the deadline the attempt is closed even if the auto-submit tick has not run yet.
+        if (attempt.Status != AttemptStatus.InProgress || now >= attempt.DeadlineUtc)
         {
             throw ApiException.Conflict("Activity can only be recorded while the exam is in progress.");
         }
@@ -44,7 +45,7 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 Details = request.Details?.Trim(),
                 WarningShown = request.WarningShown?.Trim(),
                 DurationSeconds = request.DurationSeconds,
-                RecordedAtUtc = clock.GetUtcNow().UtcDateTime,
+                RecordedAtUtc = now,
                 ClientTimeUtc = request.ClientTime?.UtcDateTime,
             }
         );
@@ -95,7 +96,10 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>Live view of one exam: every assigned student, their progress and event counts.</summary>
+    /// <summary>
+    /// Live view of one exam: every assigned student, their progress, event and camera clip counts, and
+    /// a review priority computed from the event counts.
+    /// </summary>
     public async Task<List<StudentMonitorDto>> ExamMonitorAsync(
         int examId,
         CurrentUser user,
@@ -141,11 +145,27 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 Last = g.Max(l => l.RecordedAtUtc),
             })
             .ToListAsync(cancellationToken);
+        // Counted in the database: the clip videos themselves are never loaded here. The latest receive time,
+        // not the recorded span, tells whether video is still arriving: it is the server's clock, not the device's.
+        var clips = await db
+            .CameraClips.Where(c => c.Attempt.ExaminationId == examId)
+            .GroupBy(c => c.AttemptId)
+            .Select(g => new
+            {
+                AttemptId = g.Key,
+                Count = g.Count(),
+                Last = g.Max(c => c.ReceivedAtUtc),
+            })
+            .ToDictionaryAsync(c => c.AttemptId, cancellationToken);
+        var now = clock.GetUtcNow().UtcDateTime;
 
         return students.ConvertAll(student =>
         {
             var attempt = attempts.GetValueOrDefault(student.StudentId);
             var own = events.Where(e => e.AttemptId == attempt?.Id).ToList();
+            var camera = attempt is null ? null : clips.GetValueOrDefault(attempt.Id);
+            var counts = CountByType(own.Select(e => (e.EventType, e.Count)));
+            var review = IntegrityReview.Assess(counts);
             return new StudentMonitorDto(
                 student.StudentId,
                 student.FullName,
@@ -157,8 +177,13 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 attempt?.SubmittedAtUtc,
                 attempt?.Answered ?? 0,
                 questionCount,
-                CountByType(own.Select(e => (e.EventType, e.Count))),
-                own.Count == 0 ? null : own.Max(e => e.Last)
+                counts,
+                own.Count == 0 ? null : own.Max(e => e.Last),
+                camera?.Count ?? 0,
+                camera?.Last,
+                now,
+                review.Priority,
+                review.Reasons
             );
         });
     }

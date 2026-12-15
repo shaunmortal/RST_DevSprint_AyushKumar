@@ -17,6 +17,7 @@ const DETAILS = {
   Cut: "Tried to cut text.",
   Paste: "Tried to paste text.",
   ContextMenu: "Tried to open the right-click menu.",
+  ConnectionLost: "The device lost its internet connection.",
 };
 
 const WARNINGS = {
@@ -29,9 +30,13 @@ const WARNINGS = {
   ContextMenu: (n) => `Right-click is not allowed during the exam. Attempt recorded (${n}).`,
 };
 
-const NO_EVENTS = Object.fromEntries(Object.keys(WARNINGS).map((type) => [type, 0]));
+// A lost connection is recorded for the examiner but not shown as a warning: the connection
+// banner already explains it, and it is rarely the student's fault.
+const NO_EVENTS = Object.fromEntries(Object.keys(DETAILS).map((type) => [type, 0]));
 
 export const FULLSCREEN_SUPPORTED = Boolean(document.fullscreenEnabled);
+export const FULLSCREEN_UNSUPPORTED =
+  "This browser cannot show the exam in full screen, which is required. Use Chrome, Edge or Firefox on a computer.";
 
 /** Call from a click handler: browsers only allow full screen right after a user action. */
 export function enterFullscreen() {
@@ -50,8 +55,25 @@ export function useIsFullscreen() {
   return useSyncExternalStore(subscribeToFullscreen, () => Boolean(document.fullscreenElement));
 }
 
-/** Sends events in order. Events that fail on the network are kept and retried later. */
-function createActivityReporter(attemptId) {
+function subscribeToConnection(onChange) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
+/** The browser's own view of the network. A save that cannot reach the server is the other sign. */
+export function useIsOnline() {
+  return useSyncExternalStore(subscribeToConnection, () => navigator.onLine);
+}
+
+/**
+ * Sends events to POST /student/attempts/{id}/activity in order. Events that fail on the network
+ * are kept and retried by the next report() or by retry().
+ */
+export function createActivityReporter(attemptId) {
   let queue = [];
   let sending = false;
   let stopped = false;
@@ -92,8 +114,9 @@ function createActivityReporter(attemptId) {
 }
 
 /**
- * Records tab switches, focus loss, full-screen exits and copy/cut/paste/right-click attempts
- * while `enabled`. Leaving the tab or window counts only after more than 2 seconds away.
+ * Records tab switches, focus loss, full-screen exits, copy/cut/paste/right-click attempts and
+ * lost connections while `enabled`. Leaving the tab or window, or losing the connection, counts
+ * only after more than 2 seconds.
  * onWarning({ eventType, message, counts }) receives the exact text shown to the student,
  * which is also stored with the event.
  */
@@ -112,12 +135,15 @@ export function useExamMonitor({ attemptId, enabled, onWarning }) {
     const reporter = createActivityReporter(attemptId);
     let hiddenAt = null;
     let blurredAt = null;
+    let offlineAt = navigator.onLine ? null : Date.now();
 
     const record = (eventType, durationSeconds) => {
       const count = countsRef.current[eventType] + 1;
       countsRef.current = { ...countsRef.current, [eventType]: count };
-      const warningShown = WARNINGS[eventType](count);
-      onWarningRef.current({ eventType, message: warningShown, counts: countsRef.current });
+      const warningShown = WARNINGS[eventType]?.(count) ?? null;
+      if (warningShown) {
+        onWarningRef.current({ eventType, message: warningShown, counts: countsRef.current });
+      }
       reporter.report({
         eventType,
         details: DETAILS[eventType],
@@ -162,13 +188,24 @@ export function useExamMonitor({ attemptId, enabled, onWarning }) {
       event.preventDefault();
       record(BLOCKED_EVENTS[event.type]);
     };
+    const handleOffline = () => {
+      offlineAt ??= Date.now();
+    };
+    const handleOnline = () => {
+      if (offlineAt !== null) {
+        recordIfAway("ConnectionLost", offlineAt);
+        offlineAt = null;
+      }
+      reporter.retry(); // events kept while offline
+    };
 
     const listeners = [
       [document, "visibilitychange", handleVisibilityChange],
       [window, "blur", handleBlur],
       [window, "focus", handleFocus],
       [document, "fullscreenchange", handleFullscreenChange],
-      [window, "online", reporter.retry],
+      [window, "offline", handleOffline],
+      [window, "online", handleOnline],
       ...Object.keys(BLOCKED_EVENTS).map((type) => [document, type, handleBlocked]),
     ];
     for (const [target, type, listener] of listeners) {

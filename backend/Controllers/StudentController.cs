@@ -1,9 +1,12 @@
+using System.ComponentModel.DataAnnotations;
+
 using ExamSphere.Api.Dtos;
 using ExamSphere.Api.Security;
 using ExamSphere.Api.Services;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ExamSphere.Api.Controllers;
 
@@ -14,7 +17,8 @@ namespace ExamSphere.Api.Controllers;
 public sealed class StudentController(
     AttemptService attemptService,
     ResultService resultService,
-    MonitoringService monitoringService
+    MonitoringService monitoringService,
+    CameraClipService cameraClipService
 ) : ControllerBase
 {
     [HttpGet("exams")]
@@ -28,6 +32,7 @@ public sealed class StudentController(
 
     /// <summary>Saves or changes answers. Send selectedOptionId = null to clear an answer.</summary>
     [HttpPut("attempts/{attemptId:int}/answers")]
+    [EnableRateLimiting(RateLimitSetup.AnswerSavesPolicy)]
     public Task<SaveAnswersResponse> SaveAnswers(
         int attemptId,
         SaveAnswersRequest request,
@@ -43,6 +48,7 @@ public sealed class StudentController(
     /// Best-effort review signal only; it never changes marks.
     /// </summary>
     [HttpPost("attempts/{attemptId:int}/activity")]
+    [EnableRateLimiting(RateLimitSetup.ActivityEventsPolicy)]
     public async Task<IActionResult> RecordActivity(
         int attemptId,
         ActivityRequest request,
@@ -51,6 +57,33 @@ public sealed class StudentController(
     {
         await monitoringService.RecordAsync(attemptId, User.GetUserId(), request, cancellationToken);
         return NoContent();
+    }
+
+    /// <summary>
+    /// Uploads one webcam clip. The body is the video itself (video/webm or video/mp4, at most 3 MB).
+    /// Only for exams that require the camera; accepted during the attempt and up to 10 minutes after the
+    /// submit, for clips that arrive late.
+    /// </summary>
+    [HttpPost("attempts/{attemptId:int}/camera-clips")]
+    [RequestSizeLimit(CameraClipRules.MaxClipBytes)]
+    [EnableRateLimiting(RateLimitSetup.CameraClipsPolicy)]
+    public async Task<ActionResult<UploadCameraClipResponse>> UploadCameraClip(
+        int attemptId,
+        [FromQuery, Required] DateTimeOffset? startedAt,
+        [FromQuery, Range(CameraClipRules.MinDurationMs, CameraClipRules.MaxDurationMs)] int durationMs,
+        CancellationToken cancellationToken
+    )
+    {
+        var clip = await cameraClipService.UploadAsync(
+            attemptId,
+            User.GetUserId(),
+            startedAt!.Value,
+            durationMs,
+            Request.ContentType,
+            Request.Body,
+            cancellationToken
+        );
+        return StatusCode(StatusCodes.Status201Created, clip);
     }
 
     /// <summary>The student's own results, for exams whose results are published.</summary>

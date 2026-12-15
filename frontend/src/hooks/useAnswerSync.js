@@ -52,8 +52,14 @@ function createSaveQueue({ attemptId, pending: restored, onStatus, onSaved, onCl
   let timer = null;
   let chain = Promise.resolve();
   let stopped = false;
+  // The last save could not reach the server. Retries and new answers do not prove the
+  // connection is back, so the status stays "offline" until a save succeeds.
+  let unreachable = false;
 
-  const hasPending = () => Object.keys(pending).length > 0;
+  const countPending = () => Object.keys(pending).length;
+  const hasPending = () => countPending() > 0;
+  const report = (status) =>
+    onStatus({ status: unreachable ? "offline" : status, pendingCount: countPending() });
 
   function schedule(delayMs) {
     clearTimeout(timer);
@@ -68,7 +74,8 @@ function createSaveQueue({ attemptId, pending: restored, onStatus, onSaved, onCl
       onClosed(error);
       return;
     }
-    onStatus(error.status === 0 ? "offline" : "failed");
+    unreachable = error.status === 0;
+    report(unreachable ? "offline" : "failed");
     schedule(RETRY_DELAY_MS);
   }
 
@@ -81,7 +88,7 @@ function createSaveQueue({ attemptId, pending: restored, onStatus, onSaved, onCl
     if (stopped || answers.length === 0) {
       return;
     }
-    onStatus("saving");
+    report("saving");
     try {
       const response = await api(`/student/attempts/${attemptId}/answers`, {
         method: "PUT",
@@ -90,13 +97,14 @@ function createSaveQueue({ attemptId, pending: restored, onStatus, onSaved, onCl
       if (stopped) {
         return;
       }
+      unreachable = false;
       // Keep only the answers that were changed again while this request was running.
       pending = Object.fromEntries(
         Object.entries(pending).filter(([questionId, value]) => batch[questionId] !== value),
       );
       writeBackup(attemptId, pending);
       onSaved(response);
-      onStatus(hasPending() ? "pending" : "saved");
+      report(hasPending() ? "pending" : "saved");
     } catch (error) {
       if (!stopped) {
         handleFailure(error);
@@ -117,11 +125,11 @@ function createSaveQueue({ attemptId, pending: restored, onStatus, onSaved, onCl
       }
       pending = { ...pending, [questionId]: optionId };
       writeBackup(attemptId, pending);
-      onStatus("pending");
+      report("pending");
       schedule(SAVE_DELAY_MS);
     },
     flush,
-    hasPending,
+    countPending,
     retry() {
       if (!stopped && hasPending()) {
         schedule(0);
@@ -139,7 +147,9 @@ function createSaveQueue({ attemptId, pending: restored, onStatus, onSaved, onCl
  * debounced batch; failures are retried every few seconds and when the connection comes back.
  * After a refresh, answers that never reached the server are restored from the device and sent.
  *
- * status: "saved" | "pending" | "saving" | "offline" | "failed".
+ * status: "saved" | "pending" | "saving" | "offline" | "failed" ("offline" lasts until a save
+ * reaches the server again); pendingCount: answers kept on this device that the server has not
+ * confirmed yet.
  * onClosed(error) runs when the server refuses answers because the attempt is finished (409).
  */
 export function useAnswerSync({ attemptId, questions, onSaved, onClosed }) {
@@ -147,7 +157,10 @@ export function useAnswerSync({ attemptId, questions, onSaved, onClosed }) {
     ...Object.fromEntries(questions.map((q) => [q.questionId, q.selectedOptionId])),
     ...readBackup(attemptId, questions),
   }));
-  const [status, setStatus] = useState("saved");
+  const [saveState, setSaveState] = useState(() => ({
+    status: "saved",
+    pendingCount: Object.keys(readBackup(attemptId, questions)).length,
+  }));
   const queueRef = useRef(null);
   const callbacksRef = useRef({ onSaved, onClosed });
 
@@ -159,7 +172,7 @@ export function useAnswerSync({ attemptId, questions, onSaved, onClosed }) {
     const queue = createSaveQueue({
       attemptId,
       pending: readBackup(attemptId, questions),
-      onStatus: setStatus,
+      onStatus: setSaveState,
       onSaved: (response) => callbacksRef.current.onSaved(response),
       onClosed: (error) => callbacksRef.current.onClosed(error),
     });
@@ -179,7 +192,8 @@ export function useAnswerSync({ attemptId, questions, onSaved, onClosed }) {
 
   /** Sends pending answers now; resolves when that save has finished (or failed). */
   const flush = useCallback(() => queueRef.current?.flush(), []);
-  const hasPending = useCallback(() => queueRef.current?.hasPending() ?? false, []);
+  /** Answers not confirmed by the server yet, counted right now (not at the last render). */
+  const countPending = useCallback(() => queueRef.current?.countPending() ?? 0, []);
 
   /** The attempt is finished: stop saving and forget this device's backup. */
   const discard = useCallback(() => {
@@ -187,5 +201,5 @@ export function useAnswerSync({ attemptId, questions, onSaved, onClosed }) {
     localStorage.removeItem(backupKey(attemptId));
   }, [attemptId]);
 
-  return { answers, status, selectAnswer, flush, hasPending, discard };
+  return { answers, ...saveState, selectAnswer, flush, countPending, discard };
 }

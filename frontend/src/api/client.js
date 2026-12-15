@@ -41,15 +41,15 @@ function problemMessage(problem, status) {
 }
 
 /**
- * Sends a request with the JWT. A FormData body is sent as multipart/form-data, anything else as JSON.
- * Returns the response, or throws ApiError if the request failed.
+ * Sends a request with the JWT. A FormData body is sent as multipart/form-data, a Blob (e.g. a camera clip) as is
+ * with its own type, anything else as JSON. Returns the response, or throws ApiError if the request failed.
  */
-async function send(path, { method = "GET", body, signal } = {}) {
+async function send(path, { method = "GET", body, signal, accept = "application/json" } = {}) {
   const token = getToken();
-  const headers = { Accept: "application/json" };
-  const isForm = body instanceof FormData;
-  if (body !== undefined && !isForm) {
-    headers["Content-Type"] = "application/json";
+  const headers = { Accept: accept };
+  const isRaw = body instanceof FormData || body instanceof Blob;
+  if (body !== undefined && !(body instanceof FormData)) {
+    headers["Content-Type"] = body instanceof Blob ? body.type : "application/json";
   }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -60,7 +60,7 @@ async function send(path, { method = "GET", body, signal } = {}) {
     response = await fetch(`${API_URL}/api${path}`, {
       method,
       headers,
-      body: body === undefined || isForm ? body : JSON.stringify(body),
+      body: body === undefined || isRaw ? body : JSON.stringify(body),
       signal,
     });
   } catch (error) {
@@ -82,11 +82,16 @@ async function send(path, { method = "GET", body, signal } = {}) {
 
 /**
  * Calls the API. `path` starts after /api, e.g. api("/exams").
+ * With `responseType: "blob"` a successful response is returned as a Blob (e.g. a video).
  * Throws ApiError with a user-friendly message; status 0 means the server could not be reached.
  */
-export async function api(path, options) {
-  const response = await send(path, options);
-  return response.status === 204 ? null : response.json().catch(() => null);
+export async function api(path, { responseType = "json", ...options } = {}) {
+  const accept = responseType === "blob" ? "*/*" : "application/json";
+  const response = await send(path, { ...options, accept });
+  if (response.status === 204) {
+    return null;
+  }
+  return responseType === "blob" ? response.blob() : response.json().catch(() => null);
 }
 
 /** `attachment; filename=a.csv; filename*=UTF-8''a.csv` → "a.csv" (the encoded name wins). */

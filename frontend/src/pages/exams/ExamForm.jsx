@@ -60,6 +60,25 @@ export default function ExamForm({ exam, subjects, students }) {
     };
   }
 
+  function penaltyField(name, label) {
+    return (
+      <div className="field">
+        <label htmlFor={`exam-${name}`}>{label}</label>
+        <input
+          {...fieldProps(name)}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={100}
+          step={1}
+          value={values[name]}
+          onChange={(event) => setField(name, event.target.value)}
+        />
+        <FieldError name={name} errors={errors} />
+      </div>
+    );
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     const found = validateExam(values, totalMarks, Date.now());
@@ -179,6 +198,25 @@ export default function ExamForm({ exam, subjects, students }) {
       </section>
 
       <section className="card form">
+        <h2>Proctoring</h2>
+        <label className="checkbox-item">
+          <input
+            type="checkbox"
+            checked={values.requireCamera}
+            onChange={(event) => setField("requireCamera", event.target.checked)}
+          />
+          <span>
+            Record the student's webcam during the exam
+            <span className="hint">
+              {" "}
+              — students must allow the camera before they can see the questions, and you can watch
+              the clips in the live monitor.
+            </span>
+          </span>
+        </label>
+      </section>
+
+      <section className="card form">
         <div className="card-header">
           <h2>Questions</h2>
           <span className="muted">
@@ -197,23 +235,30 @@ export default function ExamForm({ exam, subjects, students }) {
           />
           <FieldError name="questionIds" errors={errors} />
         </fieldset>
-        <div className="field passing-field">
-          <label htmlFor="exam-passingMarks">Passing marks</label>
-          <input
-            {...fieldProps("passingMarks", true)}
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={totalMarks}
-            step={1}
-            value={values.passingMarks}
-            onChange={(event) => setField("passingMarks", event.target.value)}
-          />
-          <span id="exam-passingMarks-hint" className="hint">
-            Out of {totalMarks} total marks (the sum of the selected questions).
-          </span>
-          <FieldError name="passingMarks" errors={errors} />
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="exam-passingMarks">Passing marks</label>
+            <input
+              {...fieldProps("passingMarks", true)}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={totalMarks}
+              step={1}
+              value={values.passingMarks}
+              onChange={(event) => setField("passingMarks", event.target.value)}
+            />
+            <span id="exam-passingMarks-hint" className="hint">
+              Out of {totalMarks} total marks (the sum of the selected questions).
+            </span>
+            <FieldError name="passingMarks" errors={errors} />
+          </div>
+          {penaltyField("wrongAnswerPenalty", "Marks lost per wrong answer")}
+          {penaltyField("unansweredPenalty", "Marks lost per unanswered question")}
         </div>
+        <p className="hint">
+          Leave both at 0 for no negative marking. The total never goes below 0.
+        </p>
       </section>
 
       <section className="card form">

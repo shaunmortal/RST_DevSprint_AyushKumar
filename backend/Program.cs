@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Data;
+using ExamSphere.Api.Diagnostics;
 using ExamSphere.Api.Errors;
 using ExamSphere.Api.Models;
 using ExamSphere.Api.Security;
@@ -43,6 +44,7 @@ builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 
 // Security
 builder.Services.AddExamSphereAuthentication(JwtOptions.FromConfiguration(builder.Configuration));
+builder.Services.AddExamSphereRateLimits();
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
         policy
@@ -66,6 +68,7 @@ builder.Services.AddScoped<ResultService>();
 builder.Services.AddScoped<AttemptFinalizer>();
 builder.Services.AddScoped<AttemptService>();
 builder.Services.AddScoped<MonitoringService>();
+builder.Services.AddScoped<CameraClipService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
 
@@ -76,10 +79,16 @@ builder
     .Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddExamSphereSwagger();
+builder.Services.AddExamSphereHealthChecks();
 
 var app = builder.Build();
 
+app.UseSecurityHeaders();
+// Outside the exception handler, so the line shows the final status code of errors too.
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseExceptionHandler();
+// Empty error responses (401, 403, unknown routes) also become ProblemDetails with a traceId.
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
@@ -94,10 +103,12 @@ else
 }
 
 app.UseCors();
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+// After authentication, so limits can be counted per logged-in user.
+app.UseRateLimiter();
 
+app.MapExamSphereHealthChecks();
 app.MapControllers();
 
 await app.RunAsync();

@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<StudentAnswer> StudentAnswers => Set<StudentAnswer>();
     public DbSet<ExamResult> ExamResults => Set<ExamResult>();
     public DbSet<ExamActivityLog> ExamActivityLogs => Set<ExamActivityLog>();
+    public DbSet<CameraClip> CameraClips => Set<CameraClip>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -123,6 +124,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(l => l.AttemptId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(l => new { l.AttemptId, l.RecordedAtUtc });
+        });
+
+        modelBuilder.Entity<CameraClip>(entity =>
+        {
+            entity
+                .HasOne(c => c.Attempt)
+                .WithMany()
+                .HasForeignKey(c => c.AttemptId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // Clips are listed per attempt in recording order.
+            entity.HasIndex(c => new { c.AttemptId, c.RecordedFromUtc });
         });
     }
 }

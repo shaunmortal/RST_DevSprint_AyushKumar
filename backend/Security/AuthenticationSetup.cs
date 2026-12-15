@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Claims;
-using System.Threading.RateLimiting;
 
 using ExamSphere.Api.Data;
 
@@ -12,10 +11,7 @@ namespace ExamSphere.Api.Security;
 
 public static class AuthenticationSetup
 {
-    public const string LoginRateLimitPolicy = "login";
-    private const int LoginAttemptsPerMinute = 10;
-
-    /// <summary>JWT bearer authentication, role authorization and a brute-force limit on login.</summary>
+    /// <summary>JWT bearer authentication and role authorization.</summary>
     public static IServiceCollection AddExamSphereAuthentication(this IServiceCollection services, JwtOptions jwt)
     {
         services.AddSingleton(jwt);
@@ -37,23 +33,6 @@ public static class AuthenticationSetup
                 options.Events = new JwtBearerEvents { OnTokenValidated = RejectInactiveOrChangedUsersAsync };
             });
         services.AddAuthorization();
-
-        services.AddRateLimiter(limiter =>
-        {
-            limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            limiter.AddPolicy(
-                LoginRateLimitPolicy,
-                context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                        _ => new FixedWindowRateLimiterOptions
-                        {
-                            PermitLimit = LoginAttemptsPerMinute,
-                            Window = TimeSpan.FromMinutes(1),
-                        }
-                    )
-            );
-        });
 
         return services;
     }
