@@ -57,6 +57,7 @@ public sealed record AttemptDto(
     DateTime DeadlineUtc,
     DateTime ServerNowUtc,
     bool RequireCamera,
+    int WrongAnswerPenalty,
     int UnansweredPenalty,
     IReadOnlyList<AttemptQuestionDto> Questions
 );

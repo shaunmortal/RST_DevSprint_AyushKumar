@@ -288,6 +288,7 @@ public sealed class AttemptService(
             attempt.DeadlineUtc,
             Now,
             exam.RequireCamera,
+            exam.WrongAnswerPenalty,
             exam.UnansweredPenalty,
             paper
                 .Select((q, index) =>

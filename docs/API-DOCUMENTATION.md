@@ -304,6 +304,7 @@ results work as before, and staff views keep the examiner's order.
   "deadlineUtc": "2026-12-15T07:05:33.758Z",
   "serverNowUtc": "2026-12-15T06:35:33.811Z",
   "requireCamera": true,
+  "wrongAnswerPenalty": 1,
   "unansweredPenalty": 0,
   "questions": [
     {
@@ -327,6 +328,7 @@ results work as before, and staff views keep the examiner's order.
 - Options never include the correct answer.
 - `deadlineUtc` = earlier of (start + duration) and the exam's end time, calculated by the server.
 - `serverNowUtc` lets the browser correct its countdown for a wrong device clock.
+- `wrongAnswerPenalty` and `unansweredPenalty` let the exam screen show the negative marking next to each question.
 - `selectedOptionId` and `markedForReview` are the student's saved answer and review mark, so a refresh shows them again.
 - Questions and options come in this student's order (shuffled when the exam has `shuffleQuestions` or
   `shuffleOptions`); `displayOrder` is the question's position on the student's paper. Every resume returns the same
