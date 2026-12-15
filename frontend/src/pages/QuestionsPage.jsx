@@ -5,6 +5,7 @@ import { useAuth } from "../auth/authContext.js";
 import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { QuestionFormModal } from "./admin/QuestionFormModal.jsx";
+import { QuestionImportModal } from "./admin/QuestionImportModal.jsx";
 import { ConfirmModal } from "./admin/forms.jsx";
 import { DIFFICULTIES, OPTION_LETTERS, withQuery } from "./admin/helpers.js";
 import { DIFFICULTY_TONES } from "./exams/labels.js";
@@ -105,8 +106,10 @@ export default function QuestionsPage() {
   // Examiners manage their own questions; admins get a read-only view of every question.
   const canEdit = user.role === "Examiner";
   const [filters, setFilters] = useState({ subjectId: "", difficulty: "", search: "" });
-  // null = closed, { mode: "form", question } = create (question null) or edit, { mode: "delete", question }
+  // null = closed, { mode: "form", question } = create (question null) or edit, { mode: "delete", question },
+  // { mode: "import" } = CSV import
   const [dialog, setDialog] = useState(null);
+  const [notice, setNotice] = useState(null);
   const subjects = useApi("/subjects");
   const { data: questions, error, loading, reload } = useApi(withQuery("/questions", filters));
 
@@ -115,6 +118,10 @@ export default function QuestionsPage() {
   function handleSaved() {
     setDialog(null);
     reload();
+  }
+  function handleImported(count) {
+    setNotice(`Imported ${count} ${count === 1 ? "question" : "questions"}.`);
+    handleSaved();
   }
 
   return (
@@ -128,15 +135,22 @@ export default function QuestionsPage() {
         }
       >
         {canEdit && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setDialog({ mode: "form", question: null })}
-          >
-            New question
-          </button>
+          <>
+            <button type="button" className="btn" onClick={() => setDialog({ mode: "import" })}>
+              Import from CSV
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setDialog({ mode: "form", question: null })}
+            >
+              New question
+            </button>
+          </>
         )}
       </PageHeader>
+
+      <div aria-live="polite">{notice && <p className="alert alert-success">{notice}</p>}</div>
 
       <Filters
         subjects={subjects.data ?? []}
@@ -194,6 +208,9 @@ export default function QuestionsPage() {
           onClose={close}
           onSaved={handleSaved}
         />
+      )}
+      {dialog?.mode === "import" && (
+        <QuestionImportModal onClose={close} onImported={handleImported} />
       )}
       {dialog?.mode === "delete" && (
         <ConfirmModal

@@ -28,8 +28,8 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 
 | Role         | What they can do                                                                                                                                                                                                                                                                                                           |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs                                                                                                                                                              |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams (optionally with webcam recording) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results · activity logs                                   |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs (CSV export)                                                                                                                                                 |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty, CSV import) · create and schedule exams (optionally with webcam recording) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results and activity logs (CSV export)        |
 | **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · compulsory full screen · AI face and phone check on camera exams · paper blurred while away from the exam · keeps working through internet cuts · submit with confirmation · see published results |
 
 ## 2. Demo credentials
@@ -115,12 +115,12 @@ per IP; answer saves, activity events and camera clips have per-student limits. 
 | Auth       | `POST /api/auth/login`, `GET /api/auth/me`                                                                                                                                                              | Anonymous / any              |
 | Users      | `GET/POST /api/users`, `GET/PUT /api/users/{id}`, `PATCH /api/users/{id}/status`                                                                                                                        | Admin                        |
 | Subjects   | `GET/POST /api/subjects`, `PUT /api/subjects/{id}`, `DELETE /api/subjects/{id}` (admin)                                                                                                                 | Admin, Examiner              |
-| Questions  | `GET/POST /api/questions`, `GET/PUT/DELETE /api/questions/{id}`                                                                                                                                         | Examiner (own), Admin (view) |
+| Questions  | `GET/POST /api/questions`, `GET/PUT/DELETE /api/questions/{id}`, `POST /api/questions/import` (CSV), `GET /api/questions/import/template`                                                               | Examiner (own), Admin (view) |
 | Exams      | `GET/POST /api/exams`, `GET/PUT/DELETE /api/exams/{id}`, `PUT /api/exams/{id}/students`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/results-publish`, `GET /api/exams/assignable-students` | Examiner (own), Admin (all)  |
 | Attempts   | `GET /api/student/exams`, `POST /api/student/exams/{examId}/attempt` (start or resume), `POST /api/student/attempts/{id}/submit`                                                                        | Student                      |
 | Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                | Student                      |
-| Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`                                                                                                                                 | Student / Examiner, Admin    |
-| Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                                                                      | Student / Examiner, Admin    |
+| Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`, `GET /api/results/export?examId=` (CSV)                                                                                        | Student / Examiner, Admin    |
+| Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/logs/export` (CSV), `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                             | Student / Examiner, Admin    |
 | Webcam     | `POST /api/student/attempts/{id}/camera-clips`, `GET /api/monitoring/attempts/{id}/camera-clips`, `GET /api/monitoring/camera-clips/{clipId}`                                                           | Student / Examiner, Admin    |
 | Health     | `GET /health/live` (process up), `GET /health/ready` (database reachable, `503` if not)                                                                                                                 | Anonymous                    |
 
@@ -254,6 +254,8 @@ optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations
 | Webcam recording (extra, per exam)                        | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips → `POST /student/attempts/{id}/camera-clips`; examiners watch them in the live monitor                           |
 | AI face and phone checks (extra, camera exams)            | `frontend/src/proctoring/` (MediaPipe in the browser) + `useFaceMonitor.js` → activity events; `IntegrityReview.cs` ranks students for review                                      |
 | Watermark, tamper guard, no printing (extra)              | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                         |
+| CSV question import: same rules, all or nothing           | `QuestionImportService` checks every row with `QuestionService.FindProblems`; one `SaveChanges`; tested in `QuestionImportTests.cs`                                                |
+| CSV exports that open safely in Excel                     | `backend/Services/Csv`: RFC 4180 quoting, UTF-8 BOM, `'` before cells starting with `=` `+` `-` `@`; tested in `CsvWriterTests.cs`                                                 |
 | Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                                                       |
 | Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                                                           |
 | Security headers                                          | `backend/Security/SecurityHeaders.cs`: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` on every response, strict CSP on `/api`                                  |
@@ -354,9 +356,9 @@ checked locally with the same commands:
   way (not run)
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face check rules), `vite build`
 
-`dotnet test` runs **97 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
-camera clip rules, review priority, activity event validation, rate limits, security headers, request logging, `.env`
-parsing) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). `npm test` in `frontend/` runs
+`dotnet test` runs **156 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
+camera clip rules, review priority, activity event validation, CSV reading, writing and question import, rate limits,
+security headers, request logging, `.env` parsing) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). `npm test` in `frontend/` runs
 **24 tests** for the face check rules.
 
 The integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
@@ -385,7 +387,7 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
 
 - Question types beyond single-answer MCQ (multiple answers, numeric, descriptive with manual grading).
 - Question shuffling per student and random question pools.
-- Student groups/batches for bulk assignment; CSV import of users and questions.
+- Student groups/batches for bulk assignment; CSV import of users.
 - Real-time live monitor with SignalR instead of polling.
 - AI proctoring: run the detectors in a Web Worker, serve the model files from the app's own server, and recalibrate
   the head pose during long exams.

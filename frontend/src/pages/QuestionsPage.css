@@ -72,3 +72,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Problems of a rejected CSV import: scrolls so the dialog buttons stay in view. */
+.import-errors {
+  max-height: 16rem;
+  overflow-y: auto;
+}

@@ -64,8 +64,11 @@ limiter runs after authentication so it can count requests per student.
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
   Objects owned by someone else return **404**, so their existence is not revealed.
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
+  The CSV question import checks every row with the same rules (`QuestionService.FindProblems`, which applies the
+  `QuestionRequest` attributes through `RequestValidation`).
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409/422), concurrency conflicts and PostgreSQL unique or
-  foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
+  foreign-key violations (409) and text with a null character, which PostgreSQL cannot store (400), to ProblemDetails.
+  Unexpected errors are logged and return a generic 500 without internals.
   `UseStatusCodePages` turns empty error responses (401, 403, unknown routes) into ProblemDetails as well, so every
   error carries a `traceId`.
 - **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
@@ -201,7 +204,7 @@ events, and are sent when the connection returns.
 - A question used in an exam cannot be deleted or change its marks; once students attempted an exam with it, it cannot be edited.
 - An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
 
-### 8. Tested against a real database
+### 9. Tested against a real database
 
 Besides the unit tests for the pure rules, `tests/ExamSphere.Api.Tests/Integration` runs the real API in memory
 (`WebApplicationFactory<Program>`) and calls it over HTTP like the frontend does. Each test run creates its own
@@ -211,6 +214,13 @@ row version, unique indexes and `timestamptz`. The server's `TimeProvider` is re
 10:00-11:00 exam runs in seconds. Only `GetUtcNow` is replaced, so the auto-submit timer still ticks in real time, and
 tokens are still issued on the real clock because JwtBearer checks their lifetime against it. Each test creates its
 own subject, questions and exam through the API, and the tests run one at a time because they share the clock.
+
+### 10. CSV import is all or nothing
+
+`POST /api/questions/import` reads the whole file first, checks every row with the rules of a single question and
+reports each problem with its line number. Only a file without problems is saved, with one `SaveChanges` call, which
+runs in one transaction. A failed import leaves the question bank unchanged, so the corrected file can simply be
+uploaded again.
 
 ## Design patterns used
 
@@ -238,6 +248,9 @@ own subject, questions and exam through the API, and the tests run one at a time
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
+- Uploads are limited to 1 MB (`[RequestSizeLimit]`), must be `.csv` files with valid UTF-8 and at most 500 questions.
+- CSV exports put a `'` in front of cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return, so text
+  entered by users (for example activity details sent by the browser) cannot run as a spreadsheet formula.
 - Security headers on every response, error responses included (`SecurityHeaders`): `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. Responses under `/api` also get
   `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, which a JSON API never needs to relax; Swagger UI
@@ -261,15 +274,15 @@ own subject, questions and exam through the API, and the tests run one at a time
 
 ## Frontend structure
 
-| Folder / file         | Purpose                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, ProblemDetails → readable errors, offline message   |
-| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                          |
-| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)      |
-| `src/hooks/`          | `useApi` data loading and exam hooks (monitoring, face checks, answer sync, countdown) |
-| `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests  |
-| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`   |
-| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                      |
+| Folder / file         | Purpose                                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message |
+| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                    |
+| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                |
+| `src/hooks/`          | `useApi` data loading and exam hooks (monitoring, face checks, answer sync, countdown)                           |
+| `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests                            |
+| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                             |
+| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                                                |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.
