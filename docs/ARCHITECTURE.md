@@ -50,8 +50,9 @@ All services are registered with **dependency injection** in `Program.cs` (scope
 
 ## Request pipeline
 
-`UseExceptionHandler` → (Development: Swagger) → `UseCors` → `UseAuthentication` → `UseAuthorization` → `UseRateLimiter` →
-controllers and health endpoints. The rate limiter runs after authentication so it can count requests per student.
+`UseSecurityHeaders` → `UseExceptionHandler` → (Development: Swagger) → `UseCors` → `UseAuthentication` →
+`UseAuthorization` → `UseRateLimiter` → controllers and health endpoints. The rate limiter runs after authentication so
+it can count requests per student.
 
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
   the token is also checked against the database, so a **deactivated user or a changed role is rejected immediately**,
@@ -180,6 +181,10 @@ this can stop a determined student with a second device; it raises the effort an
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
+- Security headers on every response, error responses included (`SecurityHeaders`): `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. Responses under `/api` also get
+  `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, which a JSON API never needs to relax; Swagger UI
+  is outside `/api`, so its scripts and styles still load.
 - HTTPS redirection and HSTS outside Development.
 
 ## Operations

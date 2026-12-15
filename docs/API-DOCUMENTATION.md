@@ -6,6 +6,8 @@ Postman collection: [`docs/postman/ExamSphere.postman_collection.json`](postman/
 
 All requests and responses use JSON. Enum values are sent as text (`"Student"`, `"Easy"`, `"TabHidden"`).
 All times are ISO 8601 in **UTC** (`...Z`); requests may use any offset (`2026-12-16T10:00:00+05:30`).
+Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`;
+responses under `/api` also carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 
 ## Authentication flow
 

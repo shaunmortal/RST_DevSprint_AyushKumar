@@ -74,6 +74,7 @@ builder.Services.AddExamSphereHealthChecks();
 
 var app = builder.Build();
 
+app.UseSecurityHeaders();
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
