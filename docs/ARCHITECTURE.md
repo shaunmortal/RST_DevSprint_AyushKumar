@@ -1,0 +1,163 @@
+# Architecture
+
+## System overview
+
+```mermaid
+flowchart LR
+    subgraph Browser["Browser (React 19 + Vite)"]
+        UI["Pages per role<br/>Admin · Examiner · Student"]
+        Monitor["useExamMonitor<br/>visibility · focus · fullscreen · clipboard"]
+        Backup["Answer backup<br/>(localStorage)"]
+    end
+
+    subgraph Api["ASP.NET Core 10 Web API"]
+        MW["Middleware<br/>errors → ProblemDetails · CORS · rate limit · JWT"]
+        Ctrl["Controllers<br/>(thin, DTOs in/out)"]
+        Svc["Services<br/>business rules"]
+        Auto["AutoSubmitService<br/>(BackgroundService, every 5 s)"]
+        Db["AppDbContext<br/>(EF Core)"]
+    end
+
+    PG[("PostgreSQL")]
+
+    UI -- "HTTPS JSON + Bearer JWT" --> MW --> Ctrl --> Svc --> Db --> PG
+    Monitor -- "activity events" --> MW
+    Backup -. "re-sync after refresh / offline" .-> MW
+    Auto --> Db
+```
+
+- **Frontend** (`frontend/`): a React single-page app. It only displays data and collects input; every rule is checked again on the server.
+- **Backend** (`backend/`): a layered ASP.NET Core Web API. It owns authentication, authorization, scheduling, timing, evaluation and logging.
+- **Database**: PostgreSQL, accessed only through Entity Framework Core. The schema is created by migrations (see [ER-DIAGRAM.md](ER-DIAGRAM.md)).
+
+## Backend layers
+
+| Layer         | Folder                       | Responsibility                                                                                     |
+| ------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| Controllers   | `backend/Controllers`        | Routing, `[Authorize(Roles = ...)]`, model validation, HTTP status codes. No business logic.       |
+| DTOs          | `backend/Dtos`               | Request/response records with validation attributes. Entities are never returned directly.         |
+| Services      | `backend/Services`           | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.          |
+| Data access   | `backend/Data`               | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                   |
+| Models        | `backend/Models`             | EF Core entities and enums.                                                                        |
+| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, login rate limit.                |
+| Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
+| Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
+| Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests for the pure rules (scoring, scheduling, `.env` parsing).                              |
+
+All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
+**asynchronous** and receives the request's `CancellationToken`.
+
+## Request pipeline
+
+`UseExceptionHandler` → (Development: Swagger) → `UseCors` → `UseRateLimiter` → `UseAuthentication` → `UseAuthorization` → controllers.
+
+- **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
+  the token is also checked against the database, so a **deactivated user or a changed role is rejected immediately**,
+  even with a token that has not expired yet.
+- **Authorization**: role-based (`Admin`, `Examiner`, `Student`) on every controller, plus **ownership checks in the
+  services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
+  Objects owned by someone else return **404**, so their existence is not revealed.
+- **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
+- **Errors**: one handler maps `ApiException` (400/401/403/404/409), concurrency conflicts and PostgreSQL unique or
+  foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
+- **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that).
+
+## Key design decisions
+
+### 1. The server clock is the only clock
+
+The browser's clock can be wrong or changed by the student, so it is never trusted:
+
+- An exam can only be **started** between `StartAtUtc` and `EndAtUtc` (checked in `AttemptService`).
+- The attempt **deadline is stored** when it starts: `min(start + duration, exam end)` (`ExamSchedule.AttemptDeadline`).
+- Every save and submit checks the deadline again on the server.
+- The React countdown uses `serverNowUtc` from the API to correct for a wrong device clock. It is **display only**.
+
+### 2. Automatic submission without the browser
+
+`AutoSubmitService` is a `BackgroundService` that runs every 5 seconds and finalizes every in-progress attempt whose
+deadline has passed. A student who closes the tab, loses the network or refreshes still gets the attempt submitted at
+exactly `DeadlineUtc`, and unanswered questions are scored as zero. If a request reaches the API after the deadline but
+before the next tick, the attempt is finalized immediately on that request.
+
+### 3. No double submission, no double result
+
+Saving an answer, a manual submit and the automatic submit can happen at the same moment. Each of them opens a
+transaction and locks the attempt row first (`SELECT ... FOR UPDATE` in `AttemptFinalizer.LockAsync`), then re-checks
+the status. So the operations run one after another, and a submitted attempt can never be changed again. As extra safety
+nets, `ExamAttempts` has a row-version (`xmin`) concurrency token, `ExamResults.AttemptId` is unique and
+`(ExaminationId, StudentId)` is unique, so a student has exactly one attempt and one result per exam.
+
+### 4. Answers are saved continuously and survive refresh
+
+Each answer is written to `localStorage` first and then sent to the API in small batches. After a refresh or a network
+drop, the exam page loads the server copy and re-sends anything still pending, so no answer is lost. Starting an exam
+that is already in progress simply resumes it.
+
+### 5. Correct answers never leave the server for students
+
+Students only get `AttemptDto` / `AttemptOptionDto`, which have no `IsCorrect` field. The question bank endpoints are
+restricted to admins and examiners.
+
+### 6. Browser monitoring is a review signal, not proof
+
+Tab switches (Page Visibility API), focus loss (blur/focus), full-screen exits (Fullscreen API) and
+copy/cut/paste/right-click are recorded with the warning shown to the student, the server time and the browser time.
+Short tab switches (under 2 seconds) are ignored to reduce noise. These events **never change marks** and the app does
+not claim to prevent cheating; examiners see them in the live monitor, the activity log and the dashboard.
+
+### 7. Editing rules that protect results
+
+- Question options are updated **in place**, so saved answers keep pointing to the same option ids.
+- A question used in an exam cannot be deleted or change its marks; once students attempted an exam with it, it cannot be edited.
+- An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
+
+## Design patterns used
+
+| Pattern                          | Where                                                                                    |
+| -------------------------------- | ---------------------------------------------------------------------------------------- |
+| Layered architecture             | Controllers → Services → `AppDbContext`                                                  |
+| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                           |
+| DTO pattern                      | `backend/Dtos` (records), mapping in services                                            |
+| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes |
+| Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`)                              |
+| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                          |
+| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                             |
+| Pure functions for rules         | `Scoring`, `ExamSchedule` (no database, unit tested)                                     |
+| Injected clock                   | `TimeProvider` so time-based logic is testable                                           |
+| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`                                     |
+
+## Security measures
+
+- Passwords hashed with PBKDF2 (`PasswordHasher<User>`); hashes are never returned by the API.
+- Same error message for unknown email and wrong password; login rate limit.
+- JWT secret is read from the environment and must be at least 32 characters; the app refuses to start otherwise.
+- No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
+- EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
+- CORS allows only the configured frontend origin.
+- HTTPS redirection and HSTS outside Development.
+
+## Frontend structure
+
+| Folder / file         | Purpose                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, ProblemDetails → readable errors, offline message   |
+| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                          |
+| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)      |
+| `src/hooks/`          | `useApi` data loading and the exam-specific hooks (monitoring, answer sync, countdown) |
+| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`   |
+| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                      |
+
+The route guard only improves the user experience; hiding a page is never relied on for security because every API
+endpoint checks the role and ownership itself.
+
+## Technical choices
+
+| Choice                                              | Reason                                                                     |
+| --------------------------------------------------- | -------------------------------------------------------------------------- |
+| .NET 10 + ASP.NET Core Web API                      | Required stack; long-term-support release                                  |
+| PostgreSQL + Npgsql EF Core                         | Required database family; `timestamptz`, row locks and `xmin` row versions |
+| JWT bearer                                          | Stateless API authentication, as required                                  |
+| React + Vite                                        | Fast development build; `REACT_APP_*` variables kept via Vite `envPrefix`  |
+| Plain CSS design system                             | No UI framework needed; small bundle                                       |
+| Oxlint + Prettier, .NET analyzers + `dotnet format` | Enforced in CI on every pull request                                       |

@@ -1,0 +1,175 @@
+# ER Diagram
+
+ExamSphere uses **PostgreSQL** through **Entity Framework Core** (code-first). The schema is created by the migration
+`backend/Migrations/20261215061204_InitialSchema.cs` and is applied automatically when the API starts in Development.
+
+## Entity relationships
+
+```mermaid
+erDiagram
+    Users ||--o{ Questions : "creates (CreatedById)"
+    Users ||--o{ Examinations : "creates (CreatedById)"
+    Users ||--o{ ExamAssignments : "is assigned (StudentId)"
+    Users ||--o{ ExamAttempts : "attempts (StudentId)"
+    Subjects ||--o{ Questions : "groups"
+    Subjects ||--o{ Examinations : "groups"
+    Questions ||--|{ QuestionOptions : "has exactly 4"
+    Questions ||--o{ ExamQuestions : "used in"
+    Examinations ||--o{ ExamQuestions : "contains"
+    Examinations ||--o{ ExamAssignments : "assigned to"
+    Examinations ||--o{ ExamAttempts : "attempted in"
+    ExamAttempts ||--o{ StudentAnswers : "saves"
+    ExamAttempts ||--o| ExamResults : "evaluated as"
+    ExamAttempts ||--o{ ExamActivityLogs : "records"
+    Questions ||--o{ StudentAnswers : "answered"
+    QuestionOptions ||--o{ StudentAnswers : "selected"
+
+    Users {
+        int Id PK
+        varchar(120) FullName
+        varchar(256) Email UK "stored lowercase"
+        text PasswordHash "PBKDF2 (ASP.NET Core Identity hasher)"
+        varchar(30) Role "Admin | Examiner | Student"
+        boolean IsActive
+        timestamptz CreatedAtUtc
+    }
+    Subjects {
+        int Id PK
+        varchar(100) Name UK
+        varchar(500) Description "nullable"
+        timestamptz CreatedAtUtc
+    }
+    Questions {
+        int Id PK
+        int SubjectId FK
+        varchar(2000) Text
+        int Marks "CHECK > 0"
+        varchar(30) Difficulty "Easy | Medium | Hard"
+        int CreatedById FK
+        timestamptz CreatedAtUtc
+    }
+    QuestionOptions {
+        int Id PK
+        int QuestionId FK
+        varchar(500) Text
+        boolean IsCorrect "exactly one per question"
+        int DisplayOrder "1-4"
+    }
+    Examinations {
+        int Id PK
+        varchar(200) Title
+        varchar(2000) Description "instructions, nullable"
+        int SubjectId FK
+        int CreatedById FK
+        int TotalMarks "sum of question marks"
+        int PassingMarks
+        timestamptz StartAtUtc
+        timestamptz EndAtUtc "CHECK > StartAtUtc"
+        int DurationMinutes "nullable, CHECK > 0"
+        boolean IsPublished
+        boolean ResultsPublished
+        timestamptz CreatedAtUtc
+    }
+    ExamQuestions {
+        int ExaminationId PK, FK
+        int QuestionId PK, FK
+        int DisplayOrder
+    }
+    ExamAssignments {
+        int ExaminationId PK, FK
+        int StudentId PK, FK
+        timestamptz AssignedAtUtc
+    }
+    ExamAttempts {
+        int Id PK
+        int ExaminationId FK "UK with StudentId"
+        int StudentId FK
+        timestamptz StartedAtUtc
+        timestamptz DeadlineUtc "min(start + duration, exam end)"
+        timestamptz SubmittedAtUtc "nullable"
+        varchar(30) Status "InProgress | Submitted | AutoSubmitted"
+        xid xmin "row version (concurrency token)"
+    }
+    StudentAnswers {
+        int Id PK
+        int AttemptId FK "UK with QuestionId"
+        int QuestionId FK
+        int SelectedOptionId FK "nullable = cleared"
+        timestamptz UpdatedAtUtc
+    }
+    ExamResults {
+        int Id PK
+        int AttemptId FK, UK "one result per attempt"
+        int TotalMarks
+        int ObtainedMarks
+        numeric Percentage "numeric(5,2)"
+        boolean IsPassed
+        int CorrectCount
+        int WrongCount
+        int UnansweredCount
+        timestamptz EvaluatedAtUtc
+    }
+    ExamActivityLogs {
+        bigint Id PK
+        int AttemptId FK
+        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu"
+        varchar(500) Details "nullable"
+        varchar(300) WarningShown "nullable"
+        int DurationSeconds "nullable"
+        timestamptz RecordedAtUtc "server time (authoritative)"
+        timestamptz ClientTimeUtc "browser time (informational)"
+    }
+```
+
+## Tables
+
+All timestamps are `timestamp with time zone` and are always written in **UTC**; the React app shows them in the
+browser's local time zone. Enums are stored as readable text (`varchar(30)`), not numbers.
+
+| Table              | Purpose                                                 | Key columns / rules                                                                                                    |
+| ------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Users`            | Admins, examiners and students                          | `Email` unique (lowercase); only `PasswordHash` is stored; `IsActive = false` blocks login and existing tokens         |
+| `Subjects`         | Groups questions and exams                              | `Name` unique                                                                                                          |
+| `Questions`        | MCQ question bank, owned by the examiner who created it | `Marks > 0`                                                                                                            |
+| `QuestionOptions`  | The 4 options of a question                             | Exactly one `IsCorrect`; ids stay the same when a question is edited (answers point to them)                           |
+| `Examinations`     | Scheduled exam with optional duration                   | `EndAtUtc > StartAtUtc`; `DurationMinutes` null or `> 0`; `TotalMarks` calculated from the chosen questions            |
+| `ExamQuestions`    | Questions in an exam, in the examiner's order           | Composite key (`ExaminationId`, `QuestionId`)                                                                          |
+| `ExamAssignments`  | Students allowed to take an exam                        | Composite key (`ExaminationId`, `StudentId`)                                                                           |
+| `ExamAttempts`     | One attempt per student per exam                        | Unique (`ExaminationId`, `StudentId`); `xmin` row version; index (`Status`, `DeadlineUtc`) for the auto-submit service |
+| `StudentAnswers`   | The selected option per question (saved continuously)   | Unique (`AttemptId`, `QuestionId`); `SelectedOptionId` null means "cleared"                                            |
+| `ExamResults`      | Evaluation of a finalized attempt                       | Unique `AttemptId`, so a result can only be created once                                                               |
+| `ExamActivityLogs` | Browser events during an attempt (review signals only)  | Index (`AttemptId`, `RecordedAtUtc`)                                                                                   |
+
+## Foreign keys and delete behaviour
+
+| Foreign key                                            | On delete | Why                                                                   |
+| ------------------------------------------------------ | --------- | --------------------------------------------------------------------- |
+| `Questions.SubjectId → Subjects.Id`                    | Restrict  | A subject in use cannot be deleted (the API returns 409)              |
+| `Questions.CreatedById → Users.Id`                     | Restrict  | Users are deactivated, never deleted                                  |
+| `QuestionOptions.QuestionId → Questions.Id`            | Cascade   | Options belong to their question                                      |
+| `Examinations.SubjectId → Subjects.Id`                 | Restrict  | Same as questions                                                     |
+| `Examinations.CreatedById → Users.Id`                  | Restrict  | Same as questions                                                     |
+| `ExamQuestions.ExaminationId → Examinations.Id`        | Cascade   | Deleting an exam (only possible before any attempt) removes its links |
+| `ExamQuestions.QuestionId → Questions.Id`              | Restrict  | A question used in an exam cannot be deleted                          |
+| `ExamAssignments.ExaminationId → Examinations.Id`      | Cascade   | Same as exam questions                                                |
+| `ExamAssignments.StudentId → Users.Id`                 | Restrict  | Users are never deleted                                               |
+| `ExamAttempts.ExaminationId → Examinations.Id`         | Restrict  | An exam with attempts can never be deleted, so results are kept       |
+| `ExamAttempts.StudentId → Users.Id`                    | Restrict  | Users are never deleted                                               |
+| `StudentAnswers.AttemptId → ExamAttempts.Id`           | Cascade   | Answers belong to their attempt                                       |
+| `StudentAnswers.QuestionId → Questions.Id`             | Restrict  | Keeps answered questions                                              |
+| `StudentAnswers.SelectedOptionId → QuestionOptions.Id` | Restrict  | Keeps answered options                                                |
+| `ExamResults.AttemptId → ExamAttempts.Id`              | Cascade   | One-to-one with the attempt                                           |
+| `ExamActivityLogs.AttemptId → ExamAttempts.Id`         | Cascade   | Logs belong to their attempt                                          |
+
+## Indexes
+
+| Table              | Index                          | Unique |
+| ------------------ | ------------------------------ | ------ |
+| `Users`            | `Email`                        | Yes    |
+| `Subjects`         | `Name`                         | Yes    |
+| `ExamAttempts`     | (`ExaminationId`, `StudentId`) | Yes    |
+| `ExamAttempts`     | (`Status`, `DeadlineUtc`)      | No     |
+| `StudentAnswers`   | (`AttemptId`, `QuestionId`)    | Yes    |
+| `ExamResults`      | `AttemptId`                    | Yes    |
+| `ExamActivityLogs` | (`AttemptId`, `RecordedAtUtc`) | No     |
+| Every foreign key  | Single-column index (EF Core)  | No     |
