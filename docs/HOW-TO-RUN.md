@@ -81,6 +81,14 @@ npm ci
 npm run dev
 ```
 
+| Variable              | Required | Example / notes                                                                                                  |
+| --------------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `REACT_APP_API_URL`   | No       | Default `http://localhost:5080` (no trailing slash)                                                              |
+| `REACT_APP_ENV`       | No       | `development` shows the demo-account buttons on the login page                                                   |
+| `REACT_APP_TIME_ZONE` | No       | IANA name such as `Asia/Kolkata`; times are shown and entered in this zone. Empty or invalid: the browser's zone |
+
+Vite reads these when `npm run dev` or `npm run build` starts, so restart it after a change.
+
 Open `http://localhost:5173` and log in with a demo account:
 
 | Role     | Email                      | Password       |
@@ -102,8 +110,8 @@ Quiz", 30 minutes) and one that **starts tomorrow** ("Mathematics Unit Test"), b
 cd backend && dotnet build --warnaserror && dotnet format --verify-no-changes
 cd ../tests/ExamSphere.Api.Tests && dotnet test
 
-# Frontend: lint, formatting, production build
-cd ../../frontend && npm run lint && npm run format:check && npm run build
+# Frontend: lint, formatting, unit tests, production build
+cd ../../frontend && npm run lint && npm run format:check && npm test && npm run build
 ```
 
 ## 8. Postman

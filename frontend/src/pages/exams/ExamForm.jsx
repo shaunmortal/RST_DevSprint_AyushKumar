@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client.js";
 import { ErrorAlert } from "../../components/ui.jsx";
 import { useApi } from "../../hooks/useApi.js";
+import { TIME_ZONE } from "../../utils/timeZone.js";
 import { emptyExamValues, examValuesFrom, toExamRequest, validateExam } from "./examForm.js";
 import QuestionPicker from "./QuestionPicker.jsx";
 import StudentChecklist from "./StudentChecklist.jsx";
@@ -152,8 +153,8 @@ export default function ExamForm({ exam, subjects, students }) {
       <section className="card form">
         <h2>Schedule</h2>
         <p className="hint">
-          Times are in your local time zone. Students can start only between the start and end time,
-          and every attempt is submitted automatically by the server when its time is up.
+          Times are in {TIME_ZONE}. Students can start only between the start and end time, and
+          every attempt is submitted automatically by the server when its time is up.
         </p>
         <div className="form-grid">
           <div className="field">

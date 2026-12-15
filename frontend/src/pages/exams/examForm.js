@@ -1,6 +1,6 @@
 // Exam form values, validation (same rules as the API's ExamService) and the request body.
 
-import { fromLocalInputValue, toLocalInputValue } from "../../utils/format.js";
+import { fromZonedInputValue, toZonedInputValue } from "../../utils/timeZone.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -19,8 +19,8 @@ export function emptyExamValues(now = Date.now()) {
     title: "",
     description: "",
     subjectId: "",
-    startAt: toLocalInputValue(new Date(start).toISOString()),
-    endAt: toLocalInputValue(new Date(start + 2 * HOUR_MS).toISOString()),
+    startAt: toZonedInputValue(new Date(start).toISOString()),
+    endAt: toZonedInputValue(new Date(start + 2 * HOUR_MS).toISOString()),
     durationMinutes: "30",
     passingMarks: "",
     wrongAnswerPenalty: "0",
@@ -39,8 +39,8 @@ export function examValuesFrom(detail, activeStudents) {
     title: detail.exam.title,
     description: detail.description ?? "",
     subjectId: String(detail.subjectId),
-    startAt: toLocalInputValue(detail.exam.startAtUtc),
-    endAt: toLocalInputValue(detail.exam.endAtUtc),
+    startAt: toZonedInputValue(detail.exam.startAtUtc),
+    endAt: toZonedInputValue(detail.exam.endAtUtc),
     durationMinutes:
       detail.exam.durationMinutes === null ? "" : String(detail.exam.durationMinutes),
     passingMarks: String(detail.exam.passingMarks),
@@ -71,9 +71,9 @@ export function validateExam(values, totalMarks, now) {
     errors.subjectId = "Choose a subject.";
   }
 
-  // datetime-local values have no offset, so they are parsed as local time.
-  const start = Date.parse(values.startAt);
-  const end = Date.parse(values.endAt);
+  // datetime-local values have no offset: they are times in the configured time zone.
+  const start = fromZonedInputValue(values.startAt).getTime();
+  const end = fromZonedInputValue(values.endAt).getTime();
   if (Number.isNaN(start)) {
     errors.startAt = "Choose a start date and time.";
   }
@@ -124,8 +124,8 @@ export function toExamRequest(values) {
     passingMarks: Number(values.passingMarks),
     wrongAnswerPenalty: Number(values.wrongAnswerPenalty),
     unansweredPenalty: Number(values.unansweredPenalty),
-    startAt: fromLocalInputValue(values.startAt),
-    endAt: fromLocalInputValue(values.endAt),
+    startAt: fromZonedInputValue(values.startAt).toISOString(),
+    endAt: fromZonedInputValue(values.endAt).toISOString(),
     durationMinutes: values.durationMinutes.trim() === "" ? null : Number(values.durationMinutes),
     studentIds: values.studentIds,
     isPublished: values.isPublished,

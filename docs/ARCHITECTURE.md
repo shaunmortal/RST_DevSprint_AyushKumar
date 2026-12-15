@@ -74,6 +74,12 @@ The browser's clock can be wrong or changed by the student, so it is never trust
 - The React countdown uses `serverNowUtc` from the API to correct for a wrong device clock. Time since the last server
   timestamp is the larger of the monotonic clock (`performance.now()`) and the device clock, so setting the device
   clock back mid-exam cannot add time, and a laptop sleep still counts. It is **display only**.
+- Times are **stored in UTC** (`timestamptz`) and the API returns UTC. The React app shows them, and reads the exam
+  form's date-time inputs, in **one configured time zone**: `REACT_APP_TIME_ZONE` (an IANA name such as `Asia/Kolkata`),
+  or the browser's zone when it is empty or invalid, so everyone sees the same clock whatever their laptop is set to.
+  `src/utils/timeZone.js` converts with the offset in force on each date, so a daylight-saving change before the exam
+  does not shift it. Like the browser's own local time, a time skipped when clocks go forward moves forward by the jump
+  and a time that happens twice means the first one. The conversions are unit tested (`npm test`).
 - An examiner edit, unpublish or delete locks the exam row (`FOR UPDATE`), and a student start holds a shared lock
   (`FOR SHARE`) from its window check to its insert. An edit made at the same moment as a start therefore waits for it
   and then sees the attempt (the exam is frozen), or the start waits and reads the new window. No student can keep a
@@ -179,14 +185,15 @@ this can stop a determined student with a second device; it raises the effort an
 
 ## Frontend structure
 
-| Folder / file         | Purpose                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, ProblemDetails → readable errors, offline message   |
-| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                          |
-| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)      |
-| `src/hooks/`          | `useApi` data loading and the exam-specific hooks (monitoring, answer sync, countdown) |
-| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`   |
-| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                      |
+| Folder / file           | Purpose                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `src/api/client.js`     | `fetch` wrapper: JWT header, JSON, ProblemDetails → readable errors, offline message      |
+| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                             |
+| `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)         |
+| `src/hooks/`            | `useApi` data loading and the exam-specific hooks (monitoring, answer sync, countdown)    |
+| `src/pages/`            | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`      |
+| `src/utils/timeZone.js` | Configured time zone; UTC ↔ exam form date-time inputs, unit tested in `timeZone.test.js` |
+| `src/utils/format.js`   | Date, time and number formatting in the configured time zone                              |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.

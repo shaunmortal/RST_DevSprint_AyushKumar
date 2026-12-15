@@ -53,7 +53,7 @@ and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to bot
 | Authentication | JWT bearer tokens, PBKDF2 password hashing (`PasswordHasher`), role-based authorization       |
 | Frontend       | React 19, React Router, Vite, plain CSS design system                                         |
 | API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                      |
-| Testing        | xUnit unit tests                                                                              |
+| Testing        | xUnit unit tests (backend), Node's built-in test runner (frontend)                            |
 | Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI |
 
 ## 4. Installation
@@ -92,7 +92,7 @@ Open `http://localhost:5173`.
 | File                                             | Variables                                                                 |
 | ------------------------------------------------ | ------------------------------------------------------------------------- |
 | [`backend/.env.example`](backend/.env.example)   | `DATABASE_CONNECTION_STRING`, `JWT_SECRET`, `API_PORT`, `FRONTEND_ORIGIN` |
-| [`frontend/.env.example`](frontend/.env.example) | `REACT_APP_API_URL`, `REACT_APP_ENV`                                      |
+| [`frontend/.env.example`](frontend/.env.example) | `REACT_APP_API_URL`, `REACT_APP_ENV`, `REACT_APP_TIME_ZONE`               |
 
 Copies are in [`docs/backend-env-example.env`](docs/backend-env-example.env) and
 [`docs/frontend-env-example.env`](docs/frontend-env-example.env). Real `.env` files are git-ignored.
@@ -236,7 +236,7 @@ optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations
 | Auto-finalize at the deadline, even if the browser closed | `backend/Services/AutoSubmitService.cs` (background service, every 5 s) + finalize-on-request after the deadline                                                                   |
 | Server time is authoritative                              | Deadlines and event times use `TimeProvider` on the server; the React countdown is corrected with `serverNowUtc`, cannot gain time from a changed device clock and is display only |
 | An edit cannot change a running attempt's window          | Exam row lock: edits take `FOR UPDATE`, starts take `FOR SHARE` (`ExamService.EnsureNoAttemptsAsync`, `AttemptService.StartOrResumeAsync`)                                         |
-| UTC storage, local display                                | `timestamptz` columns in UTC; `frontend/src/utils/format.js` converts to the browser's time zone                                                                                   |
+| UTC storage, display in the configured time zone          | `timestamptz` columns in UTC; `frontend/src/utils/timeZone.js` shows and reads times in `REACT_APP_TIME_ZONE` (e.g. `Asia/Kolkata`), or the browser's zone if unset                |
 | Save/update answers, state kept after refresh             | `PUT /student/attempts/{id}/answers` (upsert) + local backup and re-sync on the exam page; the start endpoint resumes the attempt                                                  |
 | Network interruption                                      | `ConnectionBanner.jsx`: offline time, answers waiting on the device, leave-page warning; answers sent on reconnect; the timer never pauses                                         |
 | No duplicate submissions or results                       | Row lock (`AttemptFinalizer.LockAsync`), `xmin` concurrency token, unique indexes on attempts and results                                                                          |
@@ -277,7 +277,7 @@ The CI workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs th
 checked locally with the same commands:
 
 - Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test`
-- Frontend: `oxlint --deny-warnings`, `prettier --check`, `vite build`
+- Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (time zone conversion), `vite build`
 
 Development used feature branches (`feature/auth`, `feature/question-bank`, `feature/exams`, `feature/exam-attempts`,
 `feature/monitoring-dashboard`, `feature/frontend`, `feature/exam-integrity`) merged through pull requests.

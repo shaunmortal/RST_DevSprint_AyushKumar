@@ -1,5 +1,8 @@
-// The API sends and receives UTC. Everything is shown in the browser's local time zone, and
-// dates name that zone (e.g. "GMT+5:30") so nobody has to guess which clock a time is on.
+// The API sends and receives UTC. Everything is shown in the configured time zone (see
+// timeZone.js), and dates name that zone (e.g. "GMT+5:30") so nobody has to guess which clock a
+// time is on.
+
+import { TIME_ZONE } from "./timeZone.js";
 
 const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
@@ -8,32 +11,22 @@ const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
   hour: "numeric",
   minute: "2-digit",
   timeZoneName: "short",
+  timeZone: TIME_ZONE,
 });
 
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const timeFormat = new Intl.DateTimeFormat(undefined, {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: TIME_ZONE,
+});
 
 export function formatDateTime(utc) {
   return utc ? dateTimeFormat.format(new Date(utc)) : "—";
 }
 
-/** Local clock time only, e.g. "11:00 AM". */
+/** Clock time only, e.g. "11:00 AM". */
 export function formatTime(utc) {
   return utc ? timeFormat.format(new Date(utc)) : "—";
-}
-
-/** UTC string → value for <input type="datetime-local"> in local time. */
-export function toLocalInputValue(utc) {
-  if (!utc) {
-    return "";
-  }
-  const date = new Date(utc);
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
-}
-
-/** <input type="datetime-local"> value (local time) → ISO string in UTC for the API. */
-export function fromLocalInputValue(value) {
-  return value ? new Date(value).toISOString() : null;
 }
 
 /** Seconds → "1:05:09" or "05:09". */
