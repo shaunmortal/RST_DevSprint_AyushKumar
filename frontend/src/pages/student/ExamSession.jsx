@@ -5,12 +5,19 @@ import { ErrorAlert, Modal } from "../../components/ui.jsx";
 import { isAnswered, useAnswerSync } from "../../hooks/useAnswerSync.js";
 import { useCameraRecorder } from "../../hooks/useCameraRecorder.js";
 import { useExamMonitor } from "../../hooks/useExamMonitor.js";
+import { useFaceMonitor } from "../../hooks/useFaceMonitor.js";
 import { usePaperLock } from "../../hooks/usePaperLock.js";
 import { useServerCountdown } from "../../hooks/useServerCountdown.js";
 import { useTamperGuard } from "../../hooks/useTamperGuard.js";
 import { countLabel, formatCountdown } from "../../utils/format.js";
 import { ConnectionBanner } from "./ConnectionBanner.jsx";
-import { CameraPreview, PaperLock, TamperedPaper, Watermark } from "./Proctoring.jsx";
+import {
+  CameraPreview,
+  FaceCheckStatus,
+  PaperLock,
+  TamperedPaper,
+  Watermark,
+} from "./Proctoring.jsx";
 import { QuestionNavigator, QuestionView } from "./QuestionPanel.jsx";
 
 const WARNING_REMAINING_MS = 5 * 60 * 1000;
@@ -151,6 +158,11 @@ export function ExamSession({ attempt, onFinished }) {
   useExamMonitor({ attemptId, enabled: active, onWarning: setWarning });
   const paperLock = usePaperLock(active);
   const camera = useCameraRecorder({ attemptId, enabled: active && attempt.requireCamera });
+  const faceCheck = useFaceMonitor({
+    attemptId,
+    enabled: active && attempt.requireCamera,
+    stream: camera.stream,
+  });
   const cameraOff = attempt.requireCamera && camera.status !== "on";
   const paperLocked =
     active && (paperLock.awayReason !== null || paperLock.fullscreenMissing || cameraOff);
@@ -255,6 +267,7 @@ export function ExamSession({ attempt, onFinished }) {
             </div>
           </div>
           {camera.stream && <CameraPreview stream={camera.stream} />}
+          {camera.stream && faceCheck && <FaceCheckStatus status={faceCheck} />}
           <div className={`exam-timer ${timerTone(remainingMs)}`}>
             <span className="small">Time left</span>
             <strong>{formatCountdown(remainingMs / 1000)}</strong>
