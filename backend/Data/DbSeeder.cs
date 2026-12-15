@@ -50,6 +50,13 @@ public static class DbSeeder
         db.Users.Add(NewUser("System Admin", "admin@invigilo.test", UserRole.Admin, "Admin@123"));
         db.Users.Add(examiner);
         db.Users.AddRange(students);
+        db.StudentGroups.Add(
+            new StudentGroup
+            {
+                Name = "BCA Semester 5",
+                Members = [.. students.Select(student => new StudentGroupMember { Student = student })],
+            }
+        );
 
         var computerScience = new Subject
         {
