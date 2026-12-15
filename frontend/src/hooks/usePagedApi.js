@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { apiPage, withQuery } from "../api/client.js";
-import { clampPage, pageCount } from "./pagination.js";
+import { nextPosition, pageCount } from "./pagination.js";
 import { useApi } from "./useApi.js";
 
 const PAGE_SIZE = 10;
@@ -16,29 +16,31 @@ const PAGE_SIZE = 10;
  */
 export function usePagedApi(path, filters) {
   const list = withQuery(path, filters);
-  const [position, setPosition] = useState({ list, page: 1 });
+  const [position, setPosition] = useState({ list, page: 1, total: 0 });
   const result = useApi(withQuery(path, { ...filters, page: position.page, pageSize: PAGE_SIZE }), {
     load: apiPage,
     scope: list,
   });
 
-  const total = result.data?.total ?? 0;
-  const pages = pageCount(total, PAGE_SIZE);
-  const lastKnownPage = result.data ? clampPage(position.page, pages) : position.page;
-  const page = position.list === list ? lastKnownPage : 1;
+  const current = nextPosition(position, list, result.data?.total, PAGE_SIZE);
+  const { page, total } = current;
   // Set while rendering, so React starts over with the right page before it shows or loads the wrong one.
-  if (position.list !== list || position.page !== page) {
-    setPosition({ list, page });
+  if (position.list !== list || position.page !== page || position.total !== total) {
+    setPosition(current);
   }
 
   // The last row of the last page was deleted: the page before it is on its way.
-  const isMovingBack = total > 0 && result.data.items.length === 0;
+  const isMovingBack = result.refreshing && total > 0 && result.data?.items.length === 0;
   return {
     data: isMovingBack ? null : (result.data?.items ?? null),
     total,
     error: result.error,
     loading: result.loading || isMovingBack,
     reload: result.reload,
-    pagination: { page, pages, onChange: (next) => setPosition({ list, page: next }) },
+    pagination: {
+      page,
+      pages: pageCount(total, PAGE_SIZE),
+      onChange: (next) => setPosition({ list, page: next, total }),
+    },
   };
 }
