@@ -205,7 +205,7 @@ Taken from the running app with the seeded demo data. The files are in [`docs/sc
 
 ![Sign in page](docs/screenshots/01-login.png)
 
-**Admin dashboard.** Users, exam status, results and browser activity across the whole system.
+**Admin dashboard.** Users, exam status, results, exam activity and the camera and AI checks across the whole system.
 
 ![Admin dashboard](docs/screenshots/02-admin-dashboard.png)
 
@@ -221,7 +221,8 @@ Taken from the running app with the seeded demo data. The files are in [`docs/sc
 
 ![Exam results](docs/screenshots/05-exam-results.png)
 
-**Live monitor (examiner).** Progress and browser-activity counts per student, updated as soon as something changes.
+**Live monitor (examiner).** Progress, review priority with its reasons, face, phone and AI review flags, camera clips and
+activity counts per student, updated as soon as something changes.
 
 ![Live monitor](docs/screenshots/06-live-monitor.png)
 
