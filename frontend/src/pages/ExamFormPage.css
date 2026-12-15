@@ -1,0 +1,15 @@
+/* Exam form: fieldsets group checkbox lists inside cards without their default border. */
+
+.exam-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.exam-form .passing-field {
+  max-width: 280px;
+}

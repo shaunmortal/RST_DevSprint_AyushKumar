@@ -1,0 +1,258 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+
+import { api } from "../../api/client.js";
+import { ErrorAlert } from "../../components/ui.jsx";
+import { useApi } from "../../hooks/useApi.js";
+import { emptyExamValues, examValuesFrom, toExamRequest, validateExam } from "./examForm.js";
+import QuestionPicker from "./QuestionPicker.jsx";
+import StudentChecklist from "./StudentChecklist.jsx";
+
+function FieldError({ name, errors }) {
+  if (!errors[name]) {
+    return null;
+  }
+  return (
+    <span id={`exam-${name}-error`} className="field-error">
+      {errors[name]}
+    </span>
+  );
+}
+
+/**
+ * Create or edit an exam. `exam` is the ExamDetailDto when editing and null when creating.
+ * The page renders this with a `key`, so initial values are read from props only once.
+ */
+export default function ExamForm({ exam, subjects, students }) {
+  const navigate = useNavigate();
+  const [values, setValues] = useState(() =>
+    exam ? examValuesFrom(exam, students) : emptyExamValues(),
+  );
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const questions = useApi(values.subjectId ? `/questions?subjectId=${values.subjectId}` : null);
+
+  const examId = exam?.exam.id;
+  const marksById = new Map(
+    (questions.data ?? []).map((question) => [question.id, question.marks]),
+  );
+  const totalMarks = values.questionIds.reduce((sum, id) => sum + (marksById.get(id) ?? 0), 0);
+
+  function setField(name, value) {
+    setValues((previous) => ({ ...previous, [name]: value }));
+  }
+
+  function changeSubject(subjectId) {
+    // Questions belong to one subject, so a new subject starts with an empty selection.
+    setValues((previous) => ({ ...previous, subjectId, questionIds: [] }));
+  }
+
+  /** id and aria attributes that link an input to its hint and error message. */
+  function fieldProps(name, hasHint = false) {
+    const describedBy = [hasHint && `exam-${name}-hint`, errors[name] && `exam-${name}-error`]
+      .filter(Boolean)
+      .join(" ");
+    return {
+      id: `exam-${name}`,
+      "aria-invalid": Boolean(errors[name]),
+      "aria-describedby": describedBy || undefined,
+    };
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const found = validateExam(values, totalMarks, Date.now());
+    setErrors(found);
+    if (Object.keys(found).length > 0) {
+      setError("Please fix the highlighted fields.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = await api(examId ? `/exams/${examId}` : "/exams", {
+        method: examId ? "PUT" : "POST",
+        body: toExamRequest(values),
+      });
+      navigate(`/exams/${saved.exam.id}`);
+    } catch (saveError) {
+      setError(saveError);
+      setSaving(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  const submitLabel = examId ? "Save changes" : "Create exam";
+  return (
+    <form className="form exam-form" onSubmit={handleSubmit} noValidate>
+      <ErrorAlert error={error} />
+
+      <section className="card form">
+        <h2>Details</h2>
+        <div className="field">
+          <label htmlFor="exam-title">Title</label>
+          <input
+            {...fieldProps("title")}
+            value={values.title}
+            maxLength={200}
+            onChange={(event) => setField("title", event.target.value)}
+          />
+          <FieldError name="title" errors={errors} />
+        </div>
+        <div className="field">
+          <label htmlFor="exam-description">Instructions for students (optional)</label>
+          <textarea
+            {...fieldProps("description")}
+            value={values.description}
+            maxLength={2000}
+            onChange={(event) => setField("description", event.target.value)}
+          />
+          <FieldError name="description" errors={errors} />
+        </div>
+        <div className="field">
+          <label htmlFor="exam-subjectId">Subject</label>
+          <select
+            {...fieldProps("subjectId")}
+            value={values.subjectId}
+            onChange={(event) => changeSubject(event.target.value)}
+          >
+            <option value="">Choose a subject</option>
+            {subjects.map((subject) => (
+              <option key={subject.id} value={subject.id}>
+                {subject.name}
+              </option>
+            ))}
+          </select>
+          <FieldError name="subjectId" errors={errors} />
+        </div>
+      </section>
+
+      <section className="card form">
+        <h2>Schedule</h2>
+        <p className="hint">
+          Times are in your local time zone. Students can start only between the start and end time,
+          and every attempt is submitted automatically by the server when its time is up.
+        </p>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="exam-startAt">Starts at</label>
+            <input
+              {...fieldProps("startAt")}
+              type="datetime-local"
+              value={values.startAt}
+              onChange={(event) => setField("startAt", event.target.value)}
+            />
+            <FieldError name="startAt" errors={errors} />
+          </div>
+          <div className="field">
+            <label htmlFor="exam-endAt">Ends at</label>
+            <input
+              {...fieldProps("endAt")}
+              type="datetime-local"
+              value={values.endAt}
+              onChange={(event) => setField("endAt", event.target.value)}
+            />
+            <FieldError name="endAt" errors={errors} />
+          </div>
+          <div className="field">
+            <label htmlFor="exam-durationMinutes">Duration in minutes (optional)</label>
+            <input
+              {...fieldProps("durationMinutes", true)}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={1440}
+              step={1}
+              value={values.durationMinutes}
+              onChange={(event) => setField("durationMinutes", event.target.value)}
+            />
+            <span id="exam-durationMinutes-hint" className="hint">
+              Counted from when each student starts, but never past the end time. Leave empty to
+              allow the whole window.
+            </span>
+            <FieldError name="durationMinutes" errors={errors} />
+          </div>
+        </div>
+      </section>
+
+      <section className="card form">
+        <div className="card-header">
+          <h2>Questions</h2>
+          <span className="muted">
+            {values.questionIds.length} selected · {totalMarks} marks
+          </span>
+        </div>
+        <fieldset aria-describedby={errors.questionIds ? "exam-questionIds-error" : undefined}>
+          <legend className="field-label">
+            Tick questions from your question bank in the order students should see them
+          </legend>
+          <QuestionPicker
+            subjectId={values.subjectId}
+            questions={questions}
+            selectedIds={values.questionIds}
+            onChange={(ids) => setField("questionIds", ids)}
+          />
+          <FieldError name="questionIds" errors={errors} />
+        </fieldset>
+        <div className="field passing-field">
+          <label htmlFor="exam-passingMarks">Passing marks</label>
+          <input
+            {...fieldProps("passingMarks", true)}
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={totalMarks}
+            step={1}
+            value={values.passingMarks}
+            onChange={(event) => setField("passingMarks", event.target.value)}
+          />
+          <span id="exam-passingMarks-hint" className="hint">
+            Out of {totalMarks} total marks (the sum of the selected questions).
+          </span>
+          <FieldError name="passingMarks" errors={errors} />
+        </div>
+      </section>
+
+      <section className="card form">
+        <h2>Students and publishing</h2>
+        <fieldset aria-describedby={errors.studentIds ? "exam-studentIds-error" : undefined}>
+          <legend className="field-label">
+            Assigned students ({values.studentIds.length} selected)
+          </legend>
+          <StudentChecklist
+            students={students}
+            selectedIds={values.studentIds}
+            onChange={(ids) => setField("studentIds", ids)}
+          />
+          <FieldError name="studentIds" errors={errors} />
+        </fieldset>
+        <label className="checkbox-item">
+          <input
+            type="checkbox"
+            checked={values.isPublished}
+            onChange={(event) => setField("isPublished", event.target.checked)}
+          />
+          <span>
+            Publish now
+            <span className="hint">
+              {" "}
+              — assigned students can see the exam and start it on time.
+            </span>
+          </span>
+        </label>
+      </section>
+
+      <div className="actions">
+        <button type="submit" className="btn btn-primary" disabled={saving || questions.loading}>
+          {saving ? "Saving..." : submitLabel}
+        </button>
+        <Link to={examId ? `/exams/${examId}` : "/exams"} className="btn">
+          Cancel
+        </Link>
+      </div>
+    </form>
+  );
+}
