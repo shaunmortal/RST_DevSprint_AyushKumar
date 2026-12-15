@@ -167,6 +167,14 @@ function StartModal({ exam, consent, onConsentChange, cameraCheck, onCancel, onC
                 camera when the browser asks; the questions stay hidden while it is off.
               </li>
             )}
+            {exam.requireCamera && (
+              <li>
+                Your browser also checks the camera for your face and for a phone: keep your face in
+                view, look at the screen and keep phones away. The checks run on your device and
+                upload no extra pictures. Anything unusual is noted for your examiner to review; it
+                never changes your marks.
+              </li>
+            )}
             <li>
               Tab switches, leaving the window, leaving full screen, and copy, paste or right-click
               attempts are recorded for your examiner to review. They do not change your marks.

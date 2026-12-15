@@ -5,9 +5,13 @@ using ExamSphere.Api.Services;
 
 namespace ExamSphere.Api.Dtos;
 
-/// <summary>A browser event reported by the exam page. The server time of receipt is what counts.</summary>
+/// <summary>
+/// A browser event reported by the exam page. The server time of receipt is what counts. EnumDataType is
+/// needed because the JSON enum converter also accepts numbers and comma-joined names (99, "Cut, PaperTampered"):
+/// such a value is no event type, and storing it would break the live monitor and the dashboard for the examiner.
+/// </summary>
 public sealed record ActivityRequest(
-    [Required] ActivityType? EventType,
+    [Required, EnumDataType(typeof(ActivityType))] ActivityType? EventType,
     [StringLength(500)] string? Details,
     [StringLength(300)] string? WarningShown,
     [Range(0, 86_400)] int? DurationSeconds,
@@ -33,7 +37,8 @@ public sealed record ActivityLogDto(
 /// <summary>
 /// One assigned student in the live exam monitor. LastCameraClipAtUtc is when the latest clip arrived and
 /// ServerNowUtc is when this response was made, both by the server clock, so the page can tell that video
-/// stopped arriving without trusting the student's or the examiner's device clock.
+/// stopped arriving without trusting the student's or the examiner's device clock. ReviewPriority and
+/// ReviewReasons come from <see cref="IntegrityReview"/>: they rank whom to review first and never change marks.
 /// </summary>
 public sealed record StudentMonitorDto(
     int StudentId,
@@ -50,7 +55,9 @@ public sealed record StudentMonitorDto(
     DateTime? LastEventAtUtc,
     int CameraClipCount,
     DateTime? LastCameraClipAtUtc,
-    DateTime ServerNowUtc
+    DateTime ServerNowUtc,
+    ReviewPriority ReviewPriority,
+    IReadOnlyList<ActivityType> ReviewReasons
 );
 
 /// <summary>An uploaded camera clip. The times are the recording span as accepted by the server.</summary>

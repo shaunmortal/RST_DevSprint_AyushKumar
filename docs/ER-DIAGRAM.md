@@ -116,7 +116,7 @@ erDiagram
     ExamActivityLogs {
         bigint Id PK
         int AttemptId FK
-        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu | CameraOff | ConnectionLost | PaperTampered"
+        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu | CameraOff | ConnectionLost | PaperTampered | FaceMissing | MultipleFaces | LookingAway | PhoneDetected | FaceCheckOff"
         varchar(500) Details "nullable"
         varchar(300) WarningShown "nullable"
         int DurationSeconds "nullable"
@@ -152,7 +152,7 @@ browser's local time zone. Enums are stored as readable text (`varchar(30)`), no
 | `ExamAttempts`     | One attempt per student per exam                        | Unique (`ExaminationId`, `StudentId`); `xmin` row version; index (`Status`, `DeadlineUtc`) for the auto-submit service                   |
 | `StudentAnswers`   | The selected option per question (saved continuously)   | Unique (`AttemptId`, `QuestionId`); `SelectedOptionId` null means "cleared"                                                              |
 | `ExamResults`      | Evaluation of a finalized attempt                       | Unique `AttemptId`, so a result can only be created once                                                                                 |
-| `ExamActivityLogs` | Browser events during an attempt (review signals only)  | Index (`AttemptId`, `RecordedAtUtc`)                                                                                                     |
+| `ExamActivityLogs` | Browser and face check events (review signals only)     | Index (`AttemptId`, `RecordedAtUtc`)                                                                                                     |
 | `CameraClips`      | Webcam clips of about 30 seconds (review evidence only) | Index (`AttemptId`, `RecordedFromUtc`); at most 4 clips per planned minute + 40, and 400 MB, per attempt; list queries never read `Data` |
 
 ## Foreign keys and delete behaviour
