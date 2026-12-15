@@ -1,7 +1,5 @@
 # ExamSphere – Online Examination & Monitoring System
 
-[![CI](https://github.com/shaunmortal/RST_DevSprint_AyushKumar/actions/workflows/ci.yml/badge.svg)](https://github.com/shaunmortal/RST_DevSprint_AyushKumar/actions/workflows/ci.yml)
-
 A full-stack online examination platform built with **ASP.NET Core 10**, **Entity Framework Core**, **PostgreSQL** and
 **React**. Administrators manage users and subjects, examiners build question banks and schedule exams, and students
 take timed MCQ exams that the **server** starts, times, auto-submits and evaluates. Browser activity is recorded during
@@ -118,6 +116,7 @@ Every request re-checks that the user is still active and has the same role. Log
 | Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                | Student                      |
 | Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`                                                                                                                                 | Student / Examiner, Admin    |
 | Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                                                                      | Student / Examiner, Admin    |
+| Webcam     | `POST /api/student/attempts/{id}/camera-clips`, `GET /api/monitoring/attempts/{id}/camera-clips`, `GET /api/monitoring/camera-clips/{clipId}`                                                           | Student / Examiner, Admin    |
 
 Example – start (or resume) an exam:
 
@@ -220,10 +219,12 @@ erDiagram
     ExamAttempts ||--o{ StudentAnswers : saves
     ExamAttempts ||--o| ExamResults : "evaluated as"
     ExamAttempts ||--o{ ExamActivityLogs : records
+    ExamAttempts ||--o{ CameraClips : "webcam clips"
 ```
 
-11 tables: `Users`, `Subjects`, `Questions`, `QuestionOptions`, `Examinations`, `ExamQuestions`, `ExamAssignments`,
-`ExamAttempts`, `StudentAnswers`, `ExamResults`, `ExamActivityLogs`. Migration: [`backend/Migrations`](backend/Migrations).
+12 tables: the 11 from the brief (`Users`, `Subjects`, `Questions`, `QuestionOptions`, `Examinations`, `ExamQuestions`,
+`ExamAssignments`, `ExamAttempts`, `StudentAnswers`, `ExamResults`, `ExamActivityLogs`) plus `CameraClips` for the
+optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations).
 
 ## How the key rules are enforced
 
@@ -272,13 +273,14 @@ Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHI
 
 ## Quality checks
 
-Every pull request runs in GitHub Actions:
+The CI workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these checks, and every merge was also
+checked locally with the same commands:
 
 - Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test`
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `vite build`
 
 Development used feature branches (`feature/auth`, `feature/question-bank`, `feature/exams`, `feature/exam-attempts`,
-`feature/monitoring-dashboard`, `feature/frontend`) merged through pull requests.
+`feature/monitoring-dashboard`, `feature/frontend`, `feature/exam-integrity`) merged through pull requests.
 
 ## 8. Future Improvements
 
@@ -291,3 +293,5 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
   several API instances), cache dashboards, add pagination to all list endpoints, and move activity logs to a
   time-partitioned table.
 - Docker Compose for one-command setup, integration tests with Testcontainers, and end-to-end tests with Playwright.
+- Webcam clips: move the videos from PostgreSQL to object storage (S3 or Azure Blob) with a retention policy. They
+  are kept in the database for the hackathon so that one backup covers everything; a student-hour is about 54 MB.
