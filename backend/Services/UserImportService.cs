@@ -67,8 +67,11 @@ public sealed class UserImportService(AppDbContext db, IPasswordHasher<User> pas
         var lineByEmail = new Dictionary<string, int>();
         foreach (var (line, fields) in csvRows)
         {
-            // Excel can leave out the comma before an empty last cell, so a row may end after the password.
-            if (fields.Count != Columns.Length && fields.Count != Columns.Length - 1)
+            // Excel can leave out the comma before an empty last cell, so a row may end after the password. If it ends
+            // with a role, the password is what is missing, and the role must not become the password.
+            var endsAfterPassword =
+                fields.Count == Columns.Length - 1 && CsvImport.ParseName<UserRole>(fields[2].Trim()) is null;
+            if (fields.Count != Columns.Length && !endsAfterPassword)
             {
                 problems.Add(new CsvLineError(line, $"Expected {Columns.Length} columns but found {fields.Count}."));
                 continue;
@@ -77,6 +80,11 @@ public sealed class UserImportService(AppDbContext db, IPasswordHasher<User> pas
             var user = ToUser(fields);
             rows.Add(new UserImportRow(line, user));
             problems.AddRange(RequestValidation.Errors(user).Select(problem => new CsvLineError(line, problem)));
+            if (user.Password != user.Password.Trim())
+            {
+                // Nearly always the space typed after a comma. Saved as it is, it would lock the user out.
+                problems.Add(new CsvLineError(line, "The password must not start or end with a space."));
+            }
             if (user.Email.Length > 0 && !lineByEmail.TryAdd(user.Email, line))
             {
                 problems.Add(new CsvLineError(line, $"This email is already on line {lineByEmail[user.Email]}."));
@@ -92,7 +100,7 @@ public sealed class UserImportService(AppDbContext db, IPasswordHasher<User> pas
         return new CreateUserRequest(
             fields[0].Trim(),
             UserService.NormalizeEmail(fields[1]),
-            // Not trimmed: spaces can be part of a password.
+            // Not trimmed: Parse refuses spaces around a password instead of changing it without telling the admin.
             fields[2],
             role.Length == 0 ? UserRole.Student : CsvImport.ParseName<UserRole>(role)
         );

@@ -223,7 +223,7 @@ UTF-8 encoded (Excel: "CSV UTF-8"). The first row must be the column headings, e
 | ---------- | ---------------------------------------------------------------------------------- |
 | `fullName` | 2-120 characters                                                                   |
 | `email`    | Valid email that no other user and no other row has (letter case is ignored)       |
-| `password` | 8-128 characters, used exactly as written: spaces around it are part of it         |
+| `password` | 8-128 characters, without a space at the start or the end                          |
 | `role`     | `Admin`, `Examiner` or `Student` in any letter case; an empty role means `Student` |
 
 ```text

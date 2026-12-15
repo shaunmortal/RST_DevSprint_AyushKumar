@@ -14,10 +14,10 @@ public class UserImportRulesTests
     [Fact]
     public void Parse_TurnsEveryRowIntoAUserRequest()
     {
-        // Arrange: spaces around a password belong to it; everywhere else they are trimmed.
+        // Arrange: spaces around a cell are trimmed; spaces inside a password belong to it.
         var csv =
             Header
-            + " Neha Singh , Neha@Invigilo.test , pass word ,examiner\r\n"
+            + " Neha Singh , Neha@Invigilo.test ,pass word, examiner \r\n"
             + "\r\n"
             + "\"Rao, Arjun\",arjun@invigilo.test,Student@123,STUDENT\r\n";
 
@@ -28,7 +28,7 @@ public class UserImportRulesTests
         Assert.Empty(problems);
         Assert.Equal(
             [
-                new UserImportRow(2, new("Neha Singh", "neha@invigilo.test", " pass word ", UserRole.Examiner)),
+                new UserImportRow(2, new("Neha Singh", "neha@invigilo.test", "pass word", UserRole.Examiner)),
                 new UserImportRow(4, new("Rao, Arjun", "arjun@invigilo.test", "Student@123", UserRole.Student)),
             ],
             rows
@@ -46,6 +46,26 @@ public class UserImportRulesTests
 
         Assert.Empty(problems);
         Assert.Equal(UserRole.Student, Assert.Single(rows).User.Role);
+    }
+
+    [Fact]
+    public void Parse_RefusesARoleInPlaceOfALeftOutPassword()
+    {
+        // The password is missing together with its comma, so the role is the third cell.
+        var (_, problems) = UserImportService.Parse(Header + "Neha Singh,neha@invigilo.test, examiner");
+
+        Assert.Equal([new CsvLineError(2, "Expected 4 columns but found 3.")], problems);
+    }
+
+    [Theory]
+    [InlineData("Neha Singh, neha@invigilo.test, Student@123, Student")]
+    [InlineData("Neha Singh,neha@invigilo.test,Student@123 ,Student")]
+    public void Parse_RefusesSpacesAroundAPassword(string row)
+    {
+        // Saved as they are, they would lock the user out: nobody sees them in the file.
+        var (_, problems) = UserImportService.Parse(Header + row);
+
+        Assert.Equal([new CsvLineError(2, "The password must not start or end with a space.")], problems);
     }
 
     [Fact]

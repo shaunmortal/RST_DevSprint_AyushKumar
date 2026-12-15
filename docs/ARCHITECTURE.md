@@ -266,7 +266,7 @@ single question or user and report each problem with its line number. Only a fil
 uploaded again. What both imports share (file type, encoding, column headings, row limit and the list of problems) is
 in `Services/Csv/CsvImport.cs`; each service only says what the cells of a row mean.
 
-The user import has three rules of its own:
+The user import has four rules of its own:
 
 - **Emails are checked twice.** A repeated email, in the file or in the database, is a problem of its row. If another
   request takes an email between that check and the save, the unique index on `Users.Email` refuses the whole import
@@ -274,6 +274,8 @@ The user import has three rules of its own:
 - **Passwords are hashed last, in parallel.** PBKDF2 is slow on purpose, so nothing is hashed until every row is valid.
   Up to 200 hashes then run on half of the CPU cores, so the API keeps answering students who are in an exam.
 - **A problem never repeats a cell.** When the columns are mixed up, any cell can hold the password.
+- **A space around a password is a problem, not trimmed.** It is nearly always typed after a comma. Saved as it is, it
+  would lock the user out, and an account cannot be deleted and imported again.
 
 ### 11. Live monitor: the hub signals, the REST API answers
 
