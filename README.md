@@ -305,8 +305,8 @@ checked locally with the same commands:
   way (not run)
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `vite build`
 
-`dotnet test` runs **60 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
-camera clip rules, `.env` parsing) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). The
+`dotnet test` runs **78 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
+camera clip rules, rate limits, security headers, request logging, `.env` parsing) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). The
 integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
 clock in place of the server clock, on an exam open from 10:00 to 11:00:
 
