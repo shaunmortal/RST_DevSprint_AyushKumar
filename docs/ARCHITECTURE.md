@@ -181,9 +181,10 @@ require. While it is open the page behind it is inert, so the questions can neit
 autosave keep running, and time-up still submits the exam. A student whose camera or browser cannot be fixed can still
 submit from the dialog.
 
-**Webcam recording (per exam).** When an exam has `RequireCamera`, the student must allow the camera before the attempt
-starts (so no time is lost) and consent to the recording. During the exam `useCameraRecorder` records the webcam (video
-only, about 320x240 at 120 kbit/s) with `MediaRecorder` in back-to-back clips of about 30 seconds. Each clip is a
+**Webcam recording (per exam).** When an exam has `RequireCamera`, the pre-exam screen starts the camera and microphone
+before the attempt starts (so no time is lost), and the student confirms a declaration that they are monitored and
+recorded. During the exam `useCameraRecorder` records the same stream (about 320x240 at 120 kbit/s, plus 24 kbit/s
+Opus audio when there is a microphone track) with `MediaRecorder` in back-to-back clips of about 30 seconds. Each clip is a
 complete playable file uploaded as soon as it ends to `POST /api/student/attempts/{id}/camera-clips`, so a lost
 connection or a closed tab costs at most one clip; clips recorded offline wait in memory (bounded) and are sent later.
 The server checks the owner, the content type, the size and per-attempt caps, and stores clips in PostgreSQL. Clips
@@ -229,10 +230,11 @@ events, and are sent when the connection returns.
   never cost a student their exam.
 - **Review priority on the server.** `IntegrityReview` is a pure static class that weighs an attempt's event counts
   (5 points: phone, second person, tampered page, AI review flag; 2: missing face, tab switch, full-screen exit, camera
-  off, face check off; 1: looking away, focus loss, copy/cut/paste, right-click; 0: lost connection and the examiner's
-  own warnings and early ends, which are not signals from the student) into `None`, `Low` (from 1), `Medium` (from 5)
-  or `High` (from 10), with the three event types that weighed most. The live monitor computes it on every read and
-  never stores it, so the weights can change without a migration. Like every other signal, it never changes marks.
+  off, face check off, voice, microphone off; 1: looking away, focus loss, copy/cut/paste, right-click; 0: lost connection
+  and the examiner's own warnings and early ends, which are not signals from the student) into `None`, `Low` (from 1),
+  `Medium` (from 5) or `High` (from 10), with the three event types that weighed most. The live monitor computes it on
+  every read and never stores it, so the weights can change without a migration. Like every other signal, it never changes
+  marks.
 
 ### 8. Editing rules that protect results
 
@@ -317,6 +319,32 @@ looks at it for a phone, another person, notes, another screen and similar.
 - **Server-only evidence.** `AiFlag` events can only come from the worker: the activity endpoint refuses them, so a
   browser cannot forge or imitate an AI verdict. Snapshots are never written to disk or the database.
 
+### 13. Pre-exam check, identity photos and voice detection
+
+Camera exams open with a system check, like a computer-based test centre, before the paper is shown.
+
+- **On the device.** The camera and microphone start when the pre-exam screen opens; the browser's permission prompt is
+  the only prompt. The face count and the head pose for the identity photos come from the same BlazeFace detector as the
+  face checks, and the voice check measures the speech band (about 300-3400 Hz) with a Web Audio `AnalyserNode`. These
+  checks send no video or audio anywhere for analysis: the server receives activity events, the camera clips and the
+  three identity photos, plus the snapshots of the optional AI webcam review (section 12) when it is on. The pose and
+  voice episode rules are pure modules (`proctoring/poseRules.js`, `proctoring/voiceRules.js`) tested with
+  `node --test`, like `faceRules.js`.
+- **One stream from the check to the paper.** The stream opened by the check is handed to the exam session, so the
+  camera is never switched off between the check and the paper and the student is not asked for permission twice. The
+  camera clips, the face and voice checks and, when it is on, the AI webcam review all use this one stream.
+- **Why identity photos are stored.** Clips show who sat the exam; the three photos (centre, left, right), taken before
+  the paper opens, show who started it, so the examiner can compare them. The server does not trust the browser for
+  them: it checks the owner, that the exam records the camera, that the attempt is in progress, the JPEG signature
+  (`FF D8 FF`) and the 150 KB limit of each file, and accepts one set per attempt (unique `AttemptId`, `Pose`). The
+  three rows are written with one `SaveChanges`.
+- **Who can see them.** Only the exam's examiner and admins, through the same `ExamAccess.VisibleTo` rule as camera
+  clips; another examiner gets 404. List endpoints never read the image data. Students cannot download them again.
+- **Best-effort.** A person speaking in the next room, a television, a poor camera or bad light can all raise a signal,
+  and a quiet whisper or a second person outside the frame is not noticed. Voice and microphone events rank attempts
+  for review with the other signals (2 points each); they never change marks and do not prove cheating. A failed
+  microphone check is shown to the student with recovery steps rather than silently ignored.
+
 ## Design patterns used
 
 | Pattern                          | Where                                                                                                                    |
@@ -394,7 +422,7 @@ looks at it for a phone, another person, notes, another screen and similar.
 | `src/auth/`             | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                                 |
 | `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                             |
 | `src/hooks/`            | `useApi` data loading, exam hooks (monitoring, face checks, AI snapshots, answers, review marks, countdown), live monitor hub |
-| `src/proctoring/`       | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests                                         |
+| `src/proctoring/`       | Face, phone and voice checks: the MediaPipe loader, pure rules (`faceRules.js`, `poseRules.js`, `voiceRules.js`) and tests    |
 | `src/pages/`            | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                                          |
 | `src/utils/timeZone.js` | Configured time zone; UTC ↔ exam form date-time inputs, unit tested in `timeZone.test.js`                                     |
 | `src/utils/format.js`   | Date, time and number formatting in the configured time zone                                                                  |

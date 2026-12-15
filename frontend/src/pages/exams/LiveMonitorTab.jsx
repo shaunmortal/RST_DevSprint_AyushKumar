@@ -70,6 +70,8 @@ function hasNoRecentVideo(row) {
   return Date.parse(row.serverNowUtc) - since > NO_VIDEO_AFTER_MS;
 }
 
+const IDENTITY_PHOTO_TOTAL = 3;
+
 function CameraCell({ row, onWatch }) {
   return (
     <td className="small">
@@ -78,12 +80,17 @@ function CameraCell({ row, onWatch }) {
         <button
           type="button"
           className="btn btn-sm"
-          disabled={row.cameraClipCount === 0}
+          disabled={row.cameraClipCount === 0 && row.identityPhotoCount === 0}
           aria-label={`Watch ${row.studentName}'s camera clips`}
           onClick={() => onWatch(row)}
         >
           Watch
         </button>
+      </div>
+      <div className={row.identityPhotoCount > 0 ? undefined : "muted"}>
+        {row.identityPhotoCount > 0
+          ? `Photos: ${row.identityPhotoCount}/${IDENTITY_PHOTO_TOTAL}`
+          : "No photos"}
       </div>
       {row.lastCameraClipAtUtc && (
         <div className="muted">Last {TIME_FORMAT.format(new Date(row.lastCameraClipAtUtc))}</div>
@@ -93,7 +100,7 @@ function CameraCell({ row, onWatch }) {
   );
 }
 
-/** What the camera checks (face, phone and AI review) recorded, most serious first. */
+/** What the camera and microphone checks (face, phone, voice and AI review) recorded, most serious first. */
 function FaceCell({ counts }) {
   const seen = FACE_EVENT_TYPES.filter((type) => counts[type] > 0);
   return (
@@ -155,7 +162,7 @@ function MonitorTable({ rows, requireCamera, onWatch, onAction }) {
               </th>
             ))}
             <th>Last event</th>
-            {showCamera && <th>Face / phone</th>}
+            {showCamera && <th>Face / phone / voice</th>}
             {showCamera && <th>Camera</th>}
             <th>Actions</th>
           </tr>

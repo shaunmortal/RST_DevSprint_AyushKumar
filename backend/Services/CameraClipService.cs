@@ -32,13 +32,12 @@ public sealed class CameraClipService(
         CancellationToken cancellationToken
     )
     {
-        if (!CameraClipRules.IsAllowedContentType(contentType))
-        {
-            throw new ApiException(
+        var storedContentType =
+            CameraClipRules.NormalizeContentType(contentType)
+            ?? throw new ApiException(
                 StatusCodes.Status415UnsupportedMediaType,
                 "Send the camera clip as video/webm or video/mp4."
             );
-        }
         var data = await ReadClipAsync(body, cancellationToken);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -59,7 +58,7 @@ public sealed class CameraClipService(
             RecordedFromUtc = fromUtc,
             RecordedToUtc = toUtc,
             ReceivedAtUtc = now,
-            ContentType = contentType,
+            ContentType = storedContentType,
             SizeBytes = data.Length,
             Data = data,
         };
@@ -77,12 +76,7 @@ public sealed class CameraClipService(
         CancellationToken cancellationToken
     )
     {
-        var visibleExamIds = db.Examinations.VisibleTo(user).Select(e => e.Id);
-        var isVisible = await db.ExamAttempts.AnyAsync(
-            a => a.Id == attemptId && visibleExamIds.Contains(a.ExaminationId),
-            cancellationToken
-        );
-        if (!isVisible)
+        if (!await db.IsAttemptVisibleAsync(attemptId, user, cancellationToken))
         {
             throw ApiException.NotFound($"Attempt {attemptId} was not found.");
         }

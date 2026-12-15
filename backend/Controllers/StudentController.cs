@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 using ExamSphere.Api.AiProctoring;
 using ExamSphere.Api.Dtos;
+using ExamSphere.Api.Models;
 using ExamSphere.Api.Security;
 using ExamSphere.Api.Services;
 
@@ -20,6 +21,7 @@ public sealed class StudentController(
     ResultService resultService,
     MonitoringService monitoringService,
     CameraClipService cameraClipService,
+    IdentityPhotoService identityPhotoService,
     AiSnapshotService aiSnapshotService
 ) : ControllerBase
 {
@@ -92,6 +94,36 @@ public sealed class StudentController(
             cancellationToken
         );
         return StatusCode(StatusCodes.Status201Created, clip);
+    }
+
+    /// <summary>
+    /// Uploads the three identity photos of the pre-exam check as multipart form fields centre, left and right:
+    /// JPEG images of at most 150 KB each. Only for exams that require the camera, only while the attempt is in
+    /// progress, and only once per attempt. Shares the camera clip rate limit.
+    /// </summary>
+    [HttpPost("attempts/{attemptId:int}/identity-photos")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(IdentityPhotoRules.MaxRequestBytes)]
+    [EnableRateLimiting(RateLimitSetup.CameraClipsPolicy)]
+    public async Task<ActionResult<List<IdentityPhotoDto>>> UploadIdentityPhotos(
+        int attemptId,
+        [Required] IFormFile centre,
+        [Required] IFormFile left,
+        [Required] IFormFile right,
+        CancellationToken cancellationToken
+    )
+    {
+        var photos = await identityPhotoService.UploadAsync(
+            attemptId,
+            User.GetUserId(),
+            [
+                new(nameof(centre), IdentityPose.Centre, centre),
+                new(nameof(left), IdentityPose.Left, left),
+                new(nameof(right), IdentityPose.Right, right),
+            ],
+            cancellationToken
+        );
+        return StatusCode(StatusCodes.Status201Created, photos);
     }
 
     /// <summary>

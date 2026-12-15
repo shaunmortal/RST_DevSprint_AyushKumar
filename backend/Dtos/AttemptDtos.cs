@@ -51,6 +51,7 @@ public sealed record AttemptQuestionDto(
 /// ServerNowUtc lets the browser correct its countdown for a wrong device clock.
 /// AiSnapshotIntervalSeconds: how often to send a webcam snapshot for AI review, or null when it is off.
 /// Questions and options are in this student's order, which is shuffled when the exam asks for it.
+/// IdentityPhotosTaken tells a resumed camera exam to skip the photo step of the pre-exam check.
 /// </summary>
 public sealed record AttemptDto(
     int AttemptId,
@@ -63,6 +64,7 @@ public sealed record AttemptDto(
     DateTime ServerNowUtc,
     bool RequireCamera,
     int? AiSnapshotIntervalSeconds,
+    bool IdentityPhotosTaken,
     int WrongAnswerPenalty,
     int UnansweredPenalty,
     IReadOnlyList<AttemptQuestionDto> Questions

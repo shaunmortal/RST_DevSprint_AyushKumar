@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "../../auth/authContext.js";
 import { Modal } from "../../components/ui.jsx";
@@ -137,6 +137,34 @@ export function FaceCheckStatus({ status }) {
     >
       {FACE_CHECK_TEXT[status]}
     </output>
+  );
+}
+
+const LEVEL_MAX = 255;
+const LEVEL_REFRESH_MS = 250;
+
+/** "Microphone: on" with a level bar, next to the camera preview. `voice` from useVoiceMonitor. */
+export function MicrophoneStatus({ voice }) {
+  const [level, setLevel] = useState(0);
+  const { levelRef, micOn } = voice;
+
+  // Its own timer, so the level bar redraws without redrawing the whole exam screen.
+  useEffect(() => {
+    const timer = setInterval(() => setLevel(levelRef.current), LEVEL_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [levelRef]);
+
+  return (
+    <div className="mic-status small">
+      <output aria-live="polite">Microphone: {micOn ? "on" : "off"}</output>
+      <meter
+        className="level-bar"
+        min={0}
+        max={LEVEL_MAX}
+        value={micOn ? level : 0}
+        aria-label="Microphone level"
+      />
+    </div>
   );
 }
 

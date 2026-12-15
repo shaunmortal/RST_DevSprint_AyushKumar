@@ -24,6 +24,14 @@ public enum AttemptStatus
     EndedByExaminer,
 }
 
+/// <summary>The head position of an identity photo taken in the pre-exam check.</summary>
+public enum IdentityPose
+{
+    Centre,
+    Left,
+    Right,
+}
+
 /// <summary>
 /// Entries of an attempt's timeline: browser activity (review signals only, never proof of cheating) and the
 /// examiner's actions, which only the server records.
@@ -73,4 +81,12 @@ public enum ActivityType
     /// server; the details name the model, its confidence and what it saw.
     /// </summary>
     AiFlag,
+
+    /// <summary>The browser's microphone check heard speech-level sound for a few seconds.</summary>
+    VoiceDetected,
+
+    /// <summary>
+    /// The microphone stopped, was muted, or could not be started, during an exam that requires the camera.
+    /// </summary>
+    MicrophoneOff,
 }
