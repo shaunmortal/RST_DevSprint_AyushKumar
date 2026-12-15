@@ -148,13 +148,13 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 
 ## Questions (question bank)
 
-| Method | Path                                        | Role                        | Description                              |
-| ------ | ------------------------------------------- | --------------------------- | ---------------------------------------- |
-| GET    | `/questions?subjectId=&difficulty=&search=` | Admin (all), Examiner (own) | List with options and the correct answer |
-| GET    | `/questions/{id}`                           | Admin, Examiner (owner)     | One question                             |
-| POST   | `/questions`                                | Examiner                    | Create (`201`)                           |
-| PUT    | `/questions/{id}`                           | Examiner (owner)            | Update                                   |
-| DELETE | `/questions/{id}`                           | Examiner (owner)            | Delete (`204`)                           |
+| Method | Path                                                    | Role                        | Description                              |
+| ------ | ------------------------------------------------------- | --------------------------- | ---------------------------------------- |
+| GET    | `/questions?subjectId=&difficulty=&search=&examinerId=` | Admin (all), Examiner (own) | List with options and the correct answer |
+| GET    | `/questions/{id}`                                       | Admin, Examiner (owner)     | One question                             |
+| POST   | `/questions`                                            | Examiner                    | Create (`201`)                           |
+| PUT    | `/questions/{id}`                                       | Examiner (owner)            | Update                                   |
+| DELETE | `/questions/{id}`                                       | Examiner (owner)            | Delete (`204`)                           |
 
 `POST /questions`
 
@@ -189,20 +189,23 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 }
 ```
 
+`examinerId` keeps one examiner's questions: an admin uses it to pick the questions of an exam created for that
+examiner. It is applied on top of the visibility rule, so examiners still only ever get their own questions.
+
 Rules: exactly 4 different, non-empty options (≤ 500 characters); `correctOptionIndex` 0-3; marks 1-100; text 5-2000 characters.
 Editing keeps the option ids. `409` when deleting a question used in an exam, changing the marks of a question in an exam,
 or editing a question in an exam that students already attempted. Students cannot call these endpoints (`403`).
 
 ## Examinations (Admin, Examiner)
 
-Examiners manage their own exams; admins can see and manage all exams.
+Examiners manage their own exams; admins can see and manage all exams, and create an exam for an examiner.
 
 | Method | Path                          | Role            | Description                                                   |
 | ------ | ----------------------------- | --------------- | ------------------------------------------------------------- |
 | GET    | `/exams`                      | Admin, Examiner | List with status (`Upcoming`/`Active`/`Completed`) and counts |
 | GET    | `/exams/{id}`                 | Admin, Examiner | Details with ordered questions and assigned students          |
 | GET    | `/exams/assignable-students`  | Admin, Examiner | Active students                                               |
-| POST   | `/exams`                      | Examiner        | Create (`201`)                                                |
+| POST   | `/exams`                      | Admin, Examiner | Create (`201`); an admin names the examiner (`examinerId`)    |
 | PUT    | `/exams/{id}`                 | Admin, Examiner | Update (only before the first attempt)                        |
 | PUT    | `/exams/{id}/students`        | Admin, Examiner | Replace assigned students `{ studentIds: [..] }`              |
 | PATCH  | `/exams/{id}/publish`         | Admin, Examiner | `{ "isPublished": true }`                                     |
@@ -250,6 +253,7 @@ Examiners manage their own exams; admins can see and manage all exams.
   "questionCount": 3,
   "assignedCount": 2,
   "attemptCount": 0,
+  "createdById": 2,
   "createdByName": "Priya Sharma"
 }
 ```
@@ -259,6 +263,11 @@ window; at least one question, no duplicates, all from the owner's bank and the 
 marks (total is calculated from the questions); only active students can be assigned; publishing needs at least one
 student. After the first attempt the exam cannot be edited, unpublished or deleted, and a started student cannot be
 removed (`409`).
+
+`examinerId`: the examiner who owns the exam; its questions must come from that examiner's bank. **Required when an
+admin creates an exam** and must be an active examiner (`400` otherwise). Examiners leave it out (they always own the
+exams they create; another examiner's id is refused with `403`). The owner never changes: an update may leave it out,
+and a different id returns `400`.
 
 `requireCamera` (optional, default `false`): students must keep their webcam on during the exam; the exam page records
 it in short clips for the examiner (see [Camera clips](#camera-clips)).

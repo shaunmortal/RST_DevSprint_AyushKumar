@@ -16,11 +16,16 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
     private const int OptionCount = 4;
     private const int MaxOptionLength = 500;
 
+    /// <summary>
+    /// Questions visible to the user, filtered. <paramref name="examinerId"/> keeps one examiner's questions;
+    /// it is applied on top of the visibility rule, so an examiner can never see another examiner's bank.
+    /// </summary>
     public async Task<List<QuestionDto>> ListAsync(
         CurrentUser user,
         int? subjectId,
         Difficulty? difficulty,
         string? search,
+        int? examinerId,
         CancellationToken cancellationToken
     )
     {
@@ -28,6 +33,10 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
         if (subjectId is not null)
         {
             query = query.Where(q => q.SubjectId == subjectId);
+        }
+        if (examinerId is not null)
+        {
+            query = query.Where(q => q.CreatedById == examinerId);
         }
         if (difficulty is not null)
         {

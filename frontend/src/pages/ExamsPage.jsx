@@ -74,18 +74,16 @@ export default function ExamsPage() {
         title="Exams"
         subtitle={isExaminer ? "Exams you have created." : "All exams in the system."}
       >
-        {isExaminer && (
-          <Link to="/exams/new" className="btn btn-primary">
-            Create exam
-          </Link>
-        )}
+        <Link to="/exams/new" className="btn btn-primary">
+          Create exam
+        </Link>
       </PageHeader>
       <ErrorAlert error={error} />
       {exams?.length === 0 && (
         <EmptyState title="No exams yet">
           {isExaminer
             ? "Create an exam, pick questions from your question bank and assign students."
-            : "Exams created by examiners will appear here."}
+            : "Create an exam for an examiner from their question bank, or wait for examiners to create theirs."}
         </EmptyState>
       )}
       {exams?.length > 0 && <ExamTable exams={exams} showCreator={!isExaminer} />}

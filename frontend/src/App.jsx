@@ -47,7 +47,7 @@ export default function App() {
         <Route path="/subjects" element={guard(STAFF, <SubjectsPage />)} />
         <Route path="/questions" element={guard(STAFF, <QuestionsPage />)} />
         <Route path="/exams" element={guard(STAFF, <ExamsPage />)} />
-        <Route path="/exams/new" element={guard(["Examiner"], <ExamFormPage />)} />
+        <Route path="/exams/new" element={guard(STAFF, <ExamFormPage />)} />
         <Route path="/exams/:examId" element={guard(STAFF, <ExamDetailPage />)} />
         <Route path="/exams/:examId/edit" element={guard(STAFF, <ExamFormPage />)} />
         <Route path="/results" element={guard(STAFF, <ResultsPage />)} />
