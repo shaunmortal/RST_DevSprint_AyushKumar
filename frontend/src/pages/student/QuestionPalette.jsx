@@ -1,4 +1,4 @@
-import { CameraPreview, FaceCheckStatus } from "./Proctoring.jsx";
+import { CameraPreview, FaceCheckStatus, MicrophoneStatus } from "./Proctoring.jsx";
 import {
   countStates,
   paletteLabel,
@@ -78,7 +78,7 @@ function ExamHelp({ instructions }) {
 }
 
 /**
- * The candidate's camera (on camera exams, in place of a photo), the legend with counts, the
+ * The candidate's camera and microphone status (on camera exams, in place of a photo), the legend with counts, the
  * numbered palette, the instructions and the Submit button. `states[i]` belongs to `questions[i]`.
  */
 export function QuestionPalette({
@@ -88,6 +88,7 @@ export function QuestionPalette({
   onSelect,
   cameraStream,
   faceCheck,
+  voice,
   instructions,
   submitDisabled,
   onSubmit,
@@ -97,7 +98,10 @@ export function QuestionPalette({
       {cameraStream && (
         <div className="cbt-camera">
           <CameraPreview stream={cameraStream} />
-          {faceCheck && <FaceCheckStatus status={faceCheck} />}
+          <div className="cbt-camera-status">
+            {faceCheck && <FaceCheckStatus status={faceCheck} />}
+            {voice && <MicrophoneStatus voice={voice} />}
+          </div>
         </div>
       )}
       <Legend counts={countStates(states)} />
