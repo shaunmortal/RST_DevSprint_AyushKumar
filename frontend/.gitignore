@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Playwright traces and screenshots of failed end-to-end tests
+test-results
