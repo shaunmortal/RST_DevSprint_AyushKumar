@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "../../api/client.js";
 import { ErrorAlert, Loading, Modal } from "../../components/ui.jsx";
 import { useApi } from "../../hooks/useApi.js";
+import AddStudentGroup from "./AddStudentGroup.jsx";
 import StudentChecklist from "./StudentChecklist.jsx";
 
 /** Assigned students of one exam, with a "Manage students" dialog. */
@@ -46,11 +47,14 @@ export default function AssignedStudents({ detail, onChanged }) {
       return <ErrorAlert error={students.error} />;
     }
     return (
-      <StudentChecklist
-        students={students.data ?? []}
-        selectedIds={selection}
-        onChange={setSelection}
-      />
+      <div className="form">
+        <AddStudentGroup selectedIds={selection} onChange={setSelection} />
+        <StudentChecklist
+          students={students.data ?? []}
+          selectedIds={selection}
+          onChange={setSelection}
+        />
+      </div>
     );
   }
 
@@ -97,7 +101,10 @@ export default function AssignedStudents({ detail, onChanged }) {
         }
       >
         <ErrorAlert error={error} />
-        <p className="hint">Students who have already started this exam cannot be removed.</p>
+        <p className="hint">
+          {selection.length} selected. Students who have already started this exam cannot be
+          removed.
+        </p>
         {open && renderPicker()}
       </Modal>
     </section>

@@ -178,6 +178,17 @@
   margin: 0;
 }
 
+/* Fieldsets group checkbox lists inside a form without the browser's border. */
+.form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
 legend {
   padding: 0;
 }

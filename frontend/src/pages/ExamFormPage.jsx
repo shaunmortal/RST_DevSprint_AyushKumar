@@ -4,7 +4,6 @@ import { useAuth } from "../auth/authContext.js";
 import { ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import ExamForm from "./exams/ExamForm.jsx";
-import "./ExamFormPage.css";
 
 /**
  * /exams/new (create) and /exams/:examId/edit (edit before any student has started).
