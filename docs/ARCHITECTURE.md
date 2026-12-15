@@ -151,14 +151,14 @@ uploaded again.
 
 ## Frontend structure
 
-| Folder / file         | Purpose                                                                                              |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, file downloads, ProblemDetails → readable errors, offline message |
-| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                        |
-| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                    |
-| `src/hooks/`          | `useApi` data loading and the exam-specific hooks (monitoring, answer sync, countdown)               |
-| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                 |
-| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                                    |
+| Folder / file         | Purpose                                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message |
+| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                    |
+| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                |
+| `src/hooks/`          | `useApi` data loading and the exam-specific hooks (monitoring, answer sync, countdown)                           |
+| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                             |
+| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                                                |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.

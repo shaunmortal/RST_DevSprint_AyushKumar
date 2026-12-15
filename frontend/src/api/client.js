@@ -5,11 +5,12 @@ const API_URL = (import.meta.env.REACT_APP_API_URL || "http://localhost:5080").r
 const TOKEN_KEY = "examsphere.token";
 
 export class ApiError extends Error {
-  constructor(status, message, fieldErrors = null) {
+  /** `problem` is the ProblemDetails body of the response, if there was one. */
+  constructor(status, message, problem = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
-    this.fieldErrors = fieldErrors;
+    this.problem = problem;
   }
 }
 
@@ -39,11 +40,15 @@ function problemMessage(problem, status) {
   return problem?.detail || problem?.title || `Request failed (${status}).`;
 }
 
-/** Sends a request with the JWT. Returns the response, or throws ApiError if the request failed. */
+/**
+ * Sends a request with the JWT. A FormData body is sent as multipart/form-data, anything else as JSON.
+ * Returns the response, or throws ApiError if the request failed.
+ */
 async function send(path, { method = "GET", body, signal } = {}) {
   const token = getToken();
   const headers = { Accept: "application/json" };
-  if (body !== undefined) {
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) {
     headers["Content-Type"] = "application/json";
   }
   if (token) {
@@ -55,7 +60,7 @@ async function send(path, { method = "GET", body, signal } = {}) {
     response = await fetch(`${API_URL}/api${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || isForm ? body : JSON.stringify(body),
       signal,
     });
   } catch (error) {
@@ -70,7 +75,7 @@ async function send(path, { method = "GET", body, signal } = {}) {
     if (response.status === 401 && token) {
       handleUnauthorized();
     }
-    throw new ApiError(response.status, problemMessage(data, response.status), data?.errors);
+    throw new ApiError(response.status, problemMessage(data, response.status), data);
   }
   return response;
 }
