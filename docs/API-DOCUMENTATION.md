@@ -217,6 +217,8 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 | POST   | `/questions`                                            | Examiner                    | Create (`201`)                           |
 | PUT    | `/questions/{id}`                                       | Examiner (owner)            | Update                                   |
 | DELETE | `/questions/{id}`                                       | Examiner (owner)            | Delete (`204`)                           |
+| POST   | `/questions/import`                                     | Examiner                    | Import a CSV file of questions (`201`)   |
+| GET    | `/questions/import/template`                            | Examiner                    | CSV file with only the column headings   |
 
 `POST /questions`
 
@@ -257,6 +259,52 @@ examiner. It is applied on top of the visibility rule, so examiners still only e
 Rules: exactly 4 different, non-empty options (≤ 500 characters); `correctOptionIndex` 0-3; marks 1-100; text 5-2000 characters.
 Editing keeps the option ids. `409` when deleting a question used in an exam, changing the marks of a question in an exam,
 or editing a question in an exam that students already attempted. Students cannot call these endpoints (`403`).
+
+### Import questions from CSV
+
+`POST /questions/import` with `multipart/form-data` and one field `file`: a `.csv` file of at most 1 MB and 500
+questions, UTF-8 encoded (Excel: "CSV UTF-8"). The first row must be the column headings, exactly as in
+`GET /questions/import/template`; then one question per row. Blank rows are ignored.
+
+| Column           | Value                                                                  |
+| ---------------- | ---------------------------------------------------------------------- |
+| `Subject`        | Name of an existing subject (letter case is ignored)                   |
+| `Question`       | Question text, 5-2000 characters (quote it if it has commas or quotes) |
+| `Option A` - `D` | Four different options, 1-500 characters each                          |
+| `Correct option` | `A`, `B`, `C` or `D`                                                   |
+| `Marks`          | Whole number from 1 to 100                                             |
+| `Difficulty`     | `Easy`, `Medium` or `Hard`                                             |
+
+```text
+Subject,Question,Option A,Option B,Option C,Option D,Correct option,Marks,Difficulty
+Computer Science,"Which keyword, in C#, declares a constant?",const,static,var,let,A,2,Easy
+Mathematics,What is 25% of 80?,15,20,25,30,B,3,Medium
+```
+
+```bash
+curl -X POST http://localhost:5080/api/questions/import -H "Authorization: Bearer <examiner token>" -F "file=@questions.csv"
+```
+
+`201 Created` → `{ "importedCount": 2 }`. The questions belong to the examiner who uploaded them.
+
+Every row is checked with the same rules as `POST /questions`. The import is **all or nothing**: when any row is
+invalid, nothing is saved and the response lists the problems by line number (the header is line 1, at most 50):
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Nothing was imported because the file has 2 problems. Correct the file and upload it again.",
+  "rowErrors": [
+    { "line": 3, "message": "Subject \"Physics\" does not exist." },
+    { "line": 5, "message": "All four options must be different." }
+  ]
+}
+```
+
+Other `400` responses: not a `.csv` file, not UTF-8, malformed CSV (reported with its line), no questions below the
+headings, more than 500 questions, or a request body over 1 MB.
 
 ## Examinations (Admin, Examiner)
 
@@ -451,10 +499,24 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
 webcam stopped or could not be started), `ConnectionLost` (the device had no connection; `durationSeconds` is how long
-it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed).
-Any other value, a number included, is rejected with `400`. Only for your own attempt while it is in progress
-(`404` / `409` otherwise).
-The server stores its own receive time.
+it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed),
+and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`, `LookingAway`, `PhoneDetected`
+and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason). Any other value, a number or a
+list of names included, is rejected with `400`. Only for your own attempt while it is in progress (`404` / `409`
+otherwise). The server stores its own receive time.
+
+The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
+long the condition had lasted by then. No picture is sent:
+
+```json
+{
+  "eventType": "FaceMissing",
+  "details": "No face was visible on the camera.",
+  "warningShown": "We can't see your face",
+  "durationSeconds": 4,
+  "clientTime": "2026-12-15T08:59:32.820Z"
+}
+```
 
 ### Camera clips
 
@@ -490,10 +552,11 @@ body and `Content-Type: video/webm` or `video/mp4` (parameters such as `;codecs=
 
 ## Results
 
-| Method | Path               | Role                              | Description                      |
-| ------ | ------------------ | --------------------------------- | -------------------------------- |
-| GET    | `/results?examId=` | Admin (all), Examiner (own exams) | Results, optionally for one exam |
-| GET    | `/student/results` | Student                           | Own results, published only      |
+| Method | Path                      | Role                              | Description                      |
+| ------ | ------------------------- | --------------------------------- | -------------------------------- |
+| GET    | `/results?examId=`        | Admin (all), Examiner (own exams) | Results, optionally for one exam |
+| GET    | `/results/export?examId=` | Admin (all), Examiner (own exams) | One exam's results as a CSV file |
+| GET    | `/student/results`        | Student                           | Own results, published only      |
 
 Result item:
 
@@ -519,17 +582,36 @@ Result item:
 }
 ```
 
+### Results as CSV
+
+`GET /results/export?examId=1` → `200 OK` with `Content-Type: text/csv; charset=utf-8` and
+`Content-Disposition: attachment; filename=exam-1-results.csv`. One row per submitted attempt, built from the same
+query as `GET /results` (no separate scoring):
+
+```text
+Student,Email,Status,Started (UTC),Submitted (UTC),Obtained marks,Total marks,Percentage,Result,Correct,Wrong,Unanswered
+Rahul Verma,student1@examsphere.test,Submitted,2026-12-15T06:35:33Z,2026-12-15T06:40:10Z,2,15,13.33,Fail,1,1,4
+```
+
+`examId` is required (`400` without it); an exam that does not exist or belongs to another examiner returns `404`.
+
+**CSV format (all exports):** UTF-8 with a byte order mark (Excel shows names in any language correctly), CRLF line
+endings and RFC 4180 quoting. Times are UTC in ISO 8601 and numbers use a dot for decimals. A cell that starts with
+`=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet shows it as text instead of running
+it as a formula (CSV injection); this matters because activity details are sent by the student's browser.
+
 ## Monitoring and dashboard (Admin, Examiner)
 
 Examiners only see their own exams and the students assigned to them; admins see everything.
 
-| Method | Path                                             | Description                                                                    |
-| ------ | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| GET    | `/dashboard`                                     | Totals, exam status counts, per-exam participation and pass/fail, event counts |
-| GET    | `/monitoring/logs?examId=&studentId=&attemptId=` | Activity log entries, newest first (max 1000)                                  |
-| GET    | `/monitoring/exams/{examId}`                     | Live monitor: each assigned student's attempt, progress and event counts       |
-| GET    | `/monitoring/attempts/{attemptId}/camera-clips`  | Camera clips of one attempt in recording order, without the videos             |
-| GET    | `/monitoring/camera-clips/{clipId}`              | Plays one camera clip: the video with its content type                         |
+| Method | Path                                                    | Description                                                                    |
+| ------ | ------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| GET    | `/dashboard`                                            | Totals, exam status counts, per-exam participation and pass/fail, event counts |
+| GET    | `/monitoring/logs?examId=&studentId=&attemptId=`        | Activity log entries, newest first (max 1000)                                  |
+| GET    | `/monitoring/logs/export?examId=&studentId=&attemptId=` | The same entries (same filters and limit) as a CSV file, `activity-logs.csv`   |
+| GET    | `/monitoring/exams/{examId}`                            | Live monitor: assigned students' attempts, progress, events, review priority   |
+| GET    | `/monitoring/attempts/{attemptId}/camera-clips`         | Camera clips of one attempt in recording order, without the videos             |
+| GET    | `/monitoring/camera-clips/{clipId}`                     | Plays one camera clip: the video with its content type                         |
 
 `GET /dashboard` (admin)
 
@@ -551,7 +633,12 @@ Examiners only see their own exams and the students assigned to them; admins see
     "ContextMenu": 0,
     "CameraOff": 0,
     "ConnectionLost": 0,
-    "PaperTampered": 0
+    "PaperTampered": 0,
+    "FaceMissing": 0,
+    "MultipleFaces": 0,
+    "LookingAway": 0,
+    "PhoneDetected": 0,
+    "FaceCheckOff": 0
   },
   "exams": [
     {
@@ -570,6 +657,13 @@ Examiners only see their own exams and the students assigned to them; admins see
 ```
 
 For examiners `totalExaminers` is `null` and `totalStudents` counts only students assigned to their exams.
+
+`GET /monitoring/logs/export?examId=1` returns a CSV file (format as described under [Results as CSV](#results-as-csv)):
+
+```text
+Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Device time (UTC)
+2026-12-15T06:41:16Z,C# and Web Basics Quiz,Ananya Gupta,student2@examsphere.test,TabHidden,Left the exam tab,Tab switch recorded (1). Leaving the exam is logged for the examiner.,5,2026-12-15T06:41:15Z
+```
 
 `GET /monitoring/exams/1` item:
 
@@ -595,14 +689,27 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
     "ContextMenu": 0,
     "CameraOff": 0,
     "ConnectionLost": 0,
-    "PaperTampered": 0
+    "PaperTampered": 0,
+    "FaceMissing": 0,
+    "MultipleFaces": 0,
+    "LookingAway": 1,
+    "PhoneDetected": 1,
+    "FaceCheckOff": 0
   },
   "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
   "cameraClipCount": 4,
   "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z",
-  "serverNowUtc": "2026-12-15T06:43:20.1Z"
+  "serverNowUtc": "2026-12-15T06:43:20.1Z",
+  "reviewPriority": "High",
+  "reviewReasons": ["PhoneDetected", "TabHidden", "FullscreenExit"]
 }
 ```
+
+`reviewPriority` (`None`, `Low`, `Medium`, `High`) tells an examiner whose clips and log to check first, and
+`reviewReasons` lists up to 3 event types that weighed most. Each event scores 5 points (`PhoneDetected`,
+`MultipleFaces`, `PaperTampered`), 2 (`FaceMissing`, `TabHidden`, `FullscreenExit`, `CameraOff`, `FaceCheckOff`), 1
+(`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`, `ContextMenu`) or 0 (`ConnectionLost`); `Low` starts at 1 point,
+`Medium` at 5 and `High` at 10. The example scores 12. The priority is a review aid only and never changes marks.
 
 `lastCameraClipAtUtc` is when the latest clip arrived and `serverNowUtc` is when the response was made (the same on
 every row), both by the server clock. The page compares the two, so a camera that stopped uploading is easy to spot and
@@ -626,5 +733,5 @@ seconds shows "No recent video". Whether the exam requires the camera is `exam.r
 `GET /monitoring/camera-clips/12` returns the video file itself with its content type (`video/webm; codecs=vp8`).
 Both return `404` for attempts and clips of exams the examiner does not own.
 
-> Browser monitoring is **best-effort**. Events and camera clips are review signals for the examiner; they never change
-> marks and do not prove or prevent cheating.
+> Browser monitoring and the AI face and phone checks are **best-effort**. Events, the review priority and camera clips
+> are review signals for the examiner; they never change marks and do not prove or prevent cheating.

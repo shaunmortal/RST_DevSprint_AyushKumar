@@ -69,8 +69,11 @@ export function useIsOnline() {
   return useSyncExternalStore(subscribeToConnection, () => navigator.onLine);
 }
 
-/** Sends events in order. Events that fail on the network are kept and retried later. */
-function createActivityReporter(attemptId) {
+/**
+ * Sends events to POST /student/attempts/{id}/activity in order. Events that fail on the network
+ * are kept and retried by the next report() or by retry().
+ */
+export function createActivityReporter(attemptId) {
   let queue = [];
   let sending = false;
   let stopped = false;

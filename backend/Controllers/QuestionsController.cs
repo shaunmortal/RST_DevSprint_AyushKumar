@@ -2,6 +2,7 @@ using ExamSphere.Api.Dtos;
 using ExamSphere.Api.Models;
 using ExamSphere.Api.Security;
 using ExamSphere.Api.Services;
+using ExamSphere.Api.Services.Csv;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,8 +16,11 @@ namespace ExamSphere.Api.Controllers;
 [ApiController]
 [Route("api/questions")]
 [Authorize(Roles = AppRoles.AdminOrExaminer)]
-public sealed class QuestionsController(QuestionService questionService) : ControllerBase
+public sealed class QuestionsController(QuestionService questionService, QuestionImportService importService)
+    : ControllerBase
 {
+    private const long MaxImportBytes = 1024 * 1024;
+
     /// <summary>
     /// Questions visible to the caller. examinerId keeps one examiner's questions, so an admin creating an
     /// exam for that examiner sees only their bank; examiners only ever see their own questions.
@@ -54,4 +58,24 @@ public sealed class QuestionsController(QuestionService questionService) : Contr
         await questionService.DeleteAsync(id, User.GetCurrentUser(), cancellationToken);
         return NoContent();
     }
+
+    /// <summary>
+    /// Adds the questions of a CSV file (up to 1 MB, columns as in the template) to your question bank. Every row is
+    /// checked first: if any row is invalid, nothing is imported and the problems are listed by line in rowErrors.
+    /// </summary>
+    [HttpPost("import")]
+    [Authorize(Roles = AppRoles.Examiner)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxImportBytes)]
+    public async Task<ActionResult<QuestionImportResponse>> Import(IFormFile file, CancellationToken cancellationToken)
+    {
+        var result = await importService.ImportAsync(file, User.GetCurrentUser(), cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, result);
+    }
+
+    /// <summary>An empty import file: a CSV with only the column headings.</summary>
+    [HttpGet("import/template")]
+    [Authorize(Roles = AppRoles.Examiner)]
+    public FileContentResult ImportTemplate() =>
+        File(QuestionImportService.Template(), CsvWriter.ContentType, "questions-import-template.csv");
 }

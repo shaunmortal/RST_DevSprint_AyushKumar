@@ -47,7 +47,7 @@ jobs:
           dotnet format --verify-no-changes
 
   frontend:
-    name: Frontend (lint, prettier, build)
+    name: Frontend (lint, prettier, tests, build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -62,4 +62,5 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm test
       - run: npm run build

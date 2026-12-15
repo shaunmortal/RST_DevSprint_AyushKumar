@@ -176,7 +176,7 @@ export function QuestionFormModal({ question, subjects, defaultSubjectId, onClos
                 onChange={() => setValues((current) => ({ ...current, correctOptionIndex: index }))}
                 aria-label={`Option ${letter} is the correct answer`}
               />
-              <label htmlFor={inputId} className="option-letter">
+              <label htmlFor={inputId} className="option-edit-letter">
                 {letter}
               </label>
               <input

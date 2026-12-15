@@ -8,6 +8,7 @@ using ExamSphere.Api.Services;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 
 EnvFile.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
 
@@ -43,7 +44,14 @@ builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddExamSphereAuthentication(JwtOptions.FromConfiguration(builder.Configuration));
 builder.Services.AddExamSphereRateLimits();
 builder.Services.AddCors(options =>
-    options.AddDefaultPolicy(policy => policy.WithOrigins(frontendOrigin).AllowAnyHeader().AllowAnyMethod())
+    options.AddDefaultPolicy(policy =>
+        policy
+            .WithOrigins(frontendOrigin)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            // Lets the React app read the file name of CSV downloads.
+            .WithExposedHeaders(HeaderNames.ContentDisposition)
+    )
 );
 
 // Business services
@@ -52,6 +60,7 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<SubjectService>();
 builder.Services.AddScoped<QuestionService>();
+builder.Services.AddScoped<QuestionImportService>();
 builder.Services.AddScoped<ExamService>();
 builder.Services.AddScoped<ResultService>();
 builder.Services.AddScoped<AttemptFinalizer>();

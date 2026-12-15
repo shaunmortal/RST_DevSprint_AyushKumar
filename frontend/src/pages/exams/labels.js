@@ -11,7 +11,24 @@ export const EVENT_LABELS = {
   CameraOff: "Camera off",
   ConnectionLost: "Connection lost",
   PaperTampered: "Paper tampered",
+  FaceMissing: "Face not visible",
+  MultipleFaces: "More than one person",
+  LookingAway: "Looking away",
+  PhoneDetected: "Phone in view",
+  FaceCheckOff: "Face check off",
 };
+
+/** Events from the in-browser face and phone checks, listed together in the live monitor. */
+export const FACE_EVENT_TYPES = [
+  "PhoneDetected",
+  "MultipleFaces",
+  "FaceMissing",
+  "LookingAway",
+  "FaceCheckOff",
+];
+
+/** Badge tones for the server's review priority, lowest first. */
+export const REVIEW_TONES = { None: "muted", Low: "info", Medium: "warning", High: "danger" };
 
 /** Event types counted together in the monitor columns, the summary tiles and the dashboard. */
 export const EVENT_GROUPS = [
@@ -33,7 +50,7 @@ export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "dan
 export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
 
 export const REVIEW_NOTE =
-  "Browser monitoring is best-effort. These events are review signals only: they never change marks and do not prove cheating.";
+  "Monitoring is best-effort. Browser events, face and phone checks and the review priority are review signals only: they never change marks and do not prove cheating.";
 
 /** { TabHidden: 2, Copy: 1, ... } from a list of activity logs. */
 export function countByType(logs) {

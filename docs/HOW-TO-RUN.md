@@ -116,8 +116,8 @@ cd backend && dotnet build --warnaserror && dotnet format --verify-no-changes
 cd ../tests/ExamSphere.Api.Tests && dotnet test
 cd ../../benchmarks/ExamSphere.LoadTest && dotnet build --warnaserror && dotnet format --verify-no-changes
 
-# Frontend: lint, formatting, production build
-cd ../../frontend && npm run lint && npm run format:check && npm run build
+# Frontend: lint, formatting, unit tests, production build
+cd ../../frontend && npm run lint && npm run format:check && npm test && npm run build
 ```
 
 ### Integration tests
@@ -174,6 +174,7 @@ are in [BENCHMARKS.md](BENCHMARKS.md).
 | `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute, or raise `RateLimits__LoginPerMinute`.                 |
 | Logged out right after a user was deactivated or changed role | Expected: tokens are re-checked against the database on every request.                                            |
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |
+| "Face check unavailable" on a camera exam                     | Allow `storage.googleapis.com`: the face and phone models could not download. The exam still works.               |
 | Integration tests are reported as skipped                     | Set `TEST_DATABASE_CONNECTION_STRING` (step 7, Integration tests).                                                |
 | An `examsphere_it_...` database was left behind               | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                |
 | A user reports an error                                       | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.      |
