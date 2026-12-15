@@ -73,6 +73,26 @@ public sealed class AuthTests(ApiFactory api) : IntegrationTest(api)
     }
 
     [DatabaseFact]
+    public async Task Examiner_ResultsList_LeavesOutAnotherExaminersExams()
+    {
+        // Arrange: a submitted result in an exam of the demo examiner.
+        var student = await StudentAsync(1);
+        var exam = await CreateExamAsync([student]);
+        Clock.Set(At("10:10"));
+        var attempt = await StartAttemptAsync(student, exam.Id).ReadAsync<AttemptDto>();
+        await SubmitAsync(student, attempt.AttemptId).ReadAsync<SubmitResponse>();
+        var otherExaminer = await NewUserAsync(UserRole.Examiner);
+
+        // Act
+        var othersResults = await otherExaminer.Client.GetAsync("api/results").ReadAsync<List<ResultDto>>();
+        var ownersResults = await (await ExaminerAsync()).Client.GetAsync("api/results").ReadAsync<List<ResultDto>>();
+
+        // Assert
+        Assert.DoesNotContain(othersResults, result => result.ExamId == exam.Id);
+        Assert.Contains(ownersResults, result => result.ExamId == exam.Id);
+    }
+
+    [DatabaseFact]
     public async Task Examiner_CannotSeeAnotherExaminersExam()
     {
         // Arrange: an exam of the demo examiner, and a second examiner added by the admin.
