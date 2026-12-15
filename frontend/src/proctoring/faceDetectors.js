@@ -18,6 +18,20 @@ const PHONE_MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite";
 const PHONE_LABEL = "cell phone"; // the COCO label EfficientDet uses for phones
 
+/**
+ * The current video frame drawn onto `canvas`. The detectors read this copy, not the video: Chrome
+ * on macOS was seen handing MediaPipe a blank picture straight from a camera <video>, so no face was
+ * ever found, while the same frame copied onto a canvas was read correctly.
+ */
+function copyFrame(video, canvas) {
+  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+  }
+  canvas.getContext("2d").drawImage(video, 0, 0);
+  return canvas;
+}
+
 /** The best score among detections, 0 when there are none. */
 function bestScore(detections) {
   return Math.max(0, ...detections.map((detection) => detection.categories[0]?.score ?? 0));
@@ -49,21 +63,24 @@ export async function loadDetectors() {
     throw error;
   });
 
+  const frame = document.createElement("canvas");
   return {
     /** Faces in the current frame as { score, keypoints } with the keypoints in pixels. */
     detectFaces(video, now) {
       const { videoWidth, videoHeight } = video;
-      return faceDetector.detectForVideo(video, now).detections.map((detection) => ({
-        score: bestScore([detection]),
-        keypoints: detection.keypoints.map(({ x, y }) => ({
-          x: x * videoWidth,
-          y: y * videoHeight,
-        })),
-      }));
+      return faceDetector
+        .detectForVideo(copyFrame(video, frame), now)
+        .detections.map((detection) => ({
+          score: bestScore([detection]),
+          keypoints: detection.keypoints.map(({ x, y }) => ({
+            x: x * videoWidth,
+            y: y * videoHeight,
+          })),
+        }));
     },
     /** The best phone score in the current frame, 0 when no phone is seen. */
     detectPhone(video, now) {
-      return bestScore(phoneDetector.detectForVideo(video, now).detections);
+      return bestScore(phoneDetector.detectForVideo(copyFrame(video, frame), now).detections);
     },
     close() {
       faceDetector.close();
