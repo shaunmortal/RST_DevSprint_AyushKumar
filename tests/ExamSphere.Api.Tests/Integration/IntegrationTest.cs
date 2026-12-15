@@ -73,7 +73,9 @@ public abstract class IntegrationTest(ApiFactory api)
             WrongAnswerPenalty: wrongAnswerPenalty,
             UnansweredPenalty: unansweredPenalty,
             ShuffleQuestions: false,
-            ShuffleOptions: false
+            ShuffleOptions: false,
+            // Only an admin names the owner; an examiner always owns the exams they create.
+            ExaminerId: null
         );
         var exam = await examiner.PostAsJsonAsync("api/exams", request).ReadAsync<ExamDetailDto>();
         return new TestExam(exam.Exam.Id, twoMarks, threeMarks, fiveMarks);
@@ -108,7 +110,9 @@ public abstract class IntegrationTest(ApiFactory api)
             ["A", "B", "C", "D"],
             CorrectOptionIndex: 0
         );
-        var question = await examiner.PostAsJsonAsync("api/questions", request).ReadAsync<QuestionDto>();
+        var question = await examiner
+            .PostAsJsonAsync("api/questions", request, ApiJson.Options)
+            .ReadAsync<QuestionDto>();
         return new TestQuestion(
             question.Id,
             question.Options.Single(option => option.IsCorrect).Id,

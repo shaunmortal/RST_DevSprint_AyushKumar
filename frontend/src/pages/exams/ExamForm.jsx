@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { api } from "../../api/client.js";
+import { useAuth } from "../../auth/authContext.js";
 import { ErrorAlert } from "../../components/ui.jsx";
 import { useApi } from "../../hooks/useApi.js";
+import { withQuery } from "../admin/helpers.js";
 import { emptyExamValues, examValuesFrom, toExamRequest, validateExam } from "./examForm.js";
 import QuestionPicker from "./QuestionPicker.jsx";
 import StudentChecklist from "./StudentChecklist.jsx";
@@ -21,19 +23,35 @@ function FieldError({ name, errors }) {
 
 /**
  * Create or edit an exam. `exam` is the ExamDetailDto when editing and null when creating.
+ * Questions always come from the exam owner's question bank: an examiner's own, or for an admin
+ * the bank of the examiner the exam belongs to (picked from `examiners` when creating).
  * The page renders this with a `key`, so initial values are read from props only once.
  */
-export default function ExamForm({ exam, subjects, students }) {
+export default function ExamForm({ exam, subjects, students, examiners }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [values, setValues] = useState(() =>
     exam ? examValuesFrom(exam, students) : emptyExamValues(),
   );
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
-  const questions = useApi(values.subjectId ? `/questions?subjectId=${values.subjectId}` : null);
 
   const examId = exam?.exam.id;
+  const isOwnBank = user.role === "Examiner";
+  const choosesExaminer = !isOwnBank && !examId;
+  const ownerName = examId
+    ? exam.exam.createdByName
+    : examiners.find((examiner) => String(examiner.id) === values.examinerId)?.fullName;
+  const bankName = isOwnBank
+    ? "your question bank"
+    : `${ownerName ?? "the examiner"}'s question bank`;
+  const questions = useApi(
+    values.subjectId && (isOwnBank || values.examinerId)
+      ? withQuery("/questions", { subjectId: values.subjectId, examinerId: values.examinerId })
+      : null,
+  );
+
   const marksById = new Map(
     (questions.data ?? []).map((question) => [question.id, question.marks]),
   );
@@ -46,6 +64,18 @@ export default function ExamForm({ exam, subjects, students }) {
   function changeSubject(subjectId) {
     // Questions belong to one subject, so a new subject starts with an empty selection.
     setValues((previous) => ({ ...previous, subjectId, questionIds: [] }));
+  }
+
+  function changeExaminer(examinerId) {
+    // Questions belong to one examiner's bank, so a new examiner starts with an empty selection.
+    setValues((previous) => ({ ...previous, examinerId, questionIds: [] }));
+  }
+
+  function questionPrompt() {
+    if (choosesExaminer && !values.examinerId) {
+      return "Choose an examiner to see their questions.";
+    }
+    return values.subjectId ? null : "Choose a subject to see its questions.";
   }
 
   /** id and aria attributes that link an input to its hint and error message. */
@@ -81,7 +111,7 @@ export default function ExamForm({ exam, subjects, students }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const found = validateExam(values, totalMarks, Date.now());
+    const found = validateExam(values, totalMarks, Date.now(), choosesExaminer);
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setError("Please fix the highlighted fields.");
@@ -131,6 +161,27 @@ export default function ExamForm({ exam, subjects, students }) {
           />
           <FieldError name="description" errors={errors} />
         </div>
+        {choosesExaminer && (
+          <div className="field">
+            <label htmlFor="exam-examinerId">Examiner</label>
+            <select
+              {...fieldProps("examinerId", true)}
+              value={values.examinerId}
+              onChange={(event) => changeExaminer(event.target.value)}
+            >
+              <option value="">Choose an examiner</option>
+              {examiners.map((examiner) => (
+                <option key={examiner.id} value={examiner.id}>
+                  {examiner.fullName} ({examiner.email})
+                </option>
+              ))}
+            </select>
+            <span id="exam-examinerId-hint" className="hint">
+              The exam belongs to this examiner, and its questions come from their question bank.
+            </span>
+            <FieldError name="examinerId" errors={errors} />
+          </div>
+        )}
         <div className="field">
           <label htmlFor="exam-subjectId">Subject</label>
           <select
@@ -253,10 +304,15 @@ export default function ExamForm({ exam, subjects, students }) {
         </div>
         <fieldset aria-describedby={errors.questionIds ? "exam-questionIds-error" : undefined}>
           <legend className="field-label">
-            Tick questions from your question bank in the order students should see them
+            Tick questions from {bankName} in the order students should see them
           </legend>
           <QuestionPicker
-            subjectId={values.subjectId}
+            prompt={questionPrompt()}
+            emptyText={
+              isOwnBank
+                ? "Your question bank has no questions for this subject yet. Add some on the Question bank page first."
+                : `${ownerName}'s question bank has no questions for this subject yet.`
+            }
             questions={questions}
             selectedIds={values.questionIds}
             onChange={(ids) => setField("questionIds", ids)}

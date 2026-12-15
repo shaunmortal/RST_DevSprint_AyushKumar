@@ -28,7 +28,7 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 
 | Role         | What they can do                                                                                                                                                                                                                                                                                                                                                              |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs (CSV export)                                                                                                                                                                                                    |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · create exams for an examiner (from that examiner's question bank) and manage every exam · view all questions, results and activity logs (CSV export)                                                                                                                 |
 | **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty, CSV import) · create and schedule exams (optionally with webcam recording and per-student shuffling) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results and activity logs (CSV export)                                 |
 | **Student**  | See assigned exams · start within the scheduled window · computer-based test (CBT) screen with autosave, question palette and mark for review · server-based countdown · compulsory full screen · AI face and phone check on camera exams · paper blurred while away from the exam · keeps working through internet cuts · exam summary before submit · see published results |
 
@@ -43,8 +43,14 @@ Created automatically on the first start of the API (development seed data only)
 | Student  | `student1@examsphere.test` | `Student@123`  |
 | Student  | `student2@examsphere.test` | `Student@123`  |
 
-The seed also creates two subjects, eight questions, an exam that is **active now** (30-minute "C# and Web Basics Quiz")
-and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to both students.
+The seed also creates two subjects, 15 questions and four exams, all assigned to both students:
+
+| Exam                      | State                                   | What it shows                                                                                                                         |
+| ------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| C# and Web Basics Quiz    | Active now, 30 minutes, **no webcam**   | The whole student flow on any laptop, even one without a camera                                                                       |
+| Aptitude Quiz with Webcam | Active now, 15 minutes, webcam required | Camera recording, and the clips in the examiner's live monitor                                                                        |
+| Mathematics Unit Test     | Starts tomorrow                         | A student cannot start before the scheduled time (`403`)                                                                              |
+| Data Structures Mock Test | Ended an hour ago, results published    | `student1` was auto-submitted at the deadline and scored 5/10 (passed); `student2` never started, and starting now is refused (`403`) |
 
 ## 3. Tech Stack
 
@@ -137,7 +143,7 @@ per IP; answer saves, activity events and camera clips have per-student limits. 
 | Auth       | `POST /api/auth/login`, `GET /api/auth/me`                                                                                                                                                              | Anonymous / any              |
 | Users      | `GET/POST /api/users`, `GET/PUT /api/users/{id}`, `PATCH /api/users/{id}/status`                                                                                                                        | Admin                        |
 | Subjects   | `GET/POST /api/subjects`, `PUT /api/subjects/{id}`, `DELETE /api/subjects/{id}` (admin)                                                                                                                 | Admin, Examiner              |
-| Questions  | `GET/POST /api/questions`, `GET/PUT/DELETE /api/questions/{id}`, `POST /api/questions/import` (CSV), `GET /api/questions/import/template`                                                               | Examiner (own), Admin (view) |
+| Questions  | `GET/POST /api/questions` (`?examinerId=` for one examiner's bank), `GET/PUT/DELETE /api/questions/{id}`, `POST /api/questions/import` (CSV), `GET /api/questions/import/template`                      | Examiner (own), Admin (view) |
 | Exams      | `GET/POST /api/exams`, `GET/PUT/DELETE /api/exams/{id}`, `PUT /api/exams/{id}/students`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/results-publish`, `GET /api/exams/assignable-students` | Examiner (own), Admin (all)  |
 | Attempts   | `GET /api/student/exams`, `POST /api/student/exams/{examId}/attempt` (start or resume), `POST /api/student/attempts/{id}/submit`                                                                        | Student                      |
 | Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                | Student                      |
@@ -382,8 +388,9 @@ checked locally with the same commands:
   way (not run)
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face check rules, question palette), `vite build`
 
-`dotnet test` runs **168 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
-camera clip rules, review priority, activity event validation, answer items and per-student shuffling, CSV reading,
+`dotnet test` runs **177 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
+camera clip rules, review priority, activity event validation, enum names in requests, answer items and per-student
+shuffling, CSV reading,
 writing and question import, rate limits, security headers, request logging, `.env` parsing) and **17 integration
 tests** (`tests/ExamSphere.Api.Tests/Integration`). `npm test` in `frontend/` runs **31 tests** for the face check rules,
 the question palette states and the offline backup of review marks.

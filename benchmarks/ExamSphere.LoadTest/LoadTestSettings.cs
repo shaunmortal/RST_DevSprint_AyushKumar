@@ -24,7 +24,9 @@ internal sealed record LoadTestSettings(
 
     private const int DefaultStudents = 50;
     private const int DefaultQuestions = 20;
-    private const int MaxStudents = 5000;
+    // Every student is assigned to one exam, and the API assigns at most 500 students to an exam
+    // (ExamLimits.MaxStudents), so a bigger run would fail only after creating all its accounts.
+    private const int MaxStudents = 500;
     private const int MaxQuestions = 100;
 
     /// <summary>The address all API paths are relative to: the base URL plus <c>api/</c>.</summary>
