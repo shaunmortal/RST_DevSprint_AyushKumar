@@ -13,7 +13,12 @@ namespace ExamSphere.Api.Services;
 /// camera. A student uploads them once for their own attempt; the examiner of the exam and admins view them
 /// next to the camera clips. Evidence for review only: they never change marks.
 /// </summary>
-public sealed class IdentityPhotoService(AppDbContext db, AttemptFinalizer finalizer, TimeProvider clock)
+public sealed class IdentityPhotoService(
+    AppDbContext db,
+    AttemptFinalizer finalizer,
+    MonitorNotifier notifier,
+    TimeProvider clock
+)
 {
     public async Task<List<IdentityPhotoDto>> UploadAsync(
         int attemptId,
@@ -35,7 +40,7 @@ public sealed class IdentityPhotoService(AppDbContext db, AttemptFinalizer final
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var now = clock.GetUtcNow().UtcDateTime;
-        await LockAttemptAcceptingPhotosAsync(attemptId, studentId, now, cancellationToken);
+        var attempt = await LockAttemptAcceptingPhotosAsync(attemptId, studentId, now, cancellationToken);
 
         var photos = images.ConvertAll(image => new IdentityPhoto
         {
@@ -49,6 +54,8 @@ public sealed class IdentityPhotoService(AppDbContext db, AttemptFinalizer final
         db.IdentityPhotos.AddRange(photos);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        // The live monitor shows the photo count, like the clip count.
+        notifier.AttemptUpdated(attempt.ExaminationId, attemptId);
         return [.. photos.OrderBy(p => p.Pose).Select(p => new IdentityPhotoDto(p.Pose, p.SizeBytes, p.CapturedAtUtc))];
     }
 
@@ -96,7 +103,7 @@ public sealed class IdentityPhotoService(AppDbContext db, AttemptFinalizer final
     /// Locks the student's own attempt, like every other change to an attempt, so two uploads at the same time
     /// cannot both pass the "only once" check. Call inside a transaction.
     /// </summary>
-    private async Task LockAttemptAcceptingPhotosAsync(
+    private async Task<ExamAttempt> LockAttemptAcceptingPhotosAsync(
         int attemptId,
         int studentId,
         DateTime nowUtc,
@@ -126,6 +133,7 @@ public sealed class IdentityPhotoService(AppDbContext db, AttemptFinalizer final
         {
             throw ApiException.Conflict("Identity photos were already taken for this attempt.");
         }
+        return attempt;
     }
 
     /// <summary>
