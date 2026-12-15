@@ -11,14 +11,16 @@ using Microsoft.Extensions.Options;
 namespace Invigilo.Api.Security;
 
 /// <summary>
-/// Per-minute request limits from <see cref="RateLimitOptions"/>: per client IP for login, per student for the
-/// endpoints an exam page calls again and again, per examiner for warnings and early ends. The AI snapshot limit
+/// Per-minute request limits from <see cref="RateLimitOptions"/>: per client IP for login, per user for password
+/// changes, per student for the endpoints an exam page calls again and again, per examiner for warnings and early
+/// ends. The AI snapshot limit
 /// follows <see cref="AiProctoringOptions.MaxSnapshotsPerMinute"/> instead. A refused request gets 429
 /// ProblemDetails with Retry-After.
 /// </summary>
 public static class RateLimitSetup
 {
     public const string LoginPolicy = "login";
+    public const string PasswordChangesPolicy = "password-changes";
     public const string CameraClipsPolicy = "camera-clips";
     public const string AnswerSavesPolicy = "answer-saves";
     public const string ActivityEventsPolicy = "activity-events";
@@ -56,6 +58,10 @@ public static class RateLimitSetup
     )
     {
         limiter.AddPolicy(LoginPolicy, context => PerMinute(ClientIp(context), limits.LoginPerMinute));
+        limiter.AddPolicy(
+            PasswordChangesPolicy,
+            context => PerMinute(UserId(context), limits.PasswordChangesPerMinute)
+        );
         limiter.AddPolicy(CameraClipsPolicy, context => PerMinute(UserId(context), limits.CameraClipsPerMinute));
         limiter.AddPolicy(AnswerSavesPolicy, context => PerMinute(UserId(context), limits.AnswerSavesPerMinute));
         limiter.AddPolicy(

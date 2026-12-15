@@ -24,7 +24,7 @@ public sealed class AuthController(AuthService authService, UserService userServ
     /// </summary>
     [HttpPost("change-password")]
     [Authorize]
-    [EnableRateLimiting(RateLimitSetup.LoginPolicy)]
+    [EnableRateLimiting(RateLimitSetup.PasswordChangesPolicy)]
     public Task<LoginResponse> ChangePassword(ChangePasswordRequest request, CancellationToken cancellationToken) =>
         authService.ChangePasswordAsync(User.GetUserId(), request, cancellationToken);
 

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 
 using Invigilo.Api.Dtos;
 using Invigilo.Api.Models;
+using Invigilo.Api.Security;
 
 namespace Invigilo.Api.Tests.Integration;
 
@@ -78,10 +79,32 @@ public sealed class ChangePasswordTests(ApiFactory api) : IntegrationTest(api)
     }
 
     [DatabaseFact]
+    public async Task ChangePassword_WithManyGuesses_IsStoppedForThatUserOnly()
+    {
+        // Arrange
+        var guesses = new RateLimitOptions().PasswordChangesPerMinute;
+        var student = await NewUserAsync(UserRole.Student);
+        var otherStudent = await NewUserAsync(UserRole.Student);
+        for (var guess = 1; guess <= guesses; guess++)
+        {
+            using var refused = await ChangePasswordAsync(student, $"guess-{guess}", ChangedPassword);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+
+        // Act: one request too many, this time with the right password.
+        using var stopped = await ChangePasswordAsync(student, NewUserPassword, ChangedPassword);
+        using var other = await ChangePasswordAsync(otherStudent, NewUserPassword, ChangedPassword);
+
+        // Assert: both come from the same address, but the limit belongs to the account.
+        Assert.Equal(HttpStatusCode.TooManyRequests, stopped.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+    }
+
+    [DatabaseFact]
     public async Task ChangePassword_SentSeveralTimesAtOnce_SucceedsOnlyOnce()
     {
         // Arrange
-        const int requests = 6;
+        const int requests = 5;
         var student = await NewUserAsync(UserRole.Student);
 
         // Act: every request knows the old password, but only one of them may replace it.

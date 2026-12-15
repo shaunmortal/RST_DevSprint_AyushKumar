@@ -92,7 +92,7 @@ limiter runs after authentication so it can count requests per logged-in user.
   `UseStatusCodePages` turns empty error responses (401, 403, unknown routes) into ProblemDetails as well, so every
   error carries a `traceId`.
 - **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
-  startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per
+  startup): login per IP address (default 10), password changes per user (5), answer saves (120), activity events (60) and camera clips (12) per
   student, and the examiner's warnings and early ends (20) per examiner or admin. The defaults are far above what the
   exam page and the live monitor send. AI review snapshots are limited per student to twice the snapshot rate, derived
   from `AiProctoring:SnapshotIntervalSeconds` (4 a minute at the default 30 seconds). A refused request gets 429 ProblemDetails with `Retry-After`.
