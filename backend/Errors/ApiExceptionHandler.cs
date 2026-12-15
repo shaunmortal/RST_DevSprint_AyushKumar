@@ -55,6 +55,7 @@ public sealed partial class ApiExceptionHandler(
                     Status = status,
                     Title = ReasonPhrases.GetReasonPhrase(status),
                     Detail = detail,
+                    Extensions = (exception as ApiException)?.Extensions.ToDictionary() ?? [],
                 },
             }
         );

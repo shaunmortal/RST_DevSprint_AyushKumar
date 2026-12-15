@@ -26,11 +26,11 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 
 ### Features by role
 
-| Role         | What they can do                                                                                                                                                                        |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · see all questions, exams, results and activity logs (CSV export)               |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams · assign students · publish exams and results · live monitor · results and activity logs (CSV export) |
-| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · submit with confirmation · see published results                |
+| Role         | What they can do                                                                                                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · see all questions, exams, results and activity logs (CSV export)                           |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty, CSV import) · create and schedule exams · assign students · publish exams and results · live monitor · results and activity logs (CSV export) |
+| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · submit with confirmation · see published results                            |
 
 ## 2. Demo credentials
 
@@ -112,7 +112,7 @@ Every request re-checks that the user is still active and has the same role. Log
 | Auth       | `POST /api/auth/login`, `GET /api/auth/me`                                                                                                                                                              | Anonymous / any              |
 | Users      | `GET/POST /api/users`, `GET/PUT /api/users/{id}`, `PATCH /api/users/{id}/status`                                                                                                                        | Admin                        |
 | Subjects   | `GET/POST /api/subjects`, `PUT /api/subjects/{id}`, `DELETE /api/subjects/{id}` (admin)                                                                                                                 | Admin, Examiner              |
-| Questions  | `GET/POST /api/questions`, `GET/PUT/DELETE /api/questions/{id}`                                                                                                                                         | Examiner (own), Admin (view) |
+| Questions  | `GET/POST /api/questions`, `GET/PUT/DELETE /api/questions/{id}`, `POST /api/questions/import` (CSV), `GET /api/questions/import/template`                                                               | Examiner (own), Admin (view) |
 | Exams      | `GET/POST /api/exams`, `GET/PUT/DELETE /api/exams/{id}`, `PUT /api/exams/{id}/students`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/results-publish`, `GET /api/exams/assignable-students` | Examiner (own), Admin (all)  |
 | Attempts   | `GET /api/student/exams`, `POST /api/student/exams/{examId}/attempt` (start or resume), `POST /api/student/attempts/{id}/submit`                                                                        | Student                      |
 | Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                | Student                      |
@@ -236,6 +236,7 @@ erDiagram
 | Automatic evaluation                                      | `backend/Services/Scoring.cs` (marks, percentage, pass/fail, unanswered = 0); unit tested in `ScoringTests.cs`                              |
 | Results visibility                                        | `ResultService`: students see published results only, examiners their exams, admins all                                                     |
 | Browser activity monitoring                               | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                       |
+| CSV question import: same rules, all or nothing           | `QuestionImportService` checks every row with `QuestionService.FindProblems`; one `SaveChanges`; tested in `QuestionImportTests.cs`         |
 | CSV exports that open safely in Excel                     | `backend/Services/Csv`: RFC 4180 quoting, UTF-8 BOM, `'` before cells starting with `=` `+` `-` `@`; tested in `CsvWriterTests.cs`          |
 | Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                |
 | Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                    |
@@ -275,7 +276,7 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
 
 - Question types beyond single-answer MCQ (multiple answers, numeric, descriptive with manual grading) and negative marking.
 - Question shuffling per student and random question pools.
-- Student groups/batches for bulk assignment; CSV import of users and questions.
+- Student groups/batches for bulk assignment; CSV import of users.
 - Real-time live monitor with SignalR instead of polling.
 - Refresh tokens and password reset by email.
 - Scalability: run the auto-submit worker as a separate service (or use PostgreSQL `SKIP LOCKED` batches across

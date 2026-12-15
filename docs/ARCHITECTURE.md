@@ -58,6 +58,8 @@ All services are registered with **dependency injection** in `Program.cs` (scope
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
   Objects owned by someone else return **404**, so their existence is not revealed.
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
+  The CSV question import checks every row with the same rules (`QuestionService.FindProblems`, which applies the
+  `QuestionRequest` attributes through `RequestValidation`).
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409), concurrency conflicts and PostgreSQL unique or
   foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
 - **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that).
@@ -112,6 +114,13 @@ not claim to prevent cheating; examiners see them in the live monitor, the activ
 - A question used in an exam cannot be deleted or change its marks; once students attempted an exam with it, it cannot be edited.
 - An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
 
+### 8. CSV import is all or nothing
+
+`POST /api/questions/import` reads the whole file first, checks every row with the rules of a single question and
+reports each problem with its line number. Only a file without problems is saved, with one `SaveChanges` call, which
+runs in one transaction. A failed import leaves the question bank unchanged, so the corrected file can simply be
+uploaded again.
+
 ## Design patterns used
 
 | Pattern                          | Where                                                                                    |
@@ -135,6 +144,7 @@ not claim to prevent cheating; examiners see them in the live monitor, the activ
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
+- Uploads are limited to 1 MB (`[RequestSizeLimit]`), must be `.csv` files with valid UTF-8 and at most 500 questions.
 - CSV exports put a `'` in front of cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return, so text
   entered by users (for example activity details sent by the browser) cannot run as a spreadsheet formula.
 - HTTPS redirection and HSTS outside Development.

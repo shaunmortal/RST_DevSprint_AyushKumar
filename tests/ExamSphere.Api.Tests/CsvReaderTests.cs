@@ -83,7 +83,7 @@ public class CsvReaderTests
         var error = Assert.Throws<CsvFormatException>(() => CsvReader.Read("a,b\r\nsay \"hi\",c"));
 
         Assert.Equal(2, error.Line);
-        Assert.Equal("A field that contains quotes must be enclosed in quotes.", error.Message);
+        Assert.StartsWith("Unexpected quote: enclose the whole field in quotes", error.Message);
     }
 
     [Fact]

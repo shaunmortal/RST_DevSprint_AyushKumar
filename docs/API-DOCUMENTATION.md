@@ -153,6 +153,8 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 | POST   | `/questions`                                | Examiner                    | Create (`201`)                           |
 | PUT    | `/questions/{id}`                           | Examiner (owner)            | Update                                   |
 | DELETE | `/questions/{id}`                           | Examiner (owner)            | Delete (`204`)                           |
+| POST   | `/questions/import`                         | Examiner                    | Import a CSV file of questions (`201`)   |
+| GET    | `/questions/import/template`                | Examiner                    | CSV file with only the column headings   |
 
 `POST /questions`
 
@@ -190,6 +192,52 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 Rules: exactly 4 different, non-empty options (≤ 500 characters); `correctOptionIndex` 0-3; marks 1-100; text 5-2000 characters.
 Editing keeps the option ids. `409` when deleting a question used in an exam, changing the marks of a question in an exam,
 or editing a question in an exam that students already attempted. Students cannot call these endpoints (`403`).
+
+### Import questions from CSV
+
+`POST /questions/import` with `multipart/form-data` and one field `file`: a `.csv` file of at most 1 MB and 500
+questions, UTF-8 encoded (Excel: "CSV UTF-8"). The first row must be the column headings, exactly as in
+`GET /questions/import/template`; then one question per row. Blank rows are ignored.
+
+| Column           | Value                                                                  |
+| ---------------- | ---------------------------------------------------------------------- |
+| `Subject`        | Name of an existing subject (letter case is ignored)                   |
+| `Question`       | Question text, 5-2000 characters (quote it if it has commas or quotes) |
+| `Option A` - `D` | Four different options, 1-500 characters each                          |
+| `Correct option` | `A`, `B`, `C` or `D`                                                   |
+| `Marks`          | Whole number from 1 to 100                                             |
+| `Difficulty`     | `Easy`, `Medium` or `Hard`                                             |
+
+```text
+Subject,Question,Option A,Option B,Option C,Option D,Correct option,Marks,Difficulty
+Computer Science,"Which keyword, in C#, declares a constant?",const,static,var,let,A,2,Easy
+Mathematics,What is 25% of 80?,15,20,25,30,B,3,Medium
+```
+
+```bash
+curl -X POST http://localhost:5080/api/questions/import -H "Authorization: Bearer <examiner token>" -F "file=@questions.csv"
+```
+
+`201 Created` → `{ "importedCount": 2 }`. The questions belong to the examiner who uploaded them.
+
+Every row is checked with the same rules as `POST /questions`. The import is **all or nothing**: when any row is
+invalid, nothing is saved and the response lists the problems by line number (the header is line 1, at most 50):
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Nothing was imported because the file has 2 problems. Correct the file and upload it again.",
+  "rowErrors": [
+    { "line": 3, "message": "Subject \"Physics\" does not exist." },
+    { "line": 5, "message": "All four options must be different." }
+  ]
+}
+```
+
+Other `400` responses: not a `.csv` file, not UTF-8, malformed CSV (reported with its line), no questions below the
+headings, more than 500 questions, or a request body over 1 MB.
 
 ## Examinations (Admin, Examiner)
 

@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace ExamSphere.Api.Errors;
 
 /// <summary>
@@ -6,8 +8,12 @@ namespace ExamSphere.Api.Errors;
 /// </summary>
 public sealed class ApiException : Exception
 {
-    public ApiException(int statusCode, string message)
-        : base(message) => StatusCode = statusCode;
+    public ApiException(int statusCode, string message, IReadOnlyDictionary<string, object?>? extensions = null)
+        : base(message)
+    {
+        StatusCode = statusCode;
+        Extensions = extensions ?? ReadOnlyDictionary<string, object?>.Empty;
+    }
 
     public ApiException() { }
 
@@ -19,7 +25,11 @@ public sealed class ApiException : Exception
 
     public int StatusCode { get; } = StatusCodes.Status400BadRequest;
 
-    public static ApiException BadRequest(string message) => new(StatusCodes.Status400BadRequest, message);
+    /// <summary>Extra members of the ProblemDetails response, for example the invalid rows of an import.</summary>
+    public IReadOnlyDictionary<string, object?> Extensions { get; } = ReadOnlyDictionary<string, object?>.Empty;
+
+    public static ApiException BadRequest(string message, IReadOnlyDictionary<string, object?>? extensions = null) =>
+        new(StatusCodes.Status400BadRequest, message, extensions);
 
     public static ApiException Unauthorized(string message) => new(StatusCodes.Status401Unauthorized, message);
 

@@ -64,7 +64,11 @@ public static class CsvReader
             {
                 if (c == '"')
                 {
-                    throw new CsvFormatException(_line, "A field that contains quotes must be enclosed in quotes.");
+                    throw new CsvFormatException(
+                        _line,
+                        "Unexpected quote: enclose the whole field in quotes (no space before the opening quote) "
+                            + "and double the quotes inside it."
+                    );
                 }
                 _position++;
             }

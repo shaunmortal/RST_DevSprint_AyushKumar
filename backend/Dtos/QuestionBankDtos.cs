@@ -42,6 +42,12 @@ public sealed record QuestionDto(
         );
 }
 
+/// <summary>The outcome of a successful CSV import.</summary>
+public sealed record QuestionImportResponse(int ImportedCount);
+
+/// <summary>A problem found on one line of an imported CSV file (the header row is line 1).</summary>
+public sealed record CsvLineError(int Line, string Message);
+
 /// <summary>Create or update an MCQ: exactly 4 option texts plus the index (0-3) of the correct one.</summary>
 public sealed record QuestionRequest(
     [Range(1, int.MaxValue)] int SubjectId,
