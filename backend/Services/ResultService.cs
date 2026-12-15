@@ -22,9 +22,10 @@ public sealed class ResultService(AppDbContext db)
             )
             .ToListAsync(cancellationToken);
 
-    public async Task<List<ResultDto>> ForStaffAsync(
+    public async Task<PagedList<ResultDto>> ForStaffAsync(
         CurrentUser user,
         int? examId,
+        PageRequest paging,
         CancellationToken cancellationToken
     )
     {
@@ -40,7 +41,7 @@ public sealed class ResultService(AppDbContext db)
             results = results.Where(r => r.Attempt.ExaminationId == examId);
         }
 
-        return await Project(results).ToListAsync(cancellationToken);
+        return await Project(results).ToPagedListAsync(paging, cancellationToken);
     }
 
     public Task<ResultDto?> ForAttemptAsync(int attemptId, CancellationToken cancellationToken) =>
@@ -50,6 +51,8 @@ public sealed class ResultService(AppDbContext db)
         results
             .AsNoTracking()
             .OrderByDescending(r => r.Attempt.SubmittedAtUtc)
+            // Attempts that were auto-submitted at the end of an exam share their submit time.
+            .ThenByDescending(r => r.AttemptId)
             .Select(r => new ResultDto(
                 r.AttemptId,
                 r.Attempt.ExaminationId,

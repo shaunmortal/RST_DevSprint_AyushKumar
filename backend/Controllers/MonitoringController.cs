@@ -29,15 +29,27 @@ public sealed class MonitoringController(
     public Task<DashboardDto> Dashboard(CancellationToken cancellationToken) =>
         dashboardService.GetAsync(User.GetCurrentUser(), cancellationToken);
 
+    /// <summary>Activity log entries, newest first: the latest 1000, or any page of the whole log.</summary>
     [HttpGet("monitoring/logs")]
-    public Task<List<ActivityLogDto>> Logs(
+    public async Task<List<ActivityLogDto>> Logs(
         [FromQuery] int? examId,
         [FromQuery] int? studentId,
         [FromQuery] int? attemptId,
+        [FromQuery] PageRequest paging,
         CancellationToken cancellationToken
-    ) => monitoringService.LogsAsync(User.GetCurrentUser(), examId, studentId, attemptId, cancellationToken);
+    ) =>
+        Response.WithTotalCount(
+            await monitoringService.LogsAsync(
+                User.GetCurrentUser(),
+                examId,
+                studentId,
+                attemptId,
+                paging,
+                cancellationToken
+            )
+        );
 
-    /// <summary>The entries of GET monitoring/logs (same filters, same limit) as a CSV file for spreadsheets.</summary>
+    /// <summary>The latest 1000 entries of GET monitoring/logs (same filters) as a CSV file for spreadsheets.</summary>
     [HttpGet("monitoring/logs/export")]
     public async Task<FileContentResult> ExportLogs(
         [FromQuery] int? examId,
@@ -51,9 +63,10 @@ public sealed class MonitoringController(
             examId,
             studentId,
             attemptId,
+            PageRequest.WholeList,
             cancellationToken
         );
-        return File(CsvExports.ActivityLogs(logs), CsvWriter.ContentType, "activity-logs.csv");
+        return File(CsvExports.ActivityLogs(logs.Items), CsvWriter.ContentType, "activity-logs.csv");
     }
 
     [HttpGet("monitoring/exams/{examId:int}")]

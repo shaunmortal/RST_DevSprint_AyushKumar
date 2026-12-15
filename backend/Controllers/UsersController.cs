@@ -15,11 +15,12 @@ namespace Invigilo.Api.Controllers;
 public sealed class UsersController(UserService userService) : ControllerBase
 {
     [HttpGet]
-    public Task<List<UserDto>> List(
+    public async Task<List<UserDto>> List(
         [FromQuery] UserRole? role,
         [FromQuery] string? search,
+        [FromQuery] PageRequest paging,
         CancellationToken cancellationToken
-    ) => userService.ListAsync(role, search, cancellationToken);
+    ) => Response.WithTotalCount(await userService.ListAsync(role, search, paging, cancellationToken));
 
     [HttpGet("{id:int}")]
     public Task<UserDto> Get(int id, CancellationToken cancellationToken) =>
