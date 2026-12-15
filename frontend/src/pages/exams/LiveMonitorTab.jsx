@@ -32,16 +32,20 @@ function progressText(row) {
   return row.deadlineUtc ? `Time ends ${formatDateTime(row.deadlineUtc)}` : "—";
 }
 
-/** An attempt in progress whose last clip (or, with no clip yet, whose start) is over 90 s old. */
-function hasNoRecentVideo(row, checkedAt) {
+/**
+ * An attempt in progress whose last clip arrived (or, with no clip yet, which started) over 90 s ago.
+ * These times all come from the server clock, so a wrong clock on the student's or the examiner's
+ * device cannot hide a stopped camera or flag a working one.
+ */
+function hasNoRecentVideo(row) {
   if (row.attemptStatus !== "InProgress") {
     return false;
   }
   const since = Date.parse(row.lastCameraClipAtUtc ?? row.startedAtUtc);
-  return checkedAt.getTime() - since > NO_VIDEO_AFTER_MS;
+  return Date.parse(row.serverNowUtc) - since > NO_VIDEO_AFTER_MS;
 }
 
-function CameraCell({ row, checkedAt, onWatch }) {
+function CameraCell({ row, onWatch }) {
   return (
     <td className="small">
       <div className="row">
@@ -59,7 +63,7 @@ function CameraCell({ row, checkedAt, onWatch }) {
       {row.lastCameraClipAtUtc && (
         <div className="muted">Last {TIME_FORMAT.format(new Date(row.lastCameraClipAtUtc))}</div>
       )}
-      {hasNoRecentVideo(row, checkedAt) && <Badge tone="warning">No recent video</Badge>}
+      {hasNoRecentVideo(row) && <Badge tone="warning">No recent video</Badge>}
     </td>
   );
 }
@@ -94,7 +98,7 @@ function ReviewCell({ row }) {
   );
 }
 
-function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
+function MonitorTable({ rows, requireCamera, onWatch }) {
   const [byReview, setByReview] = useState(false);
   const showCamera = requireCamera || rows.some((row) => row.cameraClipCount > 0);
   // A stable sort: students with the same priority stay in name order.
@@ -158,7 +162,7 @@ function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
               ))}
               <td className="small">{formatDateTime(row.lastEventAtUtc)}</td>
               {showCamera && <FaceCell counts={row.eventCounts} />}
-              {showCamera && <CameraCell row={row} checkedAt={checkedAt} onWatch={onWatch} />}
+              {showCamera && <CameraCell row={row} onWatch={onWatch} />}
             </tr>
           ))}
         </tbody>
@@ -210,12 +214,7 @@ export default function LiveMonitorTab({ examId, requireCamera }) {
         (state.rows.length === 0 ? (
           <EmptyState title="No students assigned" />
         ) : (
-          <MonitorTable
-            rows={state.rows}
-            requireCamera={requireCamera}
-            checkedAt={state.updatedAt}
-            onWatch={setWatching}
-          />
+          <MonitorTable rows={state.rows} requireCamera={requireCamera} onWatch={setWatching} />
         ))}
       {watching && (
         <CameraClipsModal

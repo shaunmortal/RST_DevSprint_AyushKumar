@@ -73,6 +73,7 @@ Validation error (400) lists the invalid fields:
 | 409    | Conflict with current state: duplicate, already submitted, time over, record in use            |
 | 413    | Camera clip larger than 3 MB                                                                   |
 | 415    | Camera clip that is not `video/webm` or `video/mp4`                                            |
+| 422    | Camera clip refused because the attempt reached its recording limit                            |
 | 429    | Too many login attempts or camera clip uploads                                                 |
 | 500    | Unexpected error (logged on the server; no internal details are returned)                      |
 
@@ -399,10 +400,11 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 ```
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
-webcam stopped or could not be started), `ConnectionLost` (the device was offline), `PaperTampered` (the page was
-changed outside the app), and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`,
-`LookingAway`, `PhoneDetected` and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason).
-Only for your own attempt while it is in progress (`404` / `409` otherwise). The server stores its own receive time.
+webcam stopped or could not be started), `ConnectionLost` (the device had no connection; `durationSeconds` is how long
+it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed),
+and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`, `LookingAway`, `PhoneDetected`
+and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason). Only for your own attempt
+while it is in progress (`404` / `409` otherwise). The server stores its own receive time.
 
 The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
 long the condition had lasted by then. No picture is sent:
@@ -434,15 +436,20 @@ body and `Content-Type: video/webm` or `video/mp4` (parameters such as `;codecs=
 }
 ```
 
-- `startedAt`: when the clip started by the browser's clock, ISO 8601 with offset (URL-encode a `+` as `%2B`).
+- `startedAt`: when the clip started; the exam page sends its server-corrected time. ISO 8601 with offset (URL-encode a `+` as `%2B`).
   `durationMs`: 1000-120000.
-- The server keeps every clip inside the attempt: `recordedFromUtc` is `startedAt` moved into [attempt start, now] and
-  `recordedToUtc` is `recordedFromUtc` + `durationMs`, but never later than now.
-- Accepted while the attempt is in progress and up to **10 minutes after it was submitted**, for clips that arrive late.
-- Limits: 3 MB per clip, 400 clips and 400 MB per attempt, 12 uploads per minute per student.
+- The server keeps every clip inside the attempt, whatever the device clock says. The attempt's end is the earliest of
+  now, the deadline and the submit time. `recordedFromUtc` is `startedAt` moved into [attempt start, end - `durationMs`]
+  and `recordedToUtc` is `recordedFromUtc` + `durationMs`, but never later than the end.
+- Accepted only for exams with `requireCamera`, while the attempt is in progress and up to **10 minutes after it was
+  submitted**, for clips that arrive late.
+- Limits: 3 MB per clip; per attempt, 4 clips per minute of its planned length (deadline - start) plus 40, and 400 MB in
+  total; 12 uploads per minute per student. The exam page makes about 2 clips a minute, so the clip count is never
+  reached by a normal attempt.
 - Errors: `400` missing `startedAt`, `durationMs` out of range or empty body, `404` another student's attempt, `409` the
-  attempt ended more than 10 minutes ago or "The recording limit for this attempt was reached.", `413` clip above
-  3 MB, `415` other content type, `429` too many uploads.
+  exam does not record the camera or the attempt ended more than 10 minutes ago, `413` clip above 3 MB, `415` other
+  content type, `422` "The recording limit for this attempt was reached." (clip count or total size; the attempt itself
+  goes on), `429` too many uploads.
 
 ## Results
 
@@ -567,7 +574,8 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
   "cameraClipCount": 4,
   "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z",
   "reviewPriority": "High",
-  "reviewReasons": ["PhoneDetected", "TabHidden", "FullscreenExit"]
+  "reviewReasons": ["PhoneDetected", "TabHidden", "FullscreenExit"],
+  "serverNowUtc": "2026-12-15T06:43:20.1Z"
 }
 ```
 
@@ -577,8 +585,10 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
 (`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`, `ContextMenu`) or 0 (`ConnectionLost`); `Low` starts at 1 point,
 `Medium` at 5 and `High` at 10. The example scores 12. The priority is a review aid only and never changes marks.
 
-`lastCameraClipAtUtc` is the end of the latest clip, so a camera that stopped uploading is easy to spot. Whether the exam
-requires the camera is `exam.requireCamera` in `GET /exams/{id}`.
+`lastCameraClipAtUtc` is when the latest clip arrived and `serverNowUtc` is when the response was made (the same on
+every row), both by the server clock. The page compares the two, so a camera that stopped uploading is easy to spot and
+a wrong clock on the student's or the examiner's device changes nothing: an attempt in progress with no clip for 90
+seconds shows "No recent video". Whether the exam requires the camera is `exam.requireCamera` in `GET /exams/{id}`.
 
 `GET /monitoring/attempts/3/camera-clips`
 

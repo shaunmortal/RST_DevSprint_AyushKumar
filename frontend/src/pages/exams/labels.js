@@ -30,13 +30,16 @@ export const FACE_EVENT_TYPES = [
 /** Badge tones for the server's review priority, lowest first. */
 export const REVIEW_TONES = { None: "muted", Low: "info", Medium: "warning", High: "danger" };
 
-/** Event types counted together in the monitor columns and summary tiles. */
+/** Event types counted together in the monitor columns, the summary tiles and the dashboard. */
 export const EVENT_GROUPS = [
   { key: "tab", label: "Tab switches", types: ["TabHidden"] },
   { key: "blur", label: "Focus lost", types: ["WindowBlur"] },
   { key: "fullscreen", label: "Fullscreen exits", types: ["FullscreenExit"] },
   { key: "clipboard", label: "Copy / cut / paste", types: ["Copy", "Cut", "Paste"] },
   { key: "menu", label: "Right-click", types: ["ContextMenu"] },
+  { key: "camera", label: "Camera off", types: ["CameraOff"] },
+  { key: "connection", label: "Connection lost", types: ["ConnectionLost"] },
+  { key: "tamper", label: "Paper tampered", types: ["PaperTampered"] },
 ];
 
 export const ATTEMPT_TONES = { InProgress: "info", Submitted: "success", AutoSubmitted: "warning" };

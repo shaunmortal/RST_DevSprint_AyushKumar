@@ -33,6 +33,9 @@ public sealed record ActivityLogDto(
 /// <summary>
 /// One assigned student in the live exam monitor. ReviewPriority and ReviewReasons come from
 /// <see cref="IntegrityReview"/>: they rank whom to review first and never change marks.
+/// LastCameraClipAtUtc is when the latest clip arrived and ServerNowUtc is when this response was made, both by
+/// the server clock, so the page can tell that video stopped arriving without trusting the student's or the
+/// examiner's device clock.
 /// </summary>
 public sealed record StudentMonitorDto(
     int StudentId,
@@ -50,7 +53,8 @@ public sealed record StudentMonitorDto(
     int CameraClipCount,
     DateTime? LastCameraClipAtUtc,
     ReviewPriority ReviewPriority,
-    IReadOnlyList<ActivityType> ReviewReasons
+    IReadOnlyList<ActivityType> ReviewReasons,
+    DateTime ServerNowUtc
 );
 
 /// <summary>An uploaded camera clip. The times are the recording span as accepted by the server.</summary>
