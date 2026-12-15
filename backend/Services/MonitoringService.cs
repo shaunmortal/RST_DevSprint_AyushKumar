@@ -28,10 +28,12 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             await db
                 .ExamAttempts.AsNoTracking()
                 .Where(a => a.Id == attemptId && a.StudentId == studentId)
-                .Select(a => new { a.Status })
+                .Select(a => new { a.Status, a.DeadlineUtc })
                 .FirstOrDefaultAsync(cancellationToken)
             ?? throw ApiException.NotFound($"Attempt {attemptId} was not found.");
-        if (attempt.Status != AttemptStatus.InProgress)
+        var now = clock.GetUtcNow().UtcDateTime;
+        // After the deadline the attempt is closed even if the auto-submit tick has not run yet.
+        if (attempt.Status != AttemptStatus.InProgress || now >= attempt.DeadlineUtc)
         {
             throw ApiException.Conflict("Activity can only be recorded while the exam is in progress.");
         }
@@ -44,7 +46,7 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 Details = request.Details?.Trim(),
                 WarningShown = request.WarningShown?.Trim(),
                 DurationSeconds = request.DurationSeconds,
-                RecordedAtUtc = clock.GetUtcNow().UtcDateTime,
+                RecordedAtUtc = now,
                 ClientTimeUtc = request.ClientTime?.UtcDateTime,
             }
         );

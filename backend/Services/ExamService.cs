@@ -74,11 +74,13 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         CancellationToken cancellationToken
     )
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var exam = await FindTrackedAsync(id, user, cancellationToken);
         await EnsureNoAttemptsAsync(id, "edited", cancellationToken);
         await ApplyRequestAsync(exam, request, cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await GetAsync(id, user, cancellationToken);
     }
 
@@ -103,6 +105,7 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         CancellationToken cancellationToken
     )
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var exam = await FindTrackedAsync(id, user, cancellationToken);
         if (!isPublished)
         {
@@ -115,6 +118,7 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
 
         exam.IsPublished = isPublished;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await GetAsync(id, user, cancellationToken);
     }
 
@@ -134,10 +138,12 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
 
     public async Task DeleteAsync(int id, CurrentUser user, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var exam = await FindTrackedAsync(id, user, cancellationToken);
         await EnsureNoAttemptsAsync(id, "deleted", cancellationToken);
         db.Examinations.Remove(exam);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public Task<List<StudentSummaryDto>> AssignableStudentsAsync(CancellationToken cancellationToken) =>
@@ -156,8 +162,18 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
             .FirstOrDefaultAsync(e => e.Id == id, cancellationToken)
         ?? throw ApiException.NotFound($"Exam {id} was not found.");
 
+    /// <summary>
+    /// Call inside a transaction. The exam row is locked (FOR UPDATE) until the caller commits:
+    /// a student start holds FOR SHARE on the same row from its window check to its insert, so an
+    /// edit waits for starts in progress and then sees their attempts, and a start that arrives
+    /// during an edit reads the new window. A student can never keep a deadline from the old window.
+    /// </summary>
     private async Task EnsureNoAttemptsAsync(int examId, string action, CancellationToken cancellationToken)
     {
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM \"Examinations\" WHERE \"Id\" = {examId} FOR UPDATE",
+            cancellationToken
+        );
         if (await db.ExamAttempts.AnyAsync(a => a.ExaminationId == examId, cancellationToken))
         {
             throw ApiException.Conflict($"Students have already started this exam, so it cannot be {action}.");

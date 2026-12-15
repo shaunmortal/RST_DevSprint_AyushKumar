@@ -50,7 +50,9 @@ public sealed class AttemptFinalizer(AppDbContext db, TimeProvider clock)
 
         attempt.Status = finalStatus;
         // An automatic submission happened at the deadline, even if it was processed a few seconds later.
-        attempt.SubmittedAtUtc = finalStatus == AttemptStatus.AutoSubmitted ? attempt.DeadlineUtc : now;
+        // A manual submit accepted just before the deadline is never stamped after it either.
+        attempt.SubmittedAtUtc =
+            finalStatus == AttemptStatus.AutoSubmitted || now > attempt.DeadlineUtc ? attempt.DeadlineUtc : now;
 
         var result = new ExamResult
         {
