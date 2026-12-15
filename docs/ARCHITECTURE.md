@@ -16,14 +16,20 @@ flowchart LR
         Ctrl["Controllers<br/>(thin, DTOs in/out)"]
         Svc["Services<br/>business rules"]
         Auto["AutoSubmitService<br/>(BackgroundService, every 5 s)"]
+        Queue["Snapshot queue<br/>(bounded Channel, in memory)"]
+        AiWorker["AiSnapshotWorker<br/>(BackgroundService)"]
         Db["AppDbContext<br/>(EF Core)"]
     end
 
     PG[("PostgreSQL")]
+    Claude["Anthropic API<br/>(Claude)"]
 
     UI -- "HTTPS JSON + Bearer JWT" --> MW --> Ctrl --> Svc --> Db --> PG
     Monitor -- "activity events" --> MW
     Face -- "face / phone events" --> MW
+    Svc -- "queue" --> Queue --> AiWorker
+    AiWorker -- "Messages API" --> Claude
+    AiWorker -- "AiFlag events" --> Db
     Backup -. "re-sync after refresh / offline" .-> MW
     Auto --> Db
 ```
@@ -34,17 +40,18 @@ flowchart LR
 
 ## Backend layers
 
-| Layer         | Folder                       | Responsibility                                                                                     |
-| ------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
-| Controllers   | `backend/Controllers`        | Routing, `[Authorize(Roles = ...)]`, model validation, HTTP status codes. No business logic.       |
-| DTOs          | `backend/Dtos`               | Request/response records with validation attributes. Entities are never returned directly.         |
-| Services      | `backend/Services`           | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.          |
-| Data access   | `backend/Data`               | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                   |
-| Models        | `backend/Models`             | EF Core entities and enums.                                                                        |
-| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, login rate limit.                |
-| Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
-| Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
-| Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests for the pure rules (scoring, scheduling, camera clips, review priority, `.env`).       |
+| Layer         | Folder                       | Responsibility                                                                                       |
+| ------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Controllers   | `backend/Controllers`        | Routing, `[Authorize(Roles = ...)]`, model validation, HTTP status codes. No business logic.         |
+| DTOs          | `backend/Dtos`               | Request/response records with validation attributes. Entities are never returned directly.           |
+| Services      | `backend/Services`           | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.            |
+| Data access   | `backend/Data`               | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                     |
+| Models        | `backend/Models`             | EF Core entities and enums.                                                                          |
+| AI proctoring | `backend/AiProctoring`       | Optional AI webcam review: settings, upload rules, snapshot queue, worker and Claude client.         |
+| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, login rate limit.                  |
+| Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails.   |
+| Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                    |
+| Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests: scoring, scheduling, camera clips, review priority, AI review rules and worker, `.env`. |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
 **asynchronous** and receives the request's `CancellationToken`.
@@ -62,7 +69,8 @@ All services are registered with **dependency injection** in `Program.cs` (scope
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409), concurrency conflicts and PostgreSQL unique or
   foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
-- **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that).
+- **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that); camera clip and
+  AI review snapshot uploads are limited per user.
 
 ## Key design decisions
 
@@ -173,13 +181,43 @@ while the connection is down: their events wait in the same retry queue as the o
   the reason is recorded, the student sees "Face check unavailable" and the exam continues. A blocked download must
   never cost a student their exam.
 - **Review priority on the server.** `IntegrityReview` is a pure static class that weighs an attempt's event counts
-  (5 points: phone, second person, tampered page; 2: missing face, tab switch, full-screen exit, camera off, face check
-  off; 1: looking away, focus loss, copy/cut/paste, right-click; 0: lost connection) into `None`, `Low` (from 1),
-  `Medium` (from 5) or `High` (from 10), with the three event types that weighed most. The live monitor computes it on
-  every read and never stores it, so the weights can change without a migration. Like every other signal, it never
-  changes marks.
+  (5 points: phone, second person, tampered page, AI review flag; 2: missing face, tab switch, full-screen exit,
+  camera off, face check off; 1: looking away, focus loss, copy/cut/paste, right-click; 0: lost connection) into
+  `None`, `Low` (from 1), `Medium` (from 5) or `High` (from 10), with the three event types that weighed most. The live
+  monitor computes it on every read and never stores it, so the weights can change without a migration. Like every
+  other signal, it never changes marks.
 
-### 8. Editing rules that protect results
+### 8. AI webcam review runs in a background queue
+
+When `ANTHROPIC_API_KEY` is set, exams with `RequireCamera` also get an optional server-side review: the exam page
+posts one webcam JPEG every 30 seconds to `POST /student/attempts/{id}/ai-snapshots`, and Claude
+looks at it for a phone, another person, notes, another screen and similar.
+
+- **Asynchronous on purpose.** A Claude call takes seconds. Holding the upload request open for it would keep a
+  connection per student busy and let a slow AI service slow down the exam page. Instead, `AiSnapshotService` only
+  checks the upload (own attempt, in progress, camera exam, size limit, JPEG signature, per-user rate limit), writes it
+  to a bounded `System.Threading.Channels` queue with `TryWrite` and answers `202 Accepted`.
+- **Bounded load.** `AiSnapshotWorker` (a `BackgroundService`) reads the queue with `Parallel.ForEachAsync`, at most
+  `MaxConcurrentRequests` calls at a time, whatever the number of students. When the queue is full (`QueueCapacity`),
+  the upload gets `503` with `Retry-After` and the snapshot is skipped: a stale snapshot has no value later, and memory
+  stays bounded (at most 150 KB per queued snapshot).
+- **One call, one verdict.** `ClaudeSnapshotClassifier` sends the image with the official Anthropic C# SDK: a fixed
+  system prompt that treats any text in the picture as part of the scene, low effort, and a structured output JSON
+  schema (`SnapshotVerdict.Schema`, `additionalProperties: false`), so the answer always parses into a record. A
+  declined request is answered by the server-side refusal fallback (`fallbacks: "default"`); the verdict keeps the name
+  of the model that actually answered. Token usage is logged for every call.
+- **Pure rules decide what to record.** `AiFlagRules` (unit tested) records a flag only with medium or high confidence
+  and builds the `AiFlag` details, cut to the 500-character column. The event time is when the snapshot arrived, not
+  when the review finished, so it lines up with the camera clips. Each job opens its own DI scope and `AppDbContext`.
+- **Failures cost one snapshot, never the exam.** A timeout (`RequestTimeoutSeconds`), a rate limit, a server error, a
+  lost connection, a refusal or an unreadable answer skips that snapshot and is logged with the attempt id only, never
+  the image or the key. The SDK already retries rate limits and server errors twice, so there is no retry loop. If the
+  API rejects the key (401/403), one error is logged and the classifier stops calling the API until the next restart;
+  the queue keeps draining without calls. On shutdown the worker stops and the queued snapshots are dropped.
+- **Server-only evidence.** `AiFlag` events can only come from the worker: the activity endpoint refuses them, so a
+  browser cannot forge or imitate an AI verdict. Snapshots are never written to disk or the database.
+
+### 9. Editing rules that protect results
 
 - Question options are updated **in place**, so saved answers keep pointing to the same option ids.
 - A question used in an exam cannot be deleted or change its marks; once students attempted an exam with it, it cannot be edited.
@@ -187,20 +225,22 @@ while the connection is down: their events wait in the same retry queue as the o
 
 ## Design patterns used
 
-| Pattern                          | Where                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------- |
-| Layered architecture             | Controllers → Services → `AppDbContext`                                                  |
-| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                           |
-| DTO pattern                      | `backend/Dtos` (records), mapping in services                                            |
-| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes |
-| Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`)                              |
-| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                          |
-| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                             |
-| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `faceRules.js` (no I/O, unit tested)       |
-| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks   |
-| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                   |
-| Injected clock                   | `TimeProvider` so time-based logic is testable                                           |
-| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`                   |
+| Pattern                          | Where                                                                                        |
+| -------------------------------- | -------------------------------------------------------------------------------------------- |
+| Layered architecture             | Controllers → Services → `AppDbContext`                                                      |
+| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                               |
+| DTO pattern                      | `backend/Dtos` (records), mapping in services                                                |
+| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes     |
+| Background worker                | `AutoSubmitService` (`PeriodicTimer`), `AiSnapshotWorker` (queue reader)                     |
+| Producer/consumer queue          | Bounded `Channel<SnapshotJob>`: the upload writes, `AiSnapshotWorker` reads                  |
+| Interface at a service boundary  | `ISnapshotClassifier`: Claude in production, a stub in the worker tests                      |
+| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                              |
+| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                                 |
+| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `AiFlagRules`, `faceRules.js` (no I/O, tested) |
+| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks       |
+| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                       |
+| Injected clock                   | `TimeProvider` so time-based logic is testable                                               |
+| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`                       |
 
 ## Security measures
 
@@ -210,6 +250,8 @@ while the connection is down: their events wait in the same retry queue as the o
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
+- The optional `ANTHROPIC_API_KEY` is read from the environment like the other secrets and never logged. Webcam
+  snapshots for the AI review are never stored, and text inside a snapshot is never treated as an instruction.
 - HTTPS redirection and HSTS outside Development.
 
 ## Frontend structure
@@ -229,13 +271,14 @@ endpoint checks the role and ownership itself.
 
 ## Technical choices
 
-| Choice                                              | Reason                                                                     |
-| --------------------------------------------------- | -------------------------------------------------------------------------- |
-| .NET 10 + ASP.NET Core Web API                      | Required stack; long-term-support release                                  |
-| PostgreSQL + Npgsql EF Core                         | Required database family; `timestamptz`, row locks and `xmin` row versions |
-| JWT bearer                                          | Stateless API authentication, as required                                  |
-| React + Vite                                        | Fast development build; `REACT_APP_*` variables kept via Vite `envPrefix`  |
-| Plain CSS design system                             | No UI framework needed; small bundle                                       |
-| Oxlint + Prettier, .NET analyzers + `dotnet format` | Enforced in CI on every pull request                                       |
-| MediaPipe Tasks Vision, pinned to `0.10.35`         | Runs in the browser: no server GPU, no extra uploads, no usage metrics     |
-| Node's built-in test runner                         | Tests the pure face check rules with no extra dependency                   |
+| Choice                                              | Reason                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------- |
+| .NET 10 + ASP.NET Core Web API                      | Required stack; long-term-support release                                       |
+| PostgreSQL + Npgsql EF Core                         | Required database family; `timestamptz`, row locks and `xmin` row versions      |
+| JWT bearer                                          | Stateless API authentication, as required                                       |
+| React + Vite                                        | Fast development build; `REACT_APP_*` variables kept via Vite `envPrefix`       |
+| Plain CSS design system                             | No UI framework needed; small bundle                                            |
+| Oxlint + Prettier, .NET analyzers + `dotnet format` | Enforced in CI on every pull request                                            |
+| MediaPipe Tasks Vision, pinned to `0.10.35`         | Runs in the browser: no server GPU, no extra uploads, no usage metrics          |
+| Node's built-in test runner                         | Tests the pure face check rules with no extra dependency                        |
+| Anthropic C# SDK, Claude Opus 5.5 by default        | Official client: typed requests, structured output, retries; model is a setting |

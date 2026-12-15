@@ -1,3 +1,4 @@
+using ExamSphere.Api.AiProctoring;
 using ExamSphere.Api.Data;
 using ExamSphere.Api.Dtos;
 using ExamSphere.Api.Errors;
@@ -17,6 +18,7 @@ public sealed class AttemptService(
     AppDbContext db,
     AttemptFinalizer finalizer,
     ResultService results,
+    AiProctoringOptions aiProctoring,
     TimeProvider clock
 )
 {
@@ -54,6 +56,7 @@ public sealed class AttemptService(
             row.Exam.EndAtUtc,
             row.Exam.DurationMinutes,
             row.Exam.RequireCamera,
+            aiProctoring.SnapshotIntervalFor(row.Exam.RequireCamera),
             row.Exam.TotalMarks,
             row.Exam.PassingMarks,
             row.Exam.WrongAnswerPenalty,
@@ -285,6 +288,7 @@ public sealed class AttemptService(
             attempt.DeadlineUtc,
             Now,
             attempt.Examination.RequireCamera,
+            aiProctoring.SnapshotIntervalFor(attempt.Examination.RequireCamera),
             attempt.Examination.UnansweredPenalty,
             questions.ConvertAll(q => new AttemptQuestionDto(
                 q.QuestionId,

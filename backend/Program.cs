@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 
+using ExamSphere.Api.AiProctoring;
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Data;
 using ExamSphere.Api.Errors;
@@ -60,6 +61,8 @@ builder.Services.AddScoped<MonitoringService>();
 builder.Services.AddScoped<CameraClipService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
+// Optional: on only when ANTHROPIC_API_KEY is configured.
+builder.Services.AddExamSphereAiProctoring(builder.Configuration);
 
 // API plumbing: centralized errors, JSON enums as text, Swagger
 builder.Services.AddProblemDetails();

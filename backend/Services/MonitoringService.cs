@@ -24,6 +24,11 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
         CancellationToken cancellationToken
     )
     {
+        // Only the server's own AI review records these, so a browser cannot forge one.
+        if (request.EventType == ActivityType.AiFlag)
+        {
+            throw ApiException.BadRequest("AiFlag events are recorded by the server only.");
+        }
         var now = clock.GetUtcNow().UtcDateTime;
         await db.ExamAttempts.FindInProgressAsync(attemptId, studentId, now, cancellationToken);
 

@@ -71,10 +71,11 @@ Validation error (400) lists the invalid fields:
 | 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                 |
 | 404    | Resource not found or not visible to the caller                                                |
 | 409    | Conflict with current state: duplicate, already submitted, time over, record in use            |
-| 413    | Camera clip larger than 3 MB                                                                   |
+| 413    | Camera clip larger than 3 MB, or AI review snapshot larger than 150 KB                         |
 | 415    | Camera clip that is not `video/webm` or `video/mp4`                                            |
-| 429    | Too many login attempts or camera clip uploads                                                 |
+| 429    | Too many login attempts, camera clip uploads or AI review snapshots                            |
 | 500    | Unexpected error (logged on the server; no internal details are returned)                      |
+| 503    | AI review queue full: the snapshot is skipped (`Retry-After` says when to send the next one)   |
 
 ---
 
@@ -277,6 +278,7 @@ are also on every `/student/exams` item, so students see the rules before they s
 | POST   | `/student/attempts/{attemptId}/submit`       | Submit (final)                                            |
 | POST   | `/student/attempts/{attemptId}/activity`     | Record a browser activity event (`204`)                   |
 | POST   | `/student/attempts/{attemptId}/camera-clips` | Upload a webcam clip (`201`)                              |
+| POST   | `/student/attempts/{attemptId}/ai-snapshots` | Send a webcam snapshot for the optional AI review (`202`) |
 | GET    | `/student/results`                           | My results for exams whose results are published          |
 
 ### Start or resume
@@ -294,6 +296,7 @@ are also on every `/student/exams` item, so students see the rules before they s
   "deadlineUtc": "2026-12-15T07:05:33.758Z",
   "serverNowUtc": "2026-12-15T06:35:33.811Z",
   "requireCamera": true,
+  "aiSnapshotIntervalSeconds": 30,
   "unansweredPenalty": 0,
   "questions": [
     {
@@ -318,6 +321,9 @@ are also on every `/student/exams` item, so students see the rules before they s
 - `serverNowUtc` lets the browser correct its countdown for a wrong device clock.
 - `requireCamera`: the exam page records the webcam (also on every `/student/exams` item, so the browser can ask for the
   camera before the attempt starts).
+- `aiSnapshotIntervalSeconds`: how often the exam page sends a webcam snapshot for the
+  [AI webcam review](#ai-webcam-review), or `null` when the review is off (no API key on the server, or no camera).
+  Also on every `/student/exams` item, so the start dialog can tell the student before they consent.
 - Errors: `403` "This exam has not started yet." / "This exam has ended. It can no longer be started.",
   `404` not assigned or not published, `409` "You have already submitted this exam." or "Time is over. Your exam was submitted automatically."
 
@@ -380,6 +386,7 @@ webcam stopped or could not be started), `ConnectionLost` (the device was offlin
 changed outside the app), and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`,
 `LookingAway`, `PhoneDetected` and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason).
 Only for your own attempt while it is in progress (`404` / `409` otherwise). The server stores its own receive time.
+`AiFlag` is recorded only by the server's [AI webcam review](#ai-webcam-review); sending it here returns `400`.
 
 The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
 long the condition had lasted by then. No picture is sent:
@@ -420,6 +427,31 @@ body and `Content-Type: video/webm` or `video/mp4` (parameters such as `;codecs=
 - Errors: `400` missing `startedAt`, `durationMs` out of range or empty body, `404` another student's attempt, `409` the
   attempt ended more than 10 minutes ago or "The recording limit for this attempt was reached.", `413` clip above
   3 MB, `415` other content type, `429` too many uploads.
+
+### AI webcam review
+
+Optional: on only when the server has an `ANTHROPIC_API_KEY` (see the README). For exams with `requireCamera`, the exam
+page then sends one webcam snapshot every `aiSnapshotIntervalSeconds` seconds.
+
+`POST /student/attempts/1/ai-snapshots` with a `multipart/form-data` body holding one JPEG file in the field
+`snapshot` → `202 Accepted` with an empty body
+
+```bash
+curl -X POST http://localhost:5080/api/student/attempts/1/ai-snapshots \
+  -H "Authorization: Bearer <student token>" \
+  -F "snapshot=@frame.jpg;type=image/jpeg"
+```
+
+- The snapshot waits in an in-memory queue until Claude reviews it in the background, and it is never stored. When the
+  review flags something with medium or high confidence, an `AiFlag` activity event is recorded at the time the
+  snapshot arrived, with details such as
+  `AI review (claude-opus-5-5, high confidence): phone visible - A phone is on the desk.`
+- Limits: 150 KB per snapshot, and the file must start with the JPEG signature `FF D8 FF` (the declared content type is
+  not trusted). Uploads per minute per student: twice the configured rate, so 4 at the default 30-second interval.
+- Errors: `400` no `snapshot` file, not a JPEG, or a request body above 200 KB ("Request body too large"), `404` "AI
+  webcam review is not enabled on this server." or another student's attempt, `409` the attempt is no longer in
+  progress or the exam does not use the camera, `413` a snapshot above 150 KB, `429` too many uploads, `503` the review
+  queue is full (with `Retry-After: 30`; this snapshot is skipped).
 
 ## Results
 
@@ -489,7 +521,8 @@ Examiners only see their own exams and the students assigned to them; admins see
     "MultipleFaces": 0,
     "LookingAway": 0,
     "PhoneDetected": 0,
-    "FaceCheckOff": 0
+    "FaceCheckOff": 0,
+    "AiFlag": 0
   },
   "exams": [
     {
@@ -538,7 +571,8 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
     "MultipleFaces": 0,
     "LookingAway": 1,
     "PhoneDetected": 1,
-    "FaceCheckOff": 0
+    "FaceCheckOff": 0,
+    "AiFlag": 0
   },
   "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
   "cameraClipCount": 4,
@@ -550,7 +584,7 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
 
 `reviewPriority` (`None`, `Low`, `Medium`, `High`) tells an examiner whose clips and log to check first, and
 `reviewReasons` lists up to 3 event types that weighed most. Each event scores 5 points (`PhoneDetected`,
-`MultipleFaces`, `PaperTampered`), 2 (`FaceMissing`, `TabHidden`, `FullscreenExit`, `CameraOff`, `FaceCheckOff`), 1
+`MultipleFaces`, `PaperTampered`, `AiFlag`), 2 (`FaceMissing`, `TabHidden`, `FullscreenExit`, `CameraOff`, `FaceCheckOff`), 1
 (`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`, `ContextMenu`) or 0 (`ConnectionLost`); `Low` starts at 1 point,
 `Medium` at 5 and `High` at 10. The example scores 12. The priority is a review aid only and never changes marks.
 

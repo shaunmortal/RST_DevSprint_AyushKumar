@@ -3,7 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace ExamSphere.Api.Models;
 
 /// <summary>
-/// A browser event recorded during an attempt (tab switch, fullscreen exit, copy/paste...).
+/// An event recorded during an attempt: a browser event (tab switch, fullscreen exit, copy/paste...) or a flag
+/// from the server's AI webcam review.
 /// Best-effort review signal for examiners; it never changes marks automatically.
 /// </summary>
 public class ExamActivityLog

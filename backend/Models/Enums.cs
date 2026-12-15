@@ -55,4 +55,10 @@ public enum ActivityType
 
     /// <summary>Face and phone checks could not run on this device, e.g. the detection models failed to load.</summary>
     FaceCheckOff,
+
+    /// <summary>
+    /// The server's AI review flagged a webcam snapshot (a phone, another person, notes...). Recorded only by the
+    /// server; the details name the model, its confidence and what it saw.
+    /// </summary>
+    AiFlag,
 }

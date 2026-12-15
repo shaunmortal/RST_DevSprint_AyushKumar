@@ -52,6 +52,7 @@ cp backend/.env.example backend/.env
 | `JWT_SECRET`                 | Yes      | At least 32 random characters, e.g. the output of `openssl rand -base64 48`                        |
 | `API_PORT`                   | No       | Default `5080`                                                                                     |
 | `FRONTEND_ORIGIN`            | No       | Default `http://localhost:5173` (CORS)                                                             |
+| `ANTHROPIC_API_KEY`          | No       | Turns on the optional AI webcam review (see the README); leave it empty to keep it off             |
 
 Real environment variables always win over the `.env` file. Instead of a `.env` file you can also use .NET user secrets:
 
@@ -135,4 +136,6 @@ dotnet run --launch-profile http     # recreates the schema and the demo data
 | `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute.                                                        |
 | Logged out right after a user was deactivated or changed role | Expected: tokens are re-checked against the database on every request.                                            |
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |
+| `ANTHROPIC_API_KEY is not set` on start                       | Set `ANTHROPIC_API_KEY` in `backend/.env`, or remove the `AiProctoring__Enabled` setting.                         |
+| `The Anthropic API rejected the API key` in the log           | Check `ANTHROPIC_API_KEY`, then restart the API: the AI review pauses until a restart. Exams are not affected.    |
 | "Face check unavailable" on a camera exam                     | Allow `cdn.jsdelivr.net` and `storage.googleapis.com`: the MediaPipe files could not load. The exam still works.  |

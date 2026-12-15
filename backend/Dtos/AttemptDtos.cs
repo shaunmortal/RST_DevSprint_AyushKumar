@@ -5,7 +5,10 @@ using ExamSphere.Api.Services;
 
 namespace ExamSphere.Api.Dtos;
 
-/// <summary>An exam assigned to the logged-in student, with their attempt state if they started.</summary>
+/// <summary>
+/// An exam assigned to the logged-in student, with their attempt state if they started.
+/// AiSnapshotIntervalSeconds is null unless the exam's webcam snapshots get the server's AI review.
+/// </summary>
 public sealed record StudentExamDto(
     int ExamId,
     string Title,
@@ -16,6 +19,7 @@ public sealed record StudentExamDto(
     DateTime EndAtUtc,
     int? DurationMinutes,
     bool RequireCamera,
+    int? AiSnapshotIntervalSeconds,
     int TotalMarks,
     int PassingMarks,
     int WrongAnswerPenalty,
@@ -42,6 +46,7 @@ public sealed record AttemptQuestionDto(
 /// <summary>
 /// Everything the exam screen needs, including saved answers so the page can be refreshed.
 /// ServerNowUtc lets the browser correct its countdown for a wrong device clock.
+/// AiSnapshotIntervalSeconds: how often to send a webcam snapshot for AI review, or null when it is off.
 /// </summary>
 public sealed record AttemptDto(
     int AttemptId,
@@ -53,6 +58,7 @@ public sealed record AttemptDto(
     DateTime DeadlineUtc,
     DateTime ServerNowUtc,
     bool RequireCamera,
+    int? AiSnapshotIntervalSeconds,
     int UnansweredPenalty,
     IReadOnlyList<AttemptQuestionDto> Questions
 );

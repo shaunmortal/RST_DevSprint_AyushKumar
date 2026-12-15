@@ -57,22 +57,18 @@ public static class AuthenticationSetup
                         }
                     )
             );
-            limiter.AddPolicy(
-                CameraClipRateLimitPolicy,
-                context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        context.User.FindFirstValue(AppClaims.UserId) ?? "anonymous",
-                        _ => new FixedWindowRateLimiterOptions
-                        {
-                            PermitLimit = CameraClipsPerMinute,
-                            Window = TimeSpan.FromMinutes(1),
-                        }
-                    )
-            );
+            limiter.AddPolicy(CameraClipRateLimitPolicy, context => PerUserPerMinute(context, CameraClipsPerMinute));
         });
 
         return services;
     }
+
+    /// <summary>Allows each logged-in user <paramref name="permitLimit"/> requests a minute.</summary>
+    public static RateLimitPartition<string> PerUserPerMinute(HttpContext context, int permitLimit) =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirstValue(AppClaims.UserId) ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = TimeSpan.FromMinutes(1) }
+        );
 
     /// <summary>
     /// A JWT stays valid until it expires, so also check the database on every request:

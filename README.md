@@ -6,7 +6,7 @@ A full-stack online examination platform built with **ASP.NET Core 10**, **Entit
 **React**. Administrators manage users and subjects, examiners build question banks and schedule exams, and students
 take timed MCQ exams that the **server** starts, times, auto-submits and evaluates. Browser activity is recorded during
 the exam as review signals for examiners, and on camera exams in-browser AI face and phone checks flag a missing face,
-a second person or a phone in view.
+a second person or a phone in view. Optionally, the server also has Claude review a webcam snapshot every 30 seconds.
 
 Built for **RST DevSprint 2026** (RICR, Raj School of Technology, Bhopal) by **Ayush Kumar**.
 
@@ -50,16 +50,16 @@ and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to bot
 
 ## 3. Tech Stack
 
-| Layer          | Technology                                                                                    |
-| -------------- | --------------------------------------------------------------------------------------------- |
-| Backend        | C#, ASP.NET Core 10 Web API (controllers), `BackgroundService` for auto-submit                |
-| ORM / Database | Entity Framework Core 10 (code-first migrations), PostgreSQL (Npgsql)                         |
-| Authentication | JWT bearer tokens, PBKDF2 password hashing (`PasswordHasher`), role-based authorization       |
-| Frontend       | React 19, React Router, Vite, plain CSS design system                                         |
-| API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                      |
-| AI proctoring  | MediaPipe Tasks Vision in the browser: BlazeFace and EfficientDet-Lite0 detectors             |
-| Testing        | xUnit unit tests (backend), Node's built-in test runner (frontend face check rules)           |
-| Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI |
+| Layer          | Technology                                                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Backend        | C#, ASP.NET Core 10 Web API (controllers), `BackgroundService` for auto-submit and AI review                            |
+| ORM / Database | Entity Framework Core 10 (code-first migrations), PostgreSQL (Npgsql)                                                   |
+| Authentication | JWT bearer tokens, PBKDF2 password hashing (`PasswordHasher`), role-based authorization                                 |
+| Frontend       | React 19, React Router, Vite, plain CSS design system                                                                   |
+| API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                                                |
+| AI proctoring  | MediaPipe Tasks Vision in the browser (BlazeFace, EfficientDet-Lite0); optional Claude review with the Anthropic C# SDK |
+| Testing        | xUnit unit tests (backend), Node's built-in test runner (frontend face check rules)                                     |
+| Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI                           |
 
 ## 4. Installation
 
@@ -94,10 +94,10 @@ Open `http://localhost:5173`.
 
 ### Environment variables
 
-| File                                             | Variables                                                                 |
-| ------------------------------------------------ | ------------------------------------------------------------------------- |
-| [`backend/.env.example`](backend/.env.example)   | `DATABASE_CONNECTION_STRING`, `JWT_SECRET`, `API_PORT`, `FRONTEND_ORIGIN` |
-| [`frontend/.env.example`](frontend/.env.example) | `REACT_APP_API_URL`, `REACT_APP_ENV`                                      |
+| File                                             | Variables                                                                                                 |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| [`backend/.env.example`](backend/.env.example)   | `DATABASE_CONNECTION_STRING`, `JWT_SECRET`, `API_PORT`, `FRONTEND_ORIGIN`, `ANTHROPIC_API_KEY` (optional) |
+| [`frontend/.env.example`](frontend/.env.example) | `REACT_APP_API_URL`, `REACT_APP_ENV`                                                                      |
 
 Copies are in [`docs/backend-env-example.env`](docs/backend-env-example.env) and
 [`docs/frontend-env-example.env`](docs/frontend-env-example.env). Real `.env` files are git-ignored.
@@ -120,7 +120,7 @@ Every request re-checks that the user is still active and has the same role. Log
 | Attempts   | `GET /api/student/exams`, `POST /api/student/exams/{examId}/attempt` (start or resume), `POST /api/student/attempts/{id}/submit`                                                                        | Student                      |
 | Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                | Student                      |
 | Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`                                                                                                                                 | Student / Examiner, Admin    |
-| Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                                                                      | Student / Examiner, Admin    |
+| Monitoring | `POST /api/student/attempts/{id}/activity`, `POST /api/student/attempts/{id}/ai-snapshots` (optional AI review), `GET /api/monitoring/logs`, `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard` | Student / Examiner, Admin    |
 
 Example – start (or resume) an exam:
 
@@ -249,6 +249,7 @@ erDiagram
 | Paper lock, compulsory full screen (extra)                | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                              |
 | Webcam recording (extra, per exam)                        | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips → `POST /student/attempts/{id}/camera-clips`; examiners watch them in the live monitor                           |
 | AI face and phone checks (extra, camera exams)            | `frontend/src/proctoring/` (MediaPipe in the browser) + `useFaceMonitor.js` → activity events; `IntegrityReview.cs` ranks students for review                                      |
+| AI webcam review (extra, optional, camera exams)          | `POST /student/attempts/{id}/ai-snapshots` → bounded in-memory queue → `backend/AiProctoring/AiSnapshotWorker.cs` → Claude → `AiFlag` events                                       |
 | Watermark, tamper guard, no printing (extra)              | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                         |
 | Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                                                       |
 | Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                                                           |
@@ -289,20 +290,69 @@ the student about the checks before they consent.
   with the reason, the chip says "Face check unavailable" and the exam goes on.
 
 **Review priority.** With many students in the live monitor, `backend/Services/IntegrityReview.cs` ranks each attempt
-by its events: 5 points for a phone, a second person or a tampered page; 2 for a missing face, a tab switch, a
-full-screen exit, camera off or face check off; 1 for looking away, focus loss, copy/cut/paste or right-click; 0 for a
-lost connection. **Low** starts at 1 point, **Medium** at 5 and **High** at 10, and the tooltip names the three event
-types that weighed most. Examiners can sort the live monitor by it to see whose clips to check first. It is computed
-when the monitor is read, never stored, and it **never changes marks**.
+by its events: 5 points for a phone, a second person, a tampered page or an AI review flag; 2 for a missing face, a
+tab switch, a full-screen exit, camera off or face check off; 1 for looking away, focus loss, copy/cut/paste or
+right-click; 0 for a lost connection. **Low** starts at 1 point, **Medium** at 5 and **High** at 10, and the tooltip
+names the three event types that weighed most. Examiners can sort the live monitor by it to see whose clips to check
+first. It is computed when the monitor is read, never stored, and it **never changes marks**.
 
 **Limits.** These are heuristics, not proof. Poor light, a face at the edge of the frame or an object that looks like a
 phone (a remote, a calculator) can cause a false event; a phone kept out of the camera's view is not seen; and the
 checks pause while the camera is off. Every event is a signal for a person to review, together with the camera clips.
 
+## AI webcam review (optional)
+
+On top of the in-browser checks, the server can have **Claude** review webcam snapshots of camera exams through the
+[Anthropic API](https://docs.anthropic.com). It is off until a key is configured:
+
+1. Add `ANTHROPIC_API_KEY=<your key>` to `backend/.env` (create a key in the
+   [Claude Console](https://console.anthropic.com)).
+2. Restart the API. Attempts of exams with `requireCamera` then report the snapshot interval in
+   `aiSnapshotIntervalSeconds`.
+
+How it works:
+
+- **Snapshot.** Every 30 seconds the exam page can post one webcam JPEG to
+  `POST /api/student/attempts/{id}/ai-snapshots`. The API checks it
+  (the student's own attempt, in progress, a camera exam, at most 150 KB, really a JPEG, at most 4 a minute), puts it
+  on a bounded in-memory queue and answers `202 Accepted` at once.
+- **Review.** `backend/AiProctoring/AiSnapshotWorker.cs` sends queued snapshots to the Anthropic Messages API, at most 4
+  at a time. Claude answers in a fixed JSON schema: phone visible, another person, no person, looking away, notes or
+  book, headphones, another screen, image unclear, a confidence (low, medium or high) and a one-line summary. Text in
+  the picture is treated as part of the scene, never as an instruction.
+- **Flag.** A flag with medium or high confidence becomes an `AiFlag` activity event at the time the snapshot arrived,
+  e.g. `AI review (claude-opus-5-5, high confidence): phone visible - A phone is on the desk.` Examiners see it in the
+  activity logs, and it weighs like a phone in the review priority. Clear answers and low-confidence flags record
+  nothing. Only the server records `AiFlag`; the activity endpoint refuses it.
+- **Snapshots are not stored.** Each one is sent to the Anthropic API once and then dropped from memory. Only the text
+  of a flag is kept.
+- **Never blocks the exam.** A full queue answers `503` with `Retry-After` and the page sends the next snapshot later;
+  a timeout, an unavailable API or a declined request skips that snapshot. If the API rejects the key, one error is
+  logged and the review stops calling the API until the API restarts.
+- **Token usage is logged.** Every call logs the model that answered and its input and output tokens at Information
+  level, as `AI review by {Model} used {InputTokens} input and {OutputTokens} output tokens`.
+
+Settings are optional and checked at startup (a bad value stops the API with a clear message). Set them like any other
+configuration, e.g. `AiProctoring__Model=claude-haiku-5-5` in `backend/.env`:
+
+| Setting                                | Default                            | Notes                                                               |
+| -------------------------------------- | ---------------------------------- | ------------------------------------------------------------------- |
+| `AiProctoring:Enabled`                 | on when `ANTHROPIC_API_KEY` is set | `false` keeps the key but turns the review off                      |
+| `AiProctoring:Model`                   | `claude-opus-5-5`                  | Or `claude-sonnet-5-5`, or `claude-haiku-5-5` (the cheapest)        |
+| `AiProctoring:SnapshotIntervalSeconds` | `30`                               | 10 to 300; the upload limit per student follows it                  |
+| `AiProctoring:MaxConcurrentRequests`   | `4`                                | Calls in flight at once, 1 to 32                                    |
+| `AiProctoring:QueueCapacity`           | `100`                              | Snapshots waiting for a call, 1 to 1000; when full, uploads get 503 |
+| `AiProctoring:RequestTimeoutSeconds`   | `30`                               | Per call, 5 to 300                                                  |
+
+Each call uses low effort, and a request declined by Anthropic's safety classifiers is answered by the server-side
+refusal fallback (`fallbacks: "default"`); the event names the model that answered. Like every other signal, an AI flag
+is a reason for a person to check the camera clips, not proof, and it **never changes marks**.
+
 ## Project structure
 
 ```text
 ├── backend/                      ASP.NET Core Web API (ExamSphere.Api)
+│   ├── AiProctoring/             Optional AI webcam review: snapshot queue, worker, Claude client
 │   ├── Controllers/              Thin HTTP layer
 │   ├── Services/                 Business rules, scoring, auto-submit
 │   ├── Dtos/                     Request/response records with validation
