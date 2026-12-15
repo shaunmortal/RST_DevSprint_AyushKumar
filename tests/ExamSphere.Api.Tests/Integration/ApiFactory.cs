@@ -89,12 +89,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public override async ValueTask DisposeAsync()
     {
-        await base.DisposeAsync();
-        if (_connectionString is not null)
+        try
         {
-            var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_connectionString).Options;
-            await using var db = new AppDbContext(options);
-            await db.Database.EnsureDeletedAsync();
+            await base.DisposeAsync();
+        }
+        finally
+        {
+            // Also when stopping the API throws, so a failed run does not leave its database behind.
+            if (_connectionString is not null)
+            {
+                var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_connectionString).Options;
+                await using var db = new AppDbContext(options);
+                await db.Database.EnsureDeletedAsync();
+            }
         }
     }
 
