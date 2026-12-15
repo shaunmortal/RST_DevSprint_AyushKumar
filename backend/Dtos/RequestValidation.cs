@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 
-namespace ExamSphere.Api.Dtos;
+namespace Invigilo.Api.Dtos;
 
 /// <summary>
 /// Checks a request record against its validation attributes outside model binding, for example for every row of

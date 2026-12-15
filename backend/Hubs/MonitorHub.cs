@@ -1,12 +1,12 @@
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Security;
-using ExamSphere.Api.Services;
+using Invigilo.Api.Data;
+using Invigilo.Api.Security;
+using Invigilo.Api.Services;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
-namespace ExamSphere.Api.Hubs;
+namespace Invigilo.Api.Hubs;
 
 /// <summary>
 /// Real-time channel of the live monitor at <see cref="Path"/>. An examiner (own exams) or an admin watches an exam

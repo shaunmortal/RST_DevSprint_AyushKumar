@@ -1,16 +1,16 @@
 using System.ComponentModel.DataAnnotations;
 
-using ExamSphere.Api.AiProctoring;
-using ExamSphere.Api.Dtos;
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Security;
-using ExamSphere.Api.Services;
+using Invigilo.Api.AiProctoring;
+using Invigilo.Api.Dtos;
+using Invigilo.Api.Models;
+using Invigilo.Api.Security;
+using Invigilo.Api.Services;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
-namespace ExamSphere.Api.Controllers;
+namespace Invigilo.Api.Controllers;
 
 /// <summary>Endpoints for the logged-in student: assigned exams, attempts, answers and own results.</summary>
 [ApiController]

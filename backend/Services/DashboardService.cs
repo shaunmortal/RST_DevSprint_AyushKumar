@@ -1,11 +1,11 @@
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Dtos;
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Security;
+using Invigilo.Api.Data;
+using Invigilo.Api.Dtos;
+using Invigilo.Api.Models;
+using Invigilo.Api.Security;
 
 using Microsoft.EntityFrameworkCore;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>Summary numbers for the admin and examiner dashboards, scoped to the exams the user can see.</summary>
 public sealed class DashboardService(AppDbContext db, TimeProvider clock)

@@ -1,12 +1,12 @@
-using ExamSphere.Api.AiProctoring;
-using ExamSphere.Api.Configuration;
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Diagnostics;
-using ExamSphere.Api.Errors;
-using ExamSphere.Api.Hubs;
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Security;
-using ExamSphere.Api.Services;
+using Invigilo.Api.AiProctoring;
+using Invigilo.Api.Configuration;
+using Invigilo.Api.Data;
+using Invigilo.Api.Diagnostics;
+using Invigilo.Api.Errors;
+using Invigilo.Api.Hubs;
+using Invigilo.Api.Models;
+using Invigilo.Api.Security;
+using Invigilo.Api.Services;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -43,8 +43,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 
 // Security
-builder.Services.AddExamSphereAuthentication(JwtOptions.FromConfiguration(builder.Configuration));
-builder.Services.AddExamSphereRateLimits();
+builder.Services.AddInvigiloAuthentication(JwtOptions.FromConfiguration(builder.Configuration));
+builder.Services.AddInvigiloRateLimits();
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
         policy
@@ -74,7 +74,7 @@ builder.Services.AddScoped<ExaminerActionService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
 // Optional: on only when ANTHROPIC_API_KEY is configured.
-builder.Services.AddExamSphereAiProctoring(builder.Configuration);
+builder.Services.AddInvigiloAiProctoring(builder.Configuration);
 
 // Real-time live monitor
 builder.Services.AddSignalR();
@@ -84,8 +84,8 @@ builder.Services.AddSingleton<MonitorNotifier>();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddControllers().AddEnumsAsNames();
-builder.Services.AddExamSphereSwagger();
-builder.Services.AddExamSphereHealthChecks();
+builder.Services.AddInvigiloSwagger();
+builder.Services.AddInvigiloHealthChecks();
 
 var app = builder.Build();
 
@@ -99,7 +99,7 @@ app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-    app.UseSwaggerUI(options => options.DocumentTitle = "ExamSphere API");
+    app.UseSwaggerUI(options => options.DocumentTitle = "Invigilo API");
     await DbSeeder.MigrateAndSeedAsync(app.Services);
 }
 else
@@ -114,7 +114,7 @@ app.UseAuthorization();
 // After authentication, so limits can be counted per logged-in user.
 app.UseRateLimiter();
 
-app.MapExamSphereHealthChecks();
+app.MapInvigiloHealthChecks();
 app.MapControllers();
 // A connection stays open after its JWT expires unless closed; the page then reconnects with a valid token.
 app.MapHub<MonitorHub>(MonitorHub.Path, options => options.CloseOnAuthenticationExpiration = true);

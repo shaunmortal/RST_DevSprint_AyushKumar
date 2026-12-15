@@ -1,6 +1,6 @@
 # ER Diagram
 
-ExamSphere uses **PostgreSQL** through **Entity Framework Core** (code-first). The schema is created by the migration
+Invigilo uses **PostgreSQL** through **Entity Framework Core** (code-first). The schema is created by the migration
 `backend/Migrations/20261215061204_InitialSchema.cs` and the later migrations in `backend/Migrations` (the latest,
 `AddIdentityPhotos`, adds the `IdentityPhotos` table), and is applied automatically when the API starts in Development.
 

@@ -1,8 +1,8 @@
-using ExamSphere.Api.Hubs;
+using Invigilo.Api.Hubs;
 
 using Microsoft.AspNetCore.SignalR;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>
 /// Sends the live monitor's pushes through <see cref="MonitorHub"/>. Call after the change is committed. Pushes run in

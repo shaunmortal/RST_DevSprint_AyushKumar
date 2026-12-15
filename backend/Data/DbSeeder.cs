@@ -1,10 +1,10 @@
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Services;
+using Invigilo.Api.Models;
+using Invigilo.Api.Services;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace ExamSphere.Api.Data;
+namespace Invigilo.Api.Data;
 
 /// <summary>
 /// Applies pending migrations and fills an empty database with demo data (development only).
@@ -41,13 +41,13 @@ public static class DbSeeder
             return user;
         }
 
-        var examiner = NewUser("Priya Sharma", "examiner@examsphere.test", UserRole.Examiner, "Examiner@123");
+        var examiner = NewUser("Priya Sharma", "examiner@invigilo.test", UserRole.Examiner, "Examiner@123");
         User[] students =
         [
-            NewUser("Rahul Verma", "student1@examsphere.test", UserRole.Student, "Student@123"),
-            NewUser("Ananya Gupta", "student2@examsphere.test", UserRole.Student, "Student@123"),
+            NewUser("Rahul Verma", "student1@invigilo.test", UserRole.Student, "Student@123"),
+            NewUser("Ananya Gupta", "student2@invigilo.test", UserRole.Student, "Student@123"),
         ];
-        db.Users.Add(NewUser("System Admin", "admin@examsphere.test", UserRole.Admin, "Admin@123"));
+        db.Users.Add(NewUser("System Admin", "admin@invigilo.test", UserRole.Admin, "Admin@123"));
         db.Users.Add(examiner);
         db.Users.AddRange(students);
 

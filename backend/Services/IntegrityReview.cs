@@ -1,6 +1,6 @@
-using ExamSphere.Api.Models;
+using Invigilo.Api.Models;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>How urgently an examiner should look at an attempt's camera clips and activity log.</summary>
 public enum ReviewPriority

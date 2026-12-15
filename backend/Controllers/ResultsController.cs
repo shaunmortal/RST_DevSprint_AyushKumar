@@ -1,13 +1,13 @@
-using ExamSphere.Api.Dtos;
-using ExamSphere.Api.Security;
-using ExamSphere.Api.Services;
-using ExamSphere.Api.Services.Csv;
+using Invigilo.Api.Dtos;
+using Invigilo.Api.Security;
+using Invigilo.Api.Services;
+using Invigilo.Api.Services.Csv;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
-namespace ExamSphere.Api.Controllers;
+namespace Invigilo.Api.Controllers;
 
 /// <summary>Results for staff: examiners see their own exams' results, admins see all.</summary>
 [ApiController]

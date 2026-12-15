@@ -4,10 +4,10 @@ export function AppHeader({ children }) {
     <header className="app-header">
       <div className="brand">
         <span className="brand-mark" aria-hidden="true">
-          ES
+          IN
         </span>
         <span className="brand-text">
-          <span className="brand-name">ExamSphere</span>
+          <span className="brand-name">Invigilo</span>
           <span className="brand-subtitle">Online Examination &amp; Monitoring System</span>
         </span>
       </div>

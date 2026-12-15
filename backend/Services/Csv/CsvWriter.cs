@@ -1,7 +1,7 @@
 using System.Buffers;
 using System.Text;
 
-namespace ExamSphere.Api.Services.Csv;
+namespace Invigilo.Api.Services.Csv;
 
 /// <summary>
 /// Writes CSV files for spreadsheet programs (RFC 4180): fields with commas, quotes or line breaks are quoted,

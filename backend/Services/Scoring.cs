@@ -1,6 +1,6 @@
-using ExamSphere.Api.Models;
+using Invigilo.Api.Models;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 public sealed record ScoringQuestion(int QuestionId, int Marks, int CorrectOptionId);
 

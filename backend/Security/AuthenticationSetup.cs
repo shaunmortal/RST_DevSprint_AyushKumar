@@ -1,22 +1,22 @@
 using System.Globalization;
 using System.Security.Claims;
 
-using ExamSphere.Api.Data;
-using ExamSphere.Api.Hubs;
+using Invigilo.Api.Data;
+using Invigilo.Api.Hubs;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Primitives;
 using Microsoft.IdentityModel.Tokens;
 
-namespace ExamSphere.Api.Security;
+namespace Invigilo.Api.Security;
 
 public static class AuthenticationSetup
 {
     private const string HubAccessTokenParameter = "access_token";
 
     /// <summary>JWT bearer authentication (also for the live monitor hub) and role authorization.</summary>
-    public static IServiceCollection AddExamSphereAuthentication(this IServiceCollection services, JwtOptions jwt)
+    public static IServiceCollection AddInvigiloAuthentication(this IServiceCollection services, JwtOptions jwt)
     {
         services.AddSingleton(jwt);
         services

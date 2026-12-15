@@ -10,9 +10,9 @@ const IS_DEVELOPMENT = import.meta.env.REACT_APP_ENV === "development";
 
 // Seeded demo accounts (development data only, see backend/Data/DbSeeder.cs). Not shown in production.
 const DEMO_ACCOUNTS = [
-  ["Admin", "admin@examsphere.test", "Admin@123"],
-  ["Examiner", "examiner@examsphere.test", "Examiner@123"],
-  ["Student", "student1@examsphere.test", "Student@123"],
+  ["Admin", "admin@invigilo.test", "Admin@123"],
+  ["Examiner", "examiner@invigilo.test", "Examiner@123"],
+  ["Student", "student1@invigilo.test", "Student@123"],
 ];
 
 function validate(email, password) {

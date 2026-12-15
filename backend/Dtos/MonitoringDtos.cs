@@ -1,9 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Services;
+using Invigilo.Api.Models;
+using Invigilo.Api.Services;
 
-namespace ExamSphere.Api.Dtos;
+namespace Invigilo.Api.Dtos;
 
 /// <summary>
 /// A browser event reported by the exam page. The server time of receipt is what counts. The JSON converter refuses

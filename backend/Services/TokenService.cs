@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Security.Claims;
 
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Security;
+using Invigilo.Api.Models;
+using Invigilo.Api.Security;
 
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
-namespace ExamSphere.Api.Services;
+namespace Invigilo.Api.Services;
 
 /// <summary>Issues signed JWT access tokens carrying the user's id, email, name and role.</summary>
 public sealed class TokenService(JwtOptions options, TimeProvider clock)

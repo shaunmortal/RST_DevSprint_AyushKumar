@@ -1,7 +1,7 @@
 # Benchmarks
 
 How the API behaves when a whole class takes an exam at the same moment. Every number below comes from real runs of
-the load test in [`benchmarks/ExamSphere.LoadTest`](../benchmarks/ExamSphere.LoadTest) on 15 December 2026, against
+the load test in [`benchmarks/Invigilo.LoadTest`](../benchmarks/Invigilo.LoadTest) on 15 December 2026, against
 the API built from this repository and a throwaway PostgreSQL database.
 
 ## Test machine
@@ -42,22 +42,22 @@ rate limits kept their defaults; no request was refused. A 10-student warm-up ru
 # 1. The API against a throwaway database: the connection string from user secrets with another database name.
 cd backend
 CS=$(dotnet user-secrets list | sed -n 's/^DATABASE_CONNECTION_STRING = //p')
-BENCH_CS=$(printf '%s' "$CS" | sed 's/Database=[^;]*/Database=examsphere_bench/')
+BENCH_CS=$(printf '%s' "$CS" | sed 's/Database=[^;]*/Database=invigilo_bench/')
 export DATABASE_CONNECTION_STRING="$BENCH_CS;Maximum Pool Size=30"
 unset CS BENCH_CS
 dotnet build -c Release
 API_PORT=5090 ASPNETCORE_ENVIRONMENT=Development RateLimits__LoginPerMinute=100000 \
-  dotnet bin/Release/net10.0/ExamSphere.Api.dll > bench-api.log
+  dotnet bin/Release/net10.0/Invigilo.Api.dll > bench-api.log
 
 # 2. In a second terminal: the load test, as the seeded demo admin. The report is Markdown on stdout.
-cd benchmarks/ExamSphere.LoadTest
+cd benchmarks/Invigilo.LoadTest
 export LOADTEST_BASE_URL=http://localhost:5090
-export LOADTEST_ADMIN_EMAIL=admin@examsphere.test
+export LOADTEST_ADMIN_EMAIL=admin@invigilo.test
 export LOADTEST_ADMIN_PASSWORD='Admin@123'
 dotnet run -c Release -- --students 500
 
 # 3. Stop the API (Ctrl+C) and drop the throwaway database.
-psql -h localhost -U postgres -d postgres -c "DROP DATABASE examsphere_bench WITH (FORCE)"
+psql -h localhost -U postgres -d postgres -c "DROP DATABASE invigilo_bench WITH (FORCE)"
 ```
 
 Options: `--students` (default 50, at most 500: the most students one exam can be assigned to) and `--questions`

@@ -1,4 +1,4 @@
-namespace ExamSphere.Api.Security;
+namespace Invigilo.Api.Security;
 
 /// <summary>
 /// Response headers that stop a browser from sniffing, framing or leaking the API's responses. The strict

@@ -1,7 +1,7 @@
 // Review marks the server has not confirmed yet, kept in localStorage per attempt, so a mark made
 // while offline survives closing the tab and is sent when the exam page opens again.
 
-const backupKey = (attemptId) => `examsphere.attempt.${attemptId}.marks`;
+const backupKey = (attemptId) => `invigilo.attempt.${attemptId}.marks`;
 
 /** { [questionId]: marked } saved on this device for the attempt; empty when there is none. */
 export function readMarkBackup(attemptId) {

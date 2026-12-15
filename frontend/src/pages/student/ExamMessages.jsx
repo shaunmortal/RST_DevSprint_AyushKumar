@@ -12,9 +12,9 @@ export function ExamShell({ children }) {
         <div className="exam-header-inner">
           <span className="brand">
             <span className="brand-mark" aria-hidden="true">
-              ES
+              IN
             </span>
-            ExamSphere
+            Invigilo
           </span>
           <span className="spacer" />
           <Link to="/my-exams" className="btn btn-ghost btn-sm">

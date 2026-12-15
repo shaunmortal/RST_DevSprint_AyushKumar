@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Security.Claims;
 
-using ExamSphere.Api.Security;
+using Invigilo.Api.Security;
 
-namespace ExamSphere.Api.Diagnostics;
+namespace Invigilo.Api.Diagnostics;
 
 /// <summary>
 /// One structured log line per request: method, path, status code, elapsed time, user id and trace id. The trace id

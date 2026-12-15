@@ -1,11 +1,11 @@
-using ExamSphere.Api.Dtos;
-using ExamSphere.Api.Security;
-using ExamSphere.Api.Services;
+using Invigilo.Api.Dtos;
+using Invigilo.Api.Security;
+using Invigilo.Api.Services;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace ExamSphere.Api.Controllers;
+namespace Invigilo.Api.Controllers;
 
 /// <summary>Subjects. Admins and examiners can view and edit; only admins can delete.</summary>
 [ApiController]

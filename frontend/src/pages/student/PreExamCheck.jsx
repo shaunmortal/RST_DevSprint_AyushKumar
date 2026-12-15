@@ -53,7 +53,7 @@ function CandidateDetails({ exam }) {
  */
 function aiReviewText(exam) {
   return exam.aiSnapshotIntervalSeconds
-    ? `A webcam snapshot is checked by an AI service every ${exam.aiSnapshotIntervalSeconds} seconds and noted for your examiner. ExamSphere does not keep the snapshots.`
+    ? `A webcam snapshot is checked by an AI service every ${exam.aiSnapshotIntervalSeconds} seconds and noted for your examiner. Invigilo does not keep the snapshots.`
     : null;
 }
 

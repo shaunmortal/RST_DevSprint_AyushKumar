@@ -1,4 +1,4 @@
-namespace ExamSphere.Api.Configuration;
+namespace Invigilo.Api.Configuration;
 
 /// <summary>
 /// Loads KEY=VALUE lines from a .env file into environment variables so ASP.NET Core

@@ -24,13 +24,13 @@ cd RST_DevSprint_AyushKumar
 
 ## 3. Database
 
-Only a running PostgreSQL server and a user that can create databases are needed. **The API creates the `examsphere`
+Only a running PostgreSQL server and a user that can create databases are needed. **The API creates the `invigilo`
 database, applies the EF Core migrations and inserts demo data on its first start** (Development environment).
 
 To create the database yourself instead (optional):
 
 ```bash
-psql -U postgres -c "CREATE DATABASE examsphere;"
+psql -U postgres -c "CREATE DATABASE invigilo;"
 ```
 
 To apply migrations manually (optional):
@@ -51,7 +51,7 @@ cp backend/.env.example backend/.env
 
 | Variable                     | Required | Example / notes                                                                                    |
 | ---------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
-| `DATABASE_CONNECTION_STRING` | Yes      | `Host=localhost;Port=5432;Database=examsphere;Username=postgres;Password=<your-postgres-password>` |
+| `DATABASE_CONNECTION_STRING` | Yes      | `Host=localhost;Port=5432;Database=invigilo;Username=postgres;Password=<your-postgres-password>` |
 | `JWT_SECRET`                 | Yes      | At least 32 random characters, e.g. the output of `openssl rand -base64 48`                        |
 | `API_PORT`                   | No       | Default `5080`                                                                                     |
 | `FRONTEND_ORIGIN`            | No       | Default `http://localhost:5173` (CORS)                                                             |
@@ -62,7 +62,7 @@ Real environment variables always win over the `.env` file. Instead of a `.env` 
 
 ```bash
 cd backend
-dotnet user-secrets set DATABASE_CONNECTION_STRING "Host=localhost;Port=5432;Database=examsphere;Username=postgres;Password=<your-postgres-password>"
+dotnet user-secrets set DATABASE_CONNECTION_STRING "Host=localhost;Port=5432;Database=invigilo;Username=postgres;Password=<your-postgres-password>"
 dotnet user-secrets set JWT_SECRET "$(openssl rand -base64 48)"
 ```
 
@@ -100,10 +100,10 @@ Open `http://localhost:5173` and log in with a demo account:
 
 | Role     | Email                      | Password       |
 | -------- | -------------------------- | -------------- |
-| Admin    | `admin@examsphere.test`    | `Admin@123`    |
-| Examiner | `examiner@examsphere.test` | `Examiner@123` |
-| Student  | `student1@examsphere.test` | `Student@123`  |
-| Student  | `student2@examsphere.test` | `Student@123`  |
+| Admin    | `admin@invigilo.test`    | `Admin@123`    |
+| Examiner | `examiner@invigilo.test` | `Examiner@123` |
+| Student  | `student1@invigilo.test` | `Student@123`  |
+| Student  | `student2@invigilo.test` | `Student@123`  |
 
 These are demo-only accounts created by `backend/Data/DbSeeder.cs` for local development.
 
@@ -125,8 +125,8 @@ times are set from the moment of that first start (the active exams stay open fo
 ```bash
 # Backend: build with analyzers (0 warnings), formatting, unit and integration tests
 cd backend && dotnet build --warnaserror && dotnet format --verify-no-changes
-cd ../tests/ExamSphere.Api.Tests && dotnet test
-cd ../../benchmarks/ExamSphere.LoadTest && dotnet build --warnaserror && dotnet format --verify-no-changes
+cd ../tests/Invigilo.Api.Tests && dotnet test
+cd ../../benchmarks/Invigilo.LoadTest && dotnet build --warnaserror && dotnet format --verify-no-changes
 
 # Frontend: lint, formatting, unit tests, production build
 cd ../../frontend && npm run lint && npm run format:check && npm test && npm run build
@@ -134,7 +134,7 @@ cd ../../frontend && npm run lint && npm run format:check && npm test && npm run
 
 ### Integration tests
 
-`tests/ExamSphere.Api.Tests/Integration` runs the real API in memory against PostgreSQL and calls it over HTTP. The
+`tests/Invigilo.Api.Tests/Integration` runs the real API in memory against PostgreSQL and calls it over HTTP. The
 tests need a PostgreSQL server and a user that can create databases, given in `TEST_DATABASE_CONNECTION_STRING` (the
 database name in it does not matter). Without that variable they are reported as skipped and only the unit tests run.
 
@@ -143,17 +143,17 @@ export TEST_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Username=postgr
 # or reuse the connection string saved in user secrets (step 4), without printing it:
 export TEST_DATABASE_CONNECTION_STRING="$(cd backend && dotnet user-secrets list | sed -n 's/^DATABASE_CONNECTION_STRING = //p')"
 
-cd tests/ExamSphere.Api.Tests && dotnet test
+cd tests/Invigilo.Api.Tests && dotnet test
 ```
 
-Each run creates a new database named `examsphere_it_<random>`, applies the migrations, seeds the demo users and drops
-the database when the run ends. Your `examsphere` database is never used. A test clock replaces the server clock, so
+Each run creates a new database named `invigilo_it_<random>`, applies the migrations, seeds the demo users and drops
+the database when the run ends. Your `invigilo` database is never used. A test clock replaces the server clock, so
 the timed scenarios (an exam open from 10:00 to 11:00) run in seconds; the auto-submit test waits for one tick of the
 5-second background service. CI runs the same tests against a `postgres:18` service container.
 
 ## 8. Postman
 
-Import `docs/postman/ExamSphere.postman_collection.json`. The collection uses the variables `baseUrl`
+Import `docs/postman/Invigilo.postman_collection.json`. The collection uses the variables `baseUrl`
 (`http://localhost:5080/api`) and `healthUrl` (`http://localhost:5080/health`) and stores the tokens from the login
 requests automatically. Run the folders in order; they include the negative cases (no token, wrong role, invalid input,
 starting an exam before its start or after its end, submitting a finalized attempt). The after-the-end check signs in
@@ -169,7 +169,7 @@ dotnet run --launch-profile http     # recreates the schema and the demo data
 
 ## 10. Load test (optional)
 
-`benchmarks/ExamSphere.LoadTest` runs a whole exam for many students at once and prints latency tables. It creates
+`benchmarks/Invigilo.LoadTest` runs a whole exam for many students at once and prints latency tables. It creates
 accounts and exams, so run it only against a throwaway database: the setup, the exact commands and the measured results
 are in [BENCHMARKS.md](BENCHMARKS.md).
 
@@ -191,7 +191,7 @@ default for either value: Compose stops with `required variable ... is missing a
 | ---------- | ----------------------- | ----------------------------------------------------------------------------------------- |
 | `web`      | `http://localhost:3000` | `frontend/Dockerfile`: the Vite build served by unprivileged nginx, with an SPA fallback  |
 | `api`      | `http://localhost:8080` | `backend/Dockerfile`: ASP.NET Core runtime, non-root `app` user; Swagger UI at `/swagger` |
-| `postgres` | not published           | `postgres:18-alpine`; the data lives in the `examsphere_postgres-data` volume             |
+| `postgres` | not published           | `postgres:18-alpine`; the data lives in the `invigilo_postgres-data` volume             |
 
 - `--wait` returns once everything is up: Compose starts the API after `pg_isready` succeeds and the web app after the
   API's `GET /health/ready` returns `200`. The API image's own `HEALTHCHECK` probes `/health/live`.
@@ -207,7 +207,7 @@ default for either value: Compose stops with `required variable ... is missing a
 ```bash
 docker compose ps                                           # status and health of the three containers
 docker compose logs -f api                                  # API log, one line per request
-docker compose exec postgres psql -U postgres examsphere    # SQL shell
+docker compose exec postgres psql -U postgres invigilo    # SQL shell
 docker compose down                                         # stop and remove the containers; the data stays
 docker compose down -v                                      # also delete the database: fresh demo data next time
 ```
@@ -239,7 +239,7 @@ depends on those keys.
 | System check: the camera or microphone is in use              | Close other apps or tabs that use it (video calls, a second exam tab), then reload the page.                      |
 | Camera and microphone never start on another computer         | Browsers allow them only on `https://` or `http://localhost`: serve the app over HTTPS.                           |
 | Integration tests are reported as skipped                     | Set `TEST_DATABASE_CONNECTION_STRING` (step 7, Integration tests).                                                |
-| An `examsphere_it_...` database was left behind               | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                |
+| An `invigilo_it_...` database was left behind               | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                |
 | A user reports an error                                       | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.      |
 | Docker: `required variable ... is missing a value`            | Create `.env` in the repository root with both secrets (section 11).                                              |
 | Docker: `dependency failed to start`                          | `docker compose logs api` shows why the API stopped, e.g. a `JWT_SECRET` shorter than 32 characters.              |

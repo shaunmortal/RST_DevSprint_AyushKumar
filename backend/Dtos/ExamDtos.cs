@@ -1,9 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 
-using ExamSphere.Api.Models;
-using ExamSphere.Api.Services;
+using Invigilo.Api.Models;
+using Invigilo.Api.Services;
 
-namespace ExamSphere.Api.Dtos;
+namespace Invigilo.Api.Dtos;
 
 /// <summary>
 /// Create or update an exam. Times may use any UTC offset; they are stored as UTC.

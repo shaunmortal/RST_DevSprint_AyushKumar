@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-const storageKey = (attemptId) => `examsphere.attempt.${attemptId}.visited`;
+const storageKey = (attemptId) => `invigilo.attempt.${attemptId}.visited`;
 
 /** Question ids seen before a reload of this tab. Anything unreadable starts the list again. */
 function readVisited(attemptId) {
