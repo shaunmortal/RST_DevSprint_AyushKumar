@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 
 import { homePathFor, useAuth } from "../auth/authContext.js";
+import { AppHeader } from "../components/AppHeader.jsx";
 import { ErrorAlert } from "../components/ui.jsx";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -85,65 +86,58 @@ export default function LoginPage() {
 
   return (
     <div className="auth-page">
-      <div className="card auth-card">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            ES
-          </span>
-          ExamSphere
-        </div>
-        <h1>Sign in</h1>
-        <p className="muted">Online Examination &amp; Monitoring System</p>
+      <AppHeader />
+      <main className="auth-main">
+        <div className="card auth-card">
+          <h1>Sign in</h1>
+          <p className="muted small">Administrator / Examiner / Student</p>
 
-        <ErrorAlert error={error} />
-        <form className="form" onSubmit={handleSubmit} noValidate>
-          <Field
-            id="email"
-            label="Email"
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            error={fieldErrors.email}
-          />
-          <Field
-            id="password"
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            error={fieldErrors.password}
-          />
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? "Signing in..." : "Sign in"}
-          </button>
-        </form>
+          <ErrorAlert error={error} />
+          <form className="form" onSubmit={handleSubmit} noValidate>
+            <Field
+              id="email"
+              label="Email"
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              error={fieldErrors.email}
+            />
+            <Field
+              id="password"
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              error={fieldErrors.password}
+            />
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? "Signing in..." : "Sign in"}
+            </button>
+          </form>
 
-        {IS_DEVELOPMENT && (
-          <div className="demo-accounts">
-            <p className="muted">Demo accounts (development only, click to fill):</p>
-            <table>
-              <tbody>
+          {IS_DEVELOPMENT && (
+            <section className="demo-accounts" aria-labelledby="demo-accounts-title">
+              <h2 id="demo-accounts-title">Demo accounts (development only, click to fill)</h2>
+              <ul>
                 {DEMO_ACCOUNTS.map(([role, demoEmail, demoPassword]) => (
-                  <tr key={role}>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => fillDemo(demoEmail, demoPassword)}
-                      >
-                        {role}
-                      </button>
-                    </td>
-                    <td className="muted">{demoEmail}</td>
-                  </tr>
+                  <li key={role}>
+                    <button
+                      type="button"
+                      className="demo-account"
+                      onClick={() => fillDemo(demoEmail, demoPassword)}
+                    >
+                      <span className="demo-account-role">{role}</span>
+                      <span className="demo-account-email">{demoEmail}</span>
+                    </button>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+              </ul>
+            </section>
+          )}
+        </div>
+      </main>
     </div>
   );
 }
