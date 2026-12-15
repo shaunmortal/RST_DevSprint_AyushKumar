@@ -27,8 +27,8 @@ export default function ResultsView({ results, showExam = false }) {
     <>
       <div className="stats">
         <Stat label="Submitted attempts" value={results.length} />
-        <Stat label="Passed" value={passed} />
-        <Stat label="Failed" value={results.length - passed} />
+        <Stat label="Passed" value={passed} tone="success" />
+        <Stat label="Failed" value={results.length - passed} tone="danger" />
         <Stat label="Average score" value={formatPercent(averagePercent(results))} />
       </div>
       <div className="table-wrap">
