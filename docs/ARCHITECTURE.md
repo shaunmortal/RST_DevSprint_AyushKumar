@@ -154,7 +154,8 @@ For exams with `RequireCamera`, `useFaceMonitor` feeds the camera stream to a hi
 models on it in the browser: the BlazeFace short-range face detector about once a second, and the EfficientDet-Lite0
 object detector, limited to the "cell phone" class, every 2 seconds. Detecting on the device means no extra video is
 uploaded, the server needs no GPU and its load does not grow with the number of students, and the checks keep running
-while the connection is down: their events wait in the same retry queue as the other activity events.
+while the connection is down: their events wait in their own retry queue, built like the one for the other activity
+events, and are sent when the connection returns.
 
 - **Rules as pure functions.** `frontend/src/proctoring/faceRules.js` turns detections into events without any browser
   API, so it is unit tested with Node's built-in test runner. Each condition is an episode: it starts only after the

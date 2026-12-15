@@ -273,8 +273,9 @@ the student about the checks before they consent.
 
 - **On the device.** BlazeFace (short range) looks for faces about once a second and EfficientDet-Lite0, limited to the
   "cell phone" class, looks for a phone every 2 seconds. Frames are analysed in the browser; only the event (type, a
-  short detail, how long it lasted) goes to `POST /api/student/attempts/{id}/activity`, the endpoint the browser events
-  already use. No extra pictures are uploaded.
+  short detail, how long the condition had lasted when it was recorded) goes to
+  `POST /api/student/attempts/{id}/activity`, the endpoint the browser events already use. No extra pictures are
+  uploaded.
 - **One event per episode.** The pure rules in `frontend/src/proctoring/faceRules.js` start an episode only after its
   condition has lasted (the times above) and end it after 3 clean checks in a row. A glance down or one bad frame
   records nothing, and a long absence is one event, not one per second. Every threshold is a named constant there, so
