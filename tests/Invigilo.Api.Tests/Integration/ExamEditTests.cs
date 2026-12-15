@@ -1,7 +1,9 @@
+using System.Net;
 using System.Net.Http.Json;
 
 using Invigilo.Api.Data;
 using Invigilo.Api.Dtos;
+using Invigilo.Api.Models;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,5 +60,51 @@ public sealed class ExamEditTests(ApiFactory api) : IntegrationTest(api)
             after.Questions.Select(question => question.QuestionId).Order()
         );
         Assert.Equal(7, after.Exam.TotalMarks);
+    }
+
+    [DatabaseFact]
+    public async Task ChangingTheSubject_OfAQuestionInAnExam_IsRefused()
+    {
+        // Arrange
+        var exam = await CreateExamAsync([await StudentAsync(1)]);
+        var examiner = (await ExaminerAsync()).Client;
+        var otherSubject = await examiner
+            .PostAsJsonAsync("api/subjects", new SubjectRequest($"Subject {Guid.NewGuid():N}", null))
+            .ReadAsync<SubjectDto>();
+        var request = new QuestionRequest(
+            otherSubject.Id,
+            "A question worth 2 marks",
+            Marks: 2,
+            Difficulty.Easy,
+            ["A", "B", "C", "D"],
+            CorrectOptionIndex: 0
+        );
+
+        // Act
+        using var response = await examiner.PutAsJsonAsync(
+            $"api/questions/{exam.TwoMarks.Id}",
+            request,
+            ApiJson.Options
+        );
+
+        // Assert: an exam holds questions of its own subject only, so it could not be saved again.
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [DatabaseFact]
+    public async Task PublishingADraft_AfterItsEndTime_IsRefused()
+    {
+        // Arrange
+        var exam = await CreateExamAsync([await StudentAsync(1)]);
+        var examiner = (await ExaminerAsync()).Client;
+        var path = $"api/exams/{exam.Id}/publish";
+        await examiner.PatchAsJsonAsync(path, new PublishRequest(false)).ReadAsync<ExamDetailDto>();
+        Clock.Set(At("11:00"));
+
+        // Act
+        using var response = await examiner.PatchAsJsonAsync(path, new PublishRequest(true));
+
+        // Assert: no student could start it any more.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 }

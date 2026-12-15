@@ -88,6 +88,9 @@ export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
   timeZone: TIME_ZONE,
 });
 
+// GET /monitoring/logs returns at most this many events per request (newest first).
+export const MAX_LOGS = 1000;
+
 export const REVIEW_NOTE =
   "Monitoring is best-effort. Browser events, face, phone and voice checks, AI review flags and the review priority are review signals only: they never change marks and do not prove cheating.";
 

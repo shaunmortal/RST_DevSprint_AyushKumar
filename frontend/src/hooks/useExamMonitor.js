@@ -7,6 +7,7 @@ import {
   writeEventBackup,
   writeOfflineSince,
 } from "./activityBackup.js";
+import { createEventQueue } from "./eventQueue.js";
 
 // Best-effort browser activity monitoring during an exam. The events are review signals for the
 // examiner only: they never change marks, and they can neither prove nor prevent cheating.
@@ -76,56 +77,17 @@ export function useIsOnline() {
 }
 
 /**
- * Sends events to POST /student/attempts/{id}/activity in order. Events that fail on the network
- * are kept, also in localStorage so a reload or a closed tab does not lose them, and retried by
- * the next report() or by retry(). The first retry() also sends what an earlier visit left.
+ * Sends events to POST /student/attempts/{id}/activity in order. Events that could not be sent are
+ * kept, also in localStorage so a reload or a closed tab does not lose them, and sent later: on a
+ * timer, on the next report() or retry(), or when the attempt is opened again.
  */
 export function createActivityReporter(attemptId, channel = "browser") {
-  let queue = readEventBackup(attemptId, channel);
-  let sending = false;
-  let stopped = false;
-
-  function setQueue(next) {
-    queue = next;
-    writeEventBackup(attemptId, channel, queue);
-  }
-
-  async function drain() {
-    if (sending || stopped) {
-      return;
-    }
-    sending = true;
-    while (queue.length > 0) {
-      if (stopped) {
-        break; // the page moved on: the stored events wait for the next visit
-      }
-      try {
-        await api(`/student/attempts/${attemptId}/activity`, { method: "POST", body: queue[0] });
-        setQueue(queue.slice(1));
-      } catch (error) {
-        if (error.status === 0 || error.status >= 500) {
-          break; // offline or server trouble: keep the event, retry on 'online' or the next event
-        }
-        // 409 means the attempt is finished, so nothing more can be recorded; other errors cannot succeed on retry.
-        setQueue(error.status === 409 ? [] : queue.slice(1));
-      }
-    }
-    sending = false;
-  }
-
-  return {
-    report(event) {
-      if (!stopped) {
-        setQueue([...queue, event]);
-        drain();
-      }
-    },
-    retry: () => drain(),
-    // Unsent events stay stored: the next visit sends them, or drops them on the server's 409.
-    stop() {
-      stopped = true;
-    },
-  };
+  return createEventQueue({
+    load: () => readEventBackup(attemptId, channel),
+    save: (events) => writeEventBackup(attemptId, channel, events),
+    send: (event) =>
+      api(`/student/attempts/${attemptId}/activity`, { method: "POST", body: event }),
+  });
 }
 
 /**
@@ -233,12 +195,10 @@ export function useExamMonitor({ attemptId, enabled, onWarning }) {
       target.addEventListener(type, listener);
     }
     // After the mount settles (a development double mount stops the first one before this runs):
-    // record a connection lost before a reload, and send events an earlier visit left unsent.
+    // record a connection lost before a reload.
     const resume = setTimeout(() => {
       if (offlineAt !== null && navigator.onLine) {
         handleOnline();
-      } else {
-        reporter.retry();
       }
     }, 0);
     return () => {

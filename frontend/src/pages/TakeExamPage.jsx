@@ -40,13 +40,14 @@ async function uploadPhotos(attemptId, photos) {
   }
 }
 
+const isCameraResume = (exam) => exam?.attemptStatus === "InProgress" && exam.requireCamera;
+
 /** A resumed camera attempt tells whether its identity photos are stored; null while loading. */
 function useResumedAttempt(examId, exam) {
   const [resumed, setResumed] = useState({ attempt: null, error: null });
-  const resuming = exam?.attemptStatus === "InProgress" && exam.requireCamera;
 
   useEffect(() => {
-    if (!resuming) {
+    if (!isCameraResume(exam)) {
       return undefined;
     }
     let active = true;
@@ -57,9 +58,9 @@ function useResumedAttempt(examId, exam) {
     return () => {
       active = false;
     };
-  }, [examId, resuming]);
+  }, [examId, exam]); // `exam` is a new object after a reload, so "Try again" resumes again
 
-  return resuming ? resumed : { attempt: null, error: null };
+  return isCameraResume(exam) ? resumed : { attempt: null, error: null };
 }
 
 const CLOSED = { status: 409, message: "This exam is not open for you." };
@@ -117,9 +118,7 @@ export default function TakeExamPage() {
   if (exams.error || resumed.error) {
     return <StartError error={exams.error ?? resumed.error} onRetry={exams.reload} />;
   }
-  const resumedLoading =
-    exam?.attemptStatus === "InProgress" && exam.requireCamera && !resumed.attempt;
-  if (exams.loading || resumedLoading) {
+  if (exams.loading || (isCameraResume(exam) && !resumed.attempt)) {
     return (
       <ExamShell>
         <Loading label="Opening your exam..." />

@@ -73,6 +73,30 @@ public sealed class AuthTests(ApiFactory api) : IntegrationTest(api)
     }
 
     [DatabaseFact]
+    public async Task Token_IsRefusedOnTheNextRequest_OnceTheAdminResetsThePassword()
+    {
+        // Arrange
+        var student = await NewUserAsync(UserRole.Student);
+        var admin = await AdminAsync();
+        var user = await admin.Client.GetAsync($"api/users/{student.Id}").ReadAsync<UserDto>();
+        using var before = await student.Client.GetAsync("api/student/exams");
+
+        // Act
+        await admin
+            .Client.PutAsJsonAsync(
+                $"api/users/{student.Id}",
+                new UpdateUserRequest(user.FullName, user.Email, UserRole.Student, "Changed@123"),
+                ApiJson.Options
+            )
+            .ReadAsync<UserDto>();
+        using var after = await student.Client.GetAsync("api/student/exams");
+
+        // Assert: whoever still holds a token from the old password is out.
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+    }
+
+    [DatabaseFact]
     public async Task Examiner_ResultsList_LeavesOutAnotherExaminersExams()
     {
         // Arrange: a submitted result in an exam of the demo examiner.

@@ -122,6 +122,10 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         {
             throw ApiException.BadRequest("Assign at least one student before publishing the exam.");
         }
+        else if (exam.EndAtUtc <= Now)
+        {
+            throw ApiException.BadRequest("This exam has already ended. Change its end time before publishing it.");
+        }
 
         exam.IsPublished = isPublished;
         await db.SaveChangesAsync(cancellationToken);
@@ -193,6 +197,8 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
             .Examinations.VisibleTo(user)
             .Include(e => e.Questions)
             .Include(e => e.Assignments)
+            // One query for both lists would return every question once per assigned student.
+            .AsSplitQuery()
             .FirstOrDefaultAsync(e => e.Id == id, cancellationToken)
         ?? throw ApiException.NotFound($"Exam {id} was not found.");
 

@@ -88,12 +88,15 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
         {
             throw ApiException.Conflict("Students have already attempted an exam with this question, so it cannot be edited.");
         }
+        // An exam stores the total of its questions' marks and only holds questions of its own subject.
         if (
-            request.Marks != question.Marks
+            (request.Marks != question.Marks || request.SubjectId != question.SubjectId)
             && await db.ExamQuestions.AnyAsync(eq => eq.QuestionId == id, cancellationToken)
         )
         {
-            throw ApiException.Conflict("This question is part of an exam. Remove it from the exam before changing its marks.");
+            throw ApiException.Conflict(
+                "This question is part of an exam. Remove it from the exam before changing its marks or subject."
+            );
         }
 
         question.SubjectId = request.SubjectId;

@@ -7,7 +7,7 @@ import { formatDateTime } from "../utils/format.js";
 import ActivityLogTable from "./exams/ActivityLogTable.jsx";
 import ExamActions from "./exams/ExamActions.jsx";
 import ExamOverviewTab from "./exams/ExamOverviewTab.jsx";
-import { REVIEW_NOTE } from "./exams/labels.js";
+import { MAX_LOGS, REVIEW_NOTE } from "./exams/labels.js";
 import LiveMonitorTab from "./exams/LiveMonitorTab.jsx";
 import ResultsView from "./exams/ResultsView.jsx";
 import Stat from "./exams/Stat.jsx";
@@ -47,6 +47,12 @@ function ActivityTab({ examId }) {
     <>
       <p className="alert alert-info">{REVIEW_NOTE}</p>
       <ErrorAlert error={error} />
+      {data?.length >= MAX_LOGS && (
+        <p className="hint">
+          Showing the latest {MAX_LOGS} events. Filter by student on the Activity logs page to see
+          older ones.
+        </p>
+      )}
       {data?.length === 0 && <EmptyState title="No activity recorded for this exam" />}
       {data?.length > 0 && <ActivityLogTable logs={data} />}
     </>

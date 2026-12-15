@@ -9,7 +9,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Invigilo.Api.Services;
 
-/// <summary>Issues signed JWT access tokens carrying the user's id, email, name and role.</summary>
+/// <summary>Issues signed JWT access tokens carrying the user's id, email, name, role and password stamp.</summary>
 public sealed class TokenService(JwtOptions options, TimeProvider clock)
 {
     private readonly JsonWebTokenHandler _handler = new();
@@ -32,6 +32,7 @@ public sealed class TokenService(JwtOptions options, TimeProvider clock)
                     new Claim(AppClaims.Email, user.Email),
                     new Claim(AppClaims.Name, user.FullName),
                     new Claim(AppClaims.Role, user.Role.ToString()),
+                    new Claim(AppClaims.PasswordStamp, PasswordStamp.Of(user.PasswordHash)),
                 ]
             ),
             SigningCredentials = new SigningCredentials(options.SigningKey, SecurityAlgorithms.HmacSha256),

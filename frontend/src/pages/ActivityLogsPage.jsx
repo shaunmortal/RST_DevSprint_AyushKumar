@@ -11,12 +11,10 @@ import {
   EVENT_GROUPS,
   EVENT_LABELS,
   groupTotal,
+  MAX_LOGS,
   REVIEW_NOTE,
 } from "./exams/labels.js";
 import Stat from "./exams/Stat.jsx";
-
-// The API returns at most this many events per request (newest first).
-const MAX_LOGS = 1000;
 
 function logsPath(examId, studentId) {
   const query = new URLSearchParams();
