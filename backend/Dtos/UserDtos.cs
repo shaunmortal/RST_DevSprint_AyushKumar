@@ -15,7 +15,7 @@ public sealed record CreateUserRequest(
     [Required, StringLength(120, MinimumLength = 2)] string FullName,
     [Required, EmailAddress, MaxLength(256)] string Email,
     [Required, StringLength(128, MinimumLength = 8)] string Password,
-    [Required] UserRole? Role
+    [Required(ErrorMessage = "Role must be Admin, Examiner or Student.")] UserRole? Role
 );
 
 public sealed record UpdateUserRequest(

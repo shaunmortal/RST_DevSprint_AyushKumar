@@ -16,8 +16,14 @@ namespace Invigilo.Api.Controllers;
 public sealed class ResultsController(ResultService resultService) : ControllerBase
 {
     [HttpGet]
-    public Task<List<ResultDto>> List([FromQuery] int? examId, CancellationToken cancellationToken) =>
-        resultService.ForStaffAsync(User.GetCurrentUser(), examId, cancellationToken);
+    public async Task<List<ResultDto>> List(
+        [FromQuery] int? examId,
+        [FromQuery] PageRequest paging,
+        CancellationToken cancellationToken
+    ) =>
+        Response.WithTotalCount(
+            await resultService.ForStaffAsync(User.GetCurrentUser(), examId, paging, cancellationToken)
+        );
 
     /// <summary>Results of one exam as a CSV file for spreadsheets: one row per submitted attempt.</summary>
     [HttpGet("export")]
@@ -26,7 +32,12 @@ public sealed class ResultsController(ResultService resultService) : ControllerB
         CancellationToken cancellationToken
     )
     {
-        var results = await resultService.ForStaffAsync(User.GetCurrentUser(), examId, cancellationToken);
-        return File(CsvExports.Results(results), CsvWriter.ContentType, $"exam-{examId}-results.csv");
+        var results = await resultService.ForStaffAsync(
+            User.GetCurrentUser(),
+            examId,
+            PageRequest.WholeList,
+            cancellationToken
+        );
+        return File(CsvExports.Results(results.Items), CsvWriter.ContentType, $"exam-{examId}-results.csv");
     }
 }

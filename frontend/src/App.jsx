@@ -14,6 +14,7 @@ import MyExamsPage from "./pages/MyExamsPage.jsx";
 import MyResultsPage from "./pages/MyResultsPage.jsx";
 import QuestionsPage from "./pages/QuestionsPage.jsx";
 import ResultsPage from "./pages/ResultsPage.jsx";
+import StudentGroupsPage from "./pages/StudentGroupsPage.jsx";
 import SubjectsPage from "./pages/SubjectsPage.jsx";
 import TakeExamPage from "./pages/TakeExamPage.jsx";
 import UsersPage from "./pages/UsersPage.jsx";
@@ -44,6 +45,7 @@ export default function App() {
       <Route element={guard(null, <Layout />)}>
         <Route path="/dashboard" element={guard(STAFF, <DashboardPage />)} />
         <Route path="/users" element={guard(["Admin"], <UsersPage />)} />
+        <Route path="/student-groups" element={guard(["Admin"], <StudentGroupsPage />)} />
         <Route path="/subjects" element={guard(STAFF, <SubjectsPage />)} />
         <Route path="/questions" element={guard(STAFF, <QuestionsPage />)} />
         <Route path="/exams" element={guard(STAFF, <ExamsPage />)} />

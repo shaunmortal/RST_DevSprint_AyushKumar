@@ -74,7 +74,9 @@ limiter runs after authentication so it can count requests per logged-in user.
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
   the token is also checked against the database, so a token is **rejected immediately once the user is deactivated or
   gets a new role or password**, even if it has not expired yet. A login with an unknown email still verifies a password hash, so it
-  takes as long as a wrong password and response times do not reveal which emails have an account.
+  takes as long as a wrong password and response times do not reveal which emails have an account. Users change their own
+  password with the current one; the update only replaces the hash that was checked, so it cannot undo a reset made by
+  an administrator at the same moment.
 - **Authorization**: role-based (`Admin`, `Examiner`, `Student`) on every controller, plus **ownership checks in the
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
   Objects owned by someone else return **404**, so their existence is not revealed. Every exam belongs to an examiner,
@@ -83,14 +85,15 @@ limiter runs after authentication so it can count requests per logged-in user.
   Enums are accepted only as the names they define (`Configuration/EnumSetup.cs`): a number or a combined name such as
   `"Cut, Paste"` is a 400, so a value without a name can never be stored.
   The CSV question import checks every row with the same rules (`QuestionService.FindProblems`, which applies the
-  `QuestionRequest` attributes through `RequestValidation`).
+  `QuestionRequest` attributes through `RequestValidation`). The CSV user import does the same with the
+  `CreateUserRequest` attributes.
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409/422), concurrency conflicts and PostgreSQL unique or
   foreign-key violations (409) and text with a null character, which PostgreSQL cannot store (400), to ProblemDetails.
   Unexpected errors are logged and return a generic 500 without internals.
   `UseStatusCodePages` turns empty error responses (401, 403, unknown routes) into ProblemDetails as well, so every
   error carries a `traceId`.
 - **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
-  startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per
+  startup): login per IP address (default 10), password changes per user (5), answer saves (120), activity events (60) and camera clips (12) per
   student, and the examiner's warnings and early ends (20) per examiner or admin. The defaults are far above what the
   exam page and the live monitor send. AI review snapshots are limited per student to twice the snapshot rate, derived
   from `AiProctoring:SnapshotIntervalSeconds` (4 a minute at the default 30 seconds). A refused request gets 429 ProblemDetails with `Retry-After`.
@@ -198,6 +201,12 @@ video by comparing the server's receive time of the last clip with the server ti
 device clock matters. If the camera stops, the paper locks
 until it is back and a `CameraOff` event is recorded. Clips are review evidence only and never change marks.
 
+**Recording retention.** Clips and identity photos show people's faces and rooms, so they are not kept longer than the
+review needs. `RecordingRetentionService` runs when the API starts and then once an hour, and `RecordingCleaner` deletes
+the recordings of exams that ended more than `RecordingRetention:Days` ago (default 30, validated at startup). It deletes
+in batches of 200 rows without loading them, so a large backlog neither fills the memory nor holds long locks, and
+several API instances can run it at the same time. Attempts, marks and the activity log stay.
+
 **Watermark, tamper guard and printing.** A faint watermark with the student's name, email and attempt number covers
 the paper, so a phone photo of the screen shows whose paper it was. `useTamperGuard` watches the page with a
 `MutationObserver` plus a check every 2 seconds that also verifies the lock's blurred backdrop and the watermark text:
@@ -245,6 +254,8 @@ events, and are sent when the connection returns.
 - Question options are updated **in place**, so saved answers keep pointing to the same option ids.
 - A question used in an exam cannot be deleted or change its marks or subject; once students attempted an exam with it, it cannot be edited.
 - An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
+- A student group only helps to pick students: the exam stores the students themselves, so a later change of the group
+  never changes who can take an exam.
 
 ### 9. Tested against a real database
 
@@ -265,10 +276,22 @@ because Playwright keeps every page visible.
 
 ### 10. CSV import is all or nothing
 
-`POST /api/questions/import` reads the whole file first, checks every row with the rules of a single question and
-reports each problem with its line number. Only a file without problems is saved, with one `SaveChanges` call, which
-runs in one transaction. A failed import leaves the question bank unchanged, so the corrected file can simply be
-uploaded again.
+`POST /api/questions/import` and `POST /api/users/import` read the whole file first, check every row with the rules of a
+single question or user and report each problem with its line number. Only a file without problems is saved, with one
+`SaveChanges` call, which runs in one transaction. A failed import changes nothing, so the corrected file can simply be
+uploaded again. What both imports share (file type, encoding, column headings, row limit and the list of problems) is
+in `Services/Csv/CsvImport.cs`; each service only says what the cells of a row mean.
+
+The user import has four rules of its own:
+
+- **Emails are checked twice.** A repeated email, in the file or in the database, is a problem of its row. If another
+  request takes an email between that check and the save, the unique index on `Users.Email` refuses the whole import
+  and the answer is `409`.
+- **Passwords are hashed last, in parallel.** PBKDF2 is slow on purpose, so nothing is hashed until every row is valid.
+  Up to 200 hashes then run on half of the CPU cores, so the API keeps answering students who are in an exam.
+- **A problem never repeats a cell.** When the columns are mixed up, any cell can hold the password.
+- **A space around a password is a problem, not trimmed.** It is nearly always typed after a comma. Saved as it is, it
+  would lock the user out, and an account cannot be deleted and imported again.
 
 ### 11. Live monitor: the hub signals, the REST API answers
 
@@ -355,26 +378,44 @@ Camera exams open with a system check, like a computer-based test centre, before
   for review with the other signals (2 points each); they never change marks and do not prove cheating. A failed
   microphone check is shown to the student with recovery steps rather than silently ignored.
 
+### 14. Long lists come in pages, on request
+
+Users, questions, results and the activity log take the same optional `page` and `pageSize` (`PageRequest`), and
+`Paging.ToPagedListAsync` is the only code that counts, skips and takes.
+
+- **Without the parameters nothing changes.** The question picker of the exam form, the totals on the results and
+  activity pages and the CSV exports need every row, so they still get the whole list.
+- **The total is a header.** `X-Total-Count` leaves the body the same JSON array with and without paging. CORS exposes
+  the header to the React app.
+- **Every sort ends with the id.** The questions of one CSV import share their creation time, and attempts that are
+  auto-submitted at the end of an exam share their submit time. SQL gives such rows no fixed order, so without the id a
+  row could be on two pages and another on none.
+- **In the browser**, `usePagedApi` goes back to page 1 when a filter changes and to the page before when the last row of
+  the last page was deleted. The rows stay on screen while the next page loads. If it cannot be loaded, the error is
+  shown and the page buttons stay, so the user can try again.
+- **Limit.** The database still reads the rows it skips, which is fine for the sizes of one school. A log with millions
+  of entries would need keyset paging (continue after the last time and id seen).
+
 ## Design patterns used
 
-| Pattern                          | Where                                                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Layered architecture             | Controllers → Services → `AppDbContext`                                                                                  |
-| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                                                           |
-| DTO pattern                      | `backend/Dtos` (records), mapping in services                                                                            |
-| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes                                 |
-| Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`), `AiSnapshotWorker` (queue reader)                           |
-| Producer/consumer queue          | Bounded `Channel<SnapshotJob>`: the upload writes, `AiSnapshotWorker` reads                                              |
-| Interface at a service boundary  | `ISnapshotClassifier`: Claude in production, a stub in the worker tests                                                  |
-| Publish/subscribe                | SignalR groups per exam and per attempt (`MonitorHub`, `MonitorNotifier`)                                                |
-| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                                                          |
-| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                                                             |
-| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `ExaminerActionRules`, `AiFlagRules`, `faceRules.js` (no I/O, unit tested) |
-| Throttle (first and last change) | `SignalThrottle.Next`, unit tested with an injected clock                                                                |
-| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks                                   |
-| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                                                   |
-| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                                                       |
-| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`, `useAiSnapshots`, `useLiveMonitor`               |
+| Pattern                          | Where                                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Layered architecture             | Controllers → Services → `AppDbContext`                                                                                   |
+| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                                                            |
+| DTO pattern                      | `backend/Dtos` (records), mapping in services                                                                             |
+| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes                                  |
+| Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`), `AiSnapshotWorker` (queue reader)                            |
+| Producer/consumer queue          | Bounded `Channel<SnapshotJob>`: the upload writes, `AiSnapshotWorker` reads                                               |
+| Interface at a service boundary  | `ISnapshotClassifier`: Claude in production, a stub in the worker tests                                                   |
+| Publish/subscribe                | SignalR groups per exam and per attempt (`MonitorHub`, `MonitorNotifier`)                                                 |
+| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                                                           |
+| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                                                              |
+| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `ExaminerActionRules`, `AiFlagRules`, `faceRules.js` (no I/O, unit tested)  |
+| Throttle (first and last change) | `SignalThrottle.Next`, unit tested with an injected clock                                                                 |
+| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks                                    |
+| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                                                    |
+| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                                                        |
+| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `usePagedApi`, `useExamMonitor`, `useFaceMonitor`, `useAiSnapshots`, `useLiveMonitor` |
 
 ## Security measures
 
@@ -388,13 +429,14 @@ Camera exams open with a system check, like a computer-based test centre, before
   React escapes all output and the app never injects raw HTML. Unsent answers stay in `localStorage` on purpose, so
   they survive a browser crash.
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
-- EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
+- EF Core parameterizes every query (the few raw SQL row locks use interpolated parameters, not string concatenation).
 - CORS allows only the configured frontend origin.
 - The optional `ANTHROPIC_API_KEY` is read from the environment like the other secrets and never logged. Webcam
   snapshots for the AI review are never stored, and text inside a snapshot is never treated as an instruction.
 - A token in the URL is accepted on the SignalR hub path only; every other endpoint needs the `Authorization` header.
 - Students cannot post the examiner's event types (or undefined ones) as activity; those are written by the server.
-- Uploads are limited to 1 MB (`[RequestSizeLimit]`), must be `.csv` files with valid UTF-8 and at most 500 questions.
+- Uploads are limited to 1 MB (`[RequestSizeLimit]`), must be `.csv` files with valid UTF-8 and at most 500 questions or
+  200 users.
 - CSV exports put a `'` in front of cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return, so text
   entered by users (for example activity details sent by the browser) cannot run as a spreadsheet formula.
 - Security headers on every response, error responses included (`SecurityHeaders`): `X-Content-Type-Options: nosniff`,
@@ -426,17 +468,17 @@ Camera exams open with a system check, like a computer-based test centre, before
 
 ## Frontend structure
 
-| Folder / file           | Purpose                                                                                                                       |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `src/api/client.js`     | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message              |
-| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                                 |
-| `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                             |
-| `src/hooks/`            | `useApi` data loading, exam hooks (monitoring, face checks, AI snapshots, answers, review marks, countdown), live monitor hub |
-| `src/proctoring/`       | Face, phone and voice checks: the MediaPipe loader, pure rules (`faceRules.js`, `poseRules.js`, `voiceRules.js`) and tests    |
-| `src/pages/`            | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                                          |
-| `src/utils/timeZone.js` | Configured time zone; UTC ↔ exam form date-time inputs, unit tested in `timeZone.test.js`                                     |
-| `src/utils/format.js`   | Date, time and number formatting in the configured time zone                                                                  |
-| `e2e/`                  | Playwright tests of the whole app in Chrome (`npm run test:e2e`)                                                              |
+| Folder / file           | Purpose                                                                                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/api/client.js`     | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message                                            |
+| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`), `useAuth`, password change                                                                                 |
+| `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                                                           |
+| `src/hooks/`            | `useApi` data loading, `usePagedApi` for long lists, exam hooks (monitoring, face checks, AI snapshots, answers, review marks, countdown), live monitor hub |
+| `src/proctoring/`       | Face, phone and voice checks: the MediaPipe loader, pure rules (`faceRules.js`, `poseRules.js`, `voiceRules.js`) and tests                                  |
+| `src/pages/`            | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                                                                        |
+| `src/utils/timeZone.js` | Configured time zone; UTC ↔ exam form date-time inputs, unit tested in `timeZone.test.js`                                                                   |
+| `src/utils/format.js`   | Date, time and number formatting in the configured time zone                                                                                                |
+| `e2e/`                  | Playwright tests of the whole app in Chrome (`npm run test:e2e`)                                                                                            |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.

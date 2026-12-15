@@ -19,6 +19,8 @@ public static class SwaggerSetup
                     Description = "Online Examination & Monitoring System (RST DevSprint).",
                 }
             );
+            // ?page= and ?pageSize= come from a record, whose property names would show up as Page and PageSize.
+            options.DescribeAllParametersInCamelCase();
             options.AddSecurityDefinition(
                 BearerScheme,
                 new OpenApiSecurityScheme

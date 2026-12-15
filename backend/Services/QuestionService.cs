@@ -20,12 +20,13 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
     /// Questions visible to the user, filtered. <paramref name="examinerId"/> keeps one examiner's questions;
     /// it is applied on top of the visibility rule, so an examiner can never see another examiner's bank.
     /// </summary>
-    public async Task<List<QuestionDto>> ListAsync(
+    public async Task<PagedList<QuestionDto>> ListAsync(
         CurrentUser user,
         int? subjectId,
         Difficulty? difficulty,
         string? search,
         int? examinerId,
+        PageRequest paging,
         CancellationToken cancellationToken
     )
     {
@@ -51,7 +52,9 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
             .Include(q => q.Subject)
             .Include(q => q.Options)
             .OrderByDescending(q => q.CreatedAtUtc)
-            .ToListAsync(cancellationToken);
+            // The questions of one CSV import share their creation time and stay in the order of the file.
+            .ThenBy(q => q.Id)
+            .ToPagedListAsync(paging, cancellationToken);
         return questions.ConvertAll(QuestionDto.From);
     }
 

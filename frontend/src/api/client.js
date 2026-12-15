@@ -38,6 +38,16 @@ export function setUnauthorizedHandler(handler) {
   handleUnauthorized = handler;
 }
 
+/** withQuery("/users", { role: "Student", search: "" }) → "/users?role=Student" (empty values left out). */
+export function withQuery(path, params) {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(
+      ([, value]) => value !== "" && value !== null && value !== undefined,
+    ),
+  ).toString();
+  return query ? `${path}?${query}` : path;
+}
+
 function problemMessage(problem, status) {
   if (problem?.errors) {
     return Object.values(problem.errors).flat().join(" ");
@@ -97,6 +107,15 @@ export async function api(path, { responseType = "json", ...options } = {}) {
     return null;
   }
   return responseType === "blob" ? response.blob() : response.json().catch(() => null);
+}
+
+/** Loads a page of a list: `path` has the page parameter. `total` counts the rows of all pages. */
+export async function apiPage(path, options) {
+  const response = await send(path, options);
+  return {
+    items: await response.json(),
+    total: Number(response.headers.get("X-Total-Count")),
+  };
 }
 
 /** `attachment; filename=a.csv; filename*=UTF-8''a.csv` → "a.csv" (the encoded name wins). */

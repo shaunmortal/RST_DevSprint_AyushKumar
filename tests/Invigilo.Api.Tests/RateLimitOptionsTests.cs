@@ -14,6 +14,7 @@ public class RateLimitOptionsTests
         var limits = Bind([]);
 
         Assert.Equal(10, limits.LoginPerMinute);
+        Assert.Equal(5, limits.PasswordChangesPerMinute);
         Assert.Equal(12, limits.CameraClipsPerMinute);
         Assert.Equal(120, limits.AnswerSavesPerMinute);
         Assert.Equal(60, limits.ActivityEventsPerMinute);
@@ -31,6 +32,7 @@ public class RateLimitOptionsTests
 
     [Theory]
     [InlineData("RateLimits:LoginPerMinute", "0")]
+    [InlineData("RateLimits:PasswordChangesPerMinute", "0")]
     [InlineData("RateLimits:CameraClipsPerMinute", "-1")]
     [InlineData("RateLimits:AnswerSavesPerMinute", "0")]
     [InlineData("RateLimits:ActivityEventsPerMinute", "-60")]

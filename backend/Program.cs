@@ -1,10 +1,12 @@
 using Invigilo.Api.AiProctoring;
 using Invigilo.Api.Configuration;
+using Invigilo.Api.Controllers;
 using Invigilo.Api.Data;
 using Invigilo.Api.Diagnostics;
 using Invigilo.Api.Errors;
 using Invigilo.Api.Hubs;
 using Invigilo.Api.Models;
+using Invigilo.Api.Retention;
 using Invigilo.Api.Security;
 using Invigilo.Api.Services;
 
@@ -51,8 +53,8 @@ builder.Services.AddCors(options =>
             .WithOrigins(frontendOrigin)
             .AllowAnyHeader()
             .AllowAnyMethod()
-            // Lets the React app read the file name of CSV downloads.
-            .WithExposedHeaders(HeaderNames.ContentDisposition)
+            // Lets the React app read the file name of CSV downloads and the total of a paged list.
+            .WithExposedHeaders(HeaderNames.ContentDisposition, TotalCountHeader.Name)
     )
 );
 
@@ -60,9 +62,11 @@ builder.Services.AddCors(options =>
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<StudentGroupService>();
 builder.Services.AddScoped<SubjectService>();
 builder.Services.AddScoped<QuestionService>();
 builder.Services.AddScoped<QuestionImportService>();
+builder.Services.AddScoped<UserImportService>();
 builder.Services.AddScoped<ExamService>();
 builder.Services.AddScoped<ResultService>();
 builder.Services.AddScoped<AttemptFinalizer>();
@@ -73,6 +77,7 @@ builder.Services.AddScoped<IdentityPhotoService>();
 builder.Services.AddScoped<ExaminerActionService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
+builder.Services.AddInvigiloRecordingRetention();
 // Optional: on only when ANTHROPIC_API_KEY is configured.
 builder.Services.AddInvigiloAiProctoring(builder.Configuration);
 

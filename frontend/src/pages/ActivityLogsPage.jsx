@@ -1,9 +1,9 @@
 import { useSearchParams } from "react-router";
 
+import { withQuery } from "../api/client.js";
 import { EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { DownloadButton } from "./admin/DownloadButton.jsx";
-import { withQuery } from "./admin/helpers.js";
 import ActivityLogTable from "./exams/ActivityLogTable.jsx";
 import {
   CAMERA_CHECK_TYPES,
