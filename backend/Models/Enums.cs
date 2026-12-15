@@ -63,4 +63,12 @@ public enum ActivityType
 
     /// <summary>Face and phone checks could not run on this device, e.g. the detection models failed to load.</summary>
     FaceCheckOff,
+
+    /// <summary>The browser's microphone check heard speech-level sound for a few seconds.</summary>
+    VoiceDetected,
+
+    /// <summary>
+    /// The microphone stopped, was muted, or could not be started, during an exam that requires the camera.
+    /// </summary>
+    MicrophoneOff,
 }
