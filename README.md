@@ -513,9 +513,9 @@ Every pull request was therefore checked locally with the same commands before i
 clip and identity photo rules, review priority, activity event validation, enum names in requests, examiner warnings and
 early ends, live monitor signal throttling, answer items and per-student shuffling, CSV reading, writing and question
 import, rate limits, security headers, request logging, `.env` parsing, and the AI webcam review's settings, snapshot
-checks, Claude answers, flags and worker) and **28 integration tests** (`tests/Invigilo.Api.Tests/Integration`).
-`npm test` in `frontend/` runs **61 tests** for the face, head pose and voice check rules, the question palette states,
-the offline backup of review marks and monitoring events, and the time zone conversion.
+checks, Claude answers, flags and worker) and **32 integration tests** (`tests/Invigilo.Api.Tests/Integration`).
+`npm test` in `frontend/` runs **70 tests** for the face, head pose and voice check rules, the question palette states,
+the offline backup of review marks and monitoring events, the queue that sends those events, and the time zone conversion.
 
 The integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
 clock in place of the server clock, on an exam open from 10:00 to 11:00:
@@ -523,9 +523,11 @@ clock in place of the server clock, on an exam open from 10:00 to 11:00:
 | Area           | What the integration tests check                                                               |
 | -------------- | ---------------------------------------------------------------------------------------------- |
 | Authentication | Wrong password or no token → 401; a student on examiner and admin endpoints → 403              |
+| Sessions       | A token from before a password reset or a deactivation → 401                                   |
 | Exam window    | Starting at 09:59:59 or at 11:00 → 403; starting at 10:05 with 30 minutes → deadline 10:35     |
 | Late joiner    | Exam 10:00-11:00 with 60 minutes, joined at 10:40 → deadline 11:00, not 11:40                  |
 | Deadline       | A save at the deadline → 409 and not scored; answers saved before it are scored by auto-submit |
+| Exam rules     | Publishing a draft after its end time → 400; a new subject for a question of an exam → 409     |
 | Submit         | Two submits at the same moment → one 200, one 409, one result                                  |
 | One attempt    | Starting again after submitting → 409; the exam still has one result                           |
 | Marking rules  | Wrong-answer and unanswered penalties are taken off; the total never goes below 0              |

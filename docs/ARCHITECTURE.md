@@ -72,8 +72,8 @@ The request log sits outside the exception handler so it records the final statu
 limiter runs after authentication so it can count requests per logged-in user.
 
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
-  the token is also checked against the database, so a **deactivated user or a changed role is rejected immediately**,
-  even with a token that has not expired yet. A login with an unknown email still verifies a password hash, so it
+  the token is also checked against the database, so a token is **rejected immediately once the user is deactivated or
+  gets a new role or password**, even if it has not expired yet. A login with an unknown email still verifies a password hash, so it
   takes as long as a wrong password and response times do not reveal which emails have an account.
 - **Authorization**: role-based (`Admin`, `Examiner`, `Student`) on every controller, plus **ownership checks in the
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
@@ -142,7 +142,8 @@ drop, the exam page loads the server copy and re-sends anything still pending, s
 follow the same rule: a mark the server has not confirmed is kept on the device and sent again when the paper opens.
 Monitoring events do too: an event that could not be sent, and the moment the connection dropped, are kept in
 `localStorage`, so a reload or a closed tab while offline still reaches the examiner as those events and one
-"Connection lost" with the whole offline time once the paper opens again.
+"Connection lost" with the whole offline time once the paper opens again. Events the server refuses for the moment (too
+many at once, or server trouble) wait the same way and are sent again every 5 seconds.
 Starting an exam that is already in progress simply resumes it. When two tabs start it at the same moment, the unique
 index refuses the second insert and that request resumes the attempt the first one created, so both tabs get the same
 attempt.
@@ -242,7 +243,7 @@ events, and are sent when the connection returns.
 ### 8. Editing rules that protect results
 
 - Question options are updated **in place**, so saved answers keep pointing to the same option ids.
-- A question used in an exam cannot be deleted or change its marks; once students attempted an exam with it, it cannot be edited.
+- A question used in an exam cannot be deleted or change its marks or subject; once students attempted an exam with it, it cannot be edited.
 - An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
 
 ### 9. Tested against a real database

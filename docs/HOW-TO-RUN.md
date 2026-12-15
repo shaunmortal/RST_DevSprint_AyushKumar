@@ -228,7 +228,7 @@ depends on those keys.
 | Browser shows "Cannot reach the server"                       | Start the API and check `REACT_APP_API_URL` in `frontend/.env`; restart `npm run dev` after changing it.          |
 | CORS error in the browser console                             | `FRONTEND_ORIGIN` must match the address of the React app exactly (scheme, host and port).                        |
 | `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute, or raise `RateLimits__LoginPerMinute`.                 |
-| Logged out right after a user was deactivated or changed role | Expected: tokens are re-checked against the database on every request.                                            |
+| Logged out right after a deactivation or new role or password | Expected: tokens are re-checked against the database on every request.                                            |
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |
 | `ANTHROPIC_API_KEY is not set` on start                       | Set `ANTHROPIC_API_KEY` in `backend/.env`, or remove the `AiProctoring__Enabled` setting.                         |
 | `The Anthropic API rejected the API key` in the log           | Check `ANTHROPIC_API_KEY`, then restart the API: the AI review pauses until a restart. Exams are not affected.    |

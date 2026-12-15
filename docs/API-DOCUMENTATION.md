@@ -30,16 +30,17 @@ sequenceDiagram
 
 1. `POST /api/auth/login` returns a JWT valid for **8 hours**. It carries the user id (`sub`), email, name and role.
 2. Send it on every request: `Authorization: Bearer <token>`.
-3. On every request the API also checks the database, so a deactivated user or a changed role is rejected at once (401).
+3. On every request the API also checks the database, so a token is rejected at once (401) when the user was
+   deactivated or got a new role or password.
 4. Login is limited to **10 attempts per minute per IP** by default (429 Too Many Requests, see [Rate limits](#rate-limits)).
 5. The [live monitor hub](#live-monitor-hub-signalr) takes the same token in the `access_token` query string, because a
    browser cannot send headers on a WebSocket. The API accepts a token from the query string on `/hubs/monitor` only.
 
-| Status | Meaning                                                             |
-| ------ | ------------------------------------------------------------------- |
-| 401    | Missing, invalid or expired token, or the account was deactivated   |
-| 403    | Logged in, but the role is not allowed to use this endpoint         |
-| 404    | Not found, **or owned by someone else** (existence is not revealed) |
+| Status | Meaning                                                                                      |
+| ------ | -------------------------------------------------------------------------------------------- |
+| 401    | Missing, invalid or expired token, or the user was deactivated or got a new role or password |
+| 403    | Logged in, but the role is not allowed to use this endpoint                                  |
+| 404    | Not found, **or owned by someone else** (existence is not revealed)                          |
 
 ## Error format
 
@@ -204,7 +205,7 @@ stand-in hash), so neither the message nor the response time reveals which email
 ```
 
 Rules: name 2-120 characters, valid email (unique, `409` if taken), password 8-128 characters, role `Admin` | `Examiner` | `Student`.
-`PUT /users/{id}` takes `{ fullName, email, role, newPassword? }`. `PATCH /users/{id}/status` takes `{ "isActive": false }`.
+`PUT /users/{id}` takes `{ fullName, email, role, newPassword? }`; a new password ends the user's current sessions. `PATCH /users/{id}/status` takes `{ "isActive": false }`.
 An admin cannot deactivate their own account or remove their own admin role (`400`).
 
 ## Subjects (Admin, Examiner)
@@ -267,7 +268,7 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 examiner. It is applied on top of the visibility rule, so examiners still only ever get their own questions.
 
 Rules: exactly 4 different, non-empty options (≤ 500 characters); `correctOptionIndex` 0-3; marks 1-100; text 5-2000 characters.
-Editing keeps the option ids. `409` when deleting a question used in an exam, changing the marks of a question in an exam,
+Editing keeps the option ids. `409` when deleting a question used in an exam, changing the marks or subject of a question in an exam,
 or editing a question in an exam that students already attempted. Students cannot call these endpoints (`403`).
 
 ### Import questions from CSV
@@ -385,7 +386,7 @@ Examiners manage their own exams; admins can see and manage all exams, and creat
 Rules (`400` with a clear message): end after start and in the future; duration 1-1440 minutes and not longer than the
 window; at least one and at most 200 questions, no duplicates, all from the owner's bank and the exam's subject; passing
 marks ≤ total marks (total is calculated from the questions); at most 500 students can be assigned, and each new one must be
-active (also with `PUT /exams/{id}/students`; a student already assigned stays even if deactivated since); publishing needs at least one student. After the first attempt the exam cannot be
+active (also with `PUT /exams/{id}/students`; a student already assigned stays even if deactivated since); publishing needs at least one student and an end time that has not passed. After the first attempt the exam cannot be
 edited, unpublished or deleted, and a started student cannot be removed (`409`).
 
 `examinerId`: the examiner who owns the exam; its questions must come from that examiner's bank. **Required when an
@@ -518,7 +519,8 @@ If the examiner ended the exam, the `409` says so with the reason: "Your examine
 ```
 
 `result` is filled only if the examiner already published results. Submitting again returns
-`409` "You have already submitted this exam." A submit that arrives after the deadline is stored as `AutoSubmitted`.
+`409` "You have already submitted this exam.", or "Time is over. Your exam was submitted automatically." if the server had
+to submit it. A submit that arrives after the deadline is stored as `AutoSubmitted`.
 
 **Automatic submission:** a background service finalizes every in-progress attempt when its deadline passes (checked
 every 5 seconds), even if the browser is closed. `submittedAtUtc` is then the deadline itself.
