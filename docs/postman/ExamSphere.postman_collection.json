@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "ExamSphere API",
-    "description": "ExamSphere - Online Examination & Monitoring System.\n\nRun the folders in order against a running API (see docs/HOW-TO-RUN.md). baseUrl and healthUrl must point to the same server. Tokens and ids are stored in collection variables automatically. Every run creates its own subject, questions and exams, so the collection can be run again. Includes negative cases: no token (401), wrong role (403), invalid input (400), starting an exam before its scheduled start or after its window closed (403) and submitting a finalized attempt (409). The window-closed check signs in as student2 and uses the ended exam from the demo seed data.\n\nThe login endpoint allows 10 requests per minute per IP; wait a minute between full runs.",
+    "description": "ExamSphere - Online Examination & Monitoring System.\n\nRun the folders in order against a running API (see docs/HOW-TO-RUN.md). baseUrl and healthUrl must point to the same server. Tokens and ids are stored in collection variables automatically. Every run creates its own subject, questions and exams, so the collection can be run again. Includes negative cases: no token (401), wrong role (403), invalid input (400), starting an exam before its scheduled start or after its window closed (403) and submitting a finalized attempt (409). The window-closed check signs in as student2 and uses the ended exam from the demo seed data.\n\nUpload identity photos needs three JPEG files (at most 150 KB each) chosen in its centre, left and right form-data fields; without them it checks that the request is refused, and the staff photo requests then expect an empty list and 404.\n\nThe login endpoint allows 10 requests per minute per IP; wait a minute between full runs.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -3073,6 +3073,73 @@
           ]
         },
         {
+          "name": "Upload identity photos",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/student/attempts/{{attemptId}}/identity-photos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "student",
+                "attempts",
+                "{{attemptId}}",
+                "identity-photos"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "centre",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "left",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "right",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const photos = pm.request.body.formdata.all();",
+                  "const attached = photos.length === 3 && photos.every((p) => p.src && p.src.length > 0);",
+                  "if (attached) {",
+                  "  pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "  pm.test(\"Centre, left and right were stored, each at most 150 KB\", () => { const stored = pm.response.json(); pm.expect(stored.map((p) => p.pose)).to.eql([\"Centre\", \"Left\", \"Right\"]); stored.forEach((p) => pm.expect(p.sizeBytes).to.be.within(1, 153600)); });",
+                  "} else {",
+                  "  pm.test(\"Without the three JPEG files the request is refused\", () => pm.expect(pm.response.code).to.be.oneOf([400, 415]));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Send AI review snapshot without a JPEG file (400)",
           "request": {
             "method": "POST",
@@ -3851,6 +3918,94 @@
           ]
         },
         {
+          "name": "Identity photos of the attempt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/monitoring/attempts/{{attemptId}}/identity-photos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "monitoring",
+                "attempts",
+                "{{attemptId}}",
+                "identity-photos"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Listed without the image data\", () => { const photos = pm.response.json(); pm.expect(photos.length).to.be.oneOf([0, 3]); photos.forEach((p) => { pm.expect(p).to.have.property(\"pose\"); pm.expect(p).to.not.have.property(\"data\"); }); });",
+                  "pm.collectionVariables.set(\"identityPhotoCount\", pm.response.json().length);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "View identity photo (centre)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/monitoring/attempts/{{attemptId}}/identity-photos/Centre",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "monitoring",
+                "attempts",
+                "{{attemptId}}",
+                "identity-photos",
+                "Centre"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{examinerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (Number(pm.collectionVariables.get(\"identityPhotoCount\")) === 3) {",
+                  "  pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "  pm.test(\"JPEG image\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"image/jpeg\"));",
+                  "} else {",
+                  "  pm.test(\"No photos were uploaded, so 404\", () => pm.response.to.have.status(404));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Warn with an empty message (400)",
           "request": {
             "method": "POST",
@@ -4195,6 +4350,10 @@
     },
     {
       "key": "futureEnd",
+      "value": ""
+    },
+    {
+      "key": "identityPhotoCount",
       "value": ""
     }
   ]

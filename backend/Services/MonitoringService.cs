@@ -94,8 +94,8 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
     }
 
     /// <summary>
-    /// Live view of one exam: every assigned student, their progress, event and camera clip counts, and
-    /// a review priority computed from the event counts.
+    /// Live view of one exam: every assigned student, their progress, event, camera clip and identity photo
+    /// counts, and a review priority computed from the event counts.
     /// </summary>
     public async Task<List<StudentMonitorDto>> ExamMonitorAsync(
         int examId,
@@ -154,6 +154,12 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
                 Last = g.Max(c => c.ReceivedAtUtc),
             })
             .ToDictionaryAsync(c => c.AttemptId, cancellationToken);
+        // Counted in the database too, without loading the images.
+        var photos = await db
+            .IdentityPhotos.Where(p => p.Attempt.ExaminationId == examId)
+            .GroupBy(p => p.AttemptId)
+            .Select(g => new { AttemptId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(p => p.AttemptId, p => p.Count, cancellationToken);
         var now = clock.GetUtcNow().UtcDateTime;
 
         return students.ConvertAll(student =>
@@ -178,6 +184,7 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
                 own.Count == 0 ? null : own.Max(e => e.Last),
                 camera?.Count ?? 0,
                 camera?.Last,
+                attempt is null ? 0 : photos.GetValueOrDefault(attempt.Id),
                 now,
                 review.Priority,
                 review.Reasons

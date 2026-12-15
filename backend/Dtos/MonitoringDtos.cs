@@ -64,6 +64,7 @@ public sealed record StudentMonitorDto(
     DateTime? LastEventAtUtc,
     int CameraClipCount,
     DateTime? LastCameraClipAtUtc,
+    int IdentityPhotoCount,
     DateTime ServerNowUtc,
     ReviewPriority ReviewPriority,
     IReadOnlyList<ActivityType> ReviewReasons
@@ -80,6 +81,9 @@ public sealed record CameraClipDto(
     int SizeBytes,
     string ContentType
 );
+
+/// <summary>An identity photo from the pre-exam check, without the image (fetched one pose at a time).</summary>
+public sealed record IdentityPhotoDto(IdentityPose Pose, int SizeBytes, DateTime CapturedAtUtc);
 
 public sealed record ExamStatsDto(
     int ExamId,

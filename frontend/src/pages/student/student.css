@@ -623,6 +623,154 @@
   letter-spacing: 0.05em;
 }
 
+/* Pre-exam screen: candidate details, system check, identity photos and the declaration. */
+.pre-exam {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.pre-exam h1 {
+  margin: 0;
+}
+
+.pre-exam-facts {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.system-check {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .system-check {
+    grid-template-columns: 1fr;
+  }
+}
+
+.check-preview {
+  width: 320px;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #000;
+  border: 1px solid var(--color-border);
+}
+
+.check-preview video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+}
+
+.check-row {
+  display: grid;
+  grid-template-columns: 7rem 5.5rem 1fr;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.check-row:last-child {
+  border-bottom: 0;
+}
+
+.check-label {
+  font-weight: 600;
+}
+
+.check-state {
+  font-weight: 600;
+}
+
+.check-passed .check-state {
+  color: var(--color-success);
+}
+
+.check-failed .check-state {
+  color: var(--color-danger);
+}
+
+.check-pending .check-state {
+  color: var(--color-muted);
+}
+
+.level-bar {
+  width: 100%;
+  height: 0.75rem;
+}
+
+.photo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.photo-list li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem;
+  border: 1px solid var(--color-border);
+}
+
+.photo-list li.current {
+  border-color: var(--color-primary);
+}
+
+.photo-list img,
+.photo-empty {
+  width: 160px;
+  height: 120px;
+  object-fit: cover;
+  transform: scaleX(-1);
+  background: var(--color-subtle);
+}
+
+.photo-empty {
+  display: grid;
+  place-items: center;
+  transform: none;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.photo-step progress {
+  width: 100%;
+  max-width: 320px;
+}
+
+.cbt-camera-status {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.mic-status {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.mic-status .level-bar {
+  width: 96px;
+  height: 0.5rem;
+}
+
 /* ---------- Examiner's message ---------- */
 
 .examiner-message {

@@ -111,6 +111,16 @@ public class IntegrityReviewTests
         Assert.Equal([ActivityType.PhoneDetected, ActivityType.LookingAway], review.Reasons);
     }
 
+    [Theory]
+    [InlineData(ActivityType.VoiceDetected)]
+    [InlineData(ActivityType.MicrophoneOff)]
+    public void WeightOf_CountsVoiceAndMicrophoneEventsAsMedium(ActivityType type)
+    {
+        var weight = IntegrityReview.WeightOf(type);
+
+        Assert.Equal(IntegrityReview.MediumWeight, weight);
+    }
+
     [Fact]
     public void WeightOf_CoversEveryActivityType()
     {

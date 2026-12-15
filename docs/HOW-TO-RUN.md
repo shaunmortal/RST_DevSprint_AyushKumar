@@ -233,6 +233,11 @@ depends on those keys.
 | `ANTHROPIC_API_KEY is not set` on start                       | Set `ANTHROPIC_API_KEY` in `backend/.env`, or remove the `AiProctoring__Enabled` setting.                         |
 | `The Anthropic API rejected the API key` in the log           | Check `ANTHROPIC_API_KEY`, then restart the API: the AI review pauses until a restart. Exams are not affected.    |
 | "Face check unavailable" on a camera exam                     | Allow `storage.googleapis.com`: the face and phone models could not download. The exam still works.               |
+| System check: camera or microphone "permission denied"        | Allow both for the site (the icon left of the address bar, or the browser's site settings), then reload the page. |
+| macOS: the browser is never allowed the camera or microphone  | System Settings > Privacy & Security > Camera (and Microphone): turn the browser on, then restart the browser.    |
+| System check: no camera or no microphone found                | Connect the device, or choose it in the browser's site settings. A camera exam cannot start without both.         |
+| System check: the camera or microphone is in use              | Close other apps or tabs that use it (video calls, a second exam tab), then reload the page.                      |
+| Camera and microphone never start on another computer         | Browsers allow them only on `https://` or `http://localhost`: serve the app over HTTPS.                           |
 | Integration tests are reported as skipped                     | Set `TEST_DATABASE_CONNECTION_STRING` (step 7, Integration tests).                                                |
 | An `examsphere_it_...` database was left behind               | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                |
 | A user reports an error                                       | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.      |

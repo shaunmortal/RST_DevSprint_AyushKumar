@@ -47,7 +47,9 @@ public static class IntegrityReview
             or ActivityType.TabHidden
             or ActivityType.FullscreenExit
             or ActivityType.CameraOff
-            or ActivityType.FaceCheckOff => MediumWeight,
+            or ActivityType.FaceCheckOff
+            or ActivityType.VoiceDetected
+            or ActivityType.MicrophoneOff => MediumWeight,
             ActivityType.LookingAway
             or ActivityType.WindowBlur
             or ActivityType.Copy

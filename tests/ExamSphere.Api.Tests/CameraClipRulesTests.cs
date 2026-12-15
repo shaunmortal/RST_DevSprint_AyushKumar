@@ -39,6 +39,39 @@ public class CameraClipRulesTests
     }
 
     [Theory]
+    [InlineData("video/webm;codecs=vp8,opus", "video/webm;codecs=\"vp8,opus\"")] // MediaRecorder with sound
+    [InlineData("video/webm;codecs=VP8,Opus", "video/webm;codecs=\"VP8,Opus\"")]
+    [InlineData("video/webm;codecs=vp8", "video/webm;codecs=vp8")] // valid headers are stored unchanged
+    [InlineData("video/webm;codecs=\"vp8,opus\"", "video/webm;codecs=\"vp8,opus\"")]
+    [InlineData("video/mp4", "video/mp4")]
+    public void NormalizeContentType_QuotesAnUnquotedCodecsList_SoItCanBeSentBack(string contentType, string expected)
+    {
+        Assert.Equal(expected, CameraClipRules.NormalizeContentType(contentType));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("text/plain")]
+    [InlineData("video/ogg;codecs=theora,vorbis")]
+    [InlineData("video/webm;codecs=\"vp8,opus")]
+    [InlineData("video/webm;codecs=vp8,opus;x=1")]
+    public void NormalizeContentType_RejectsOtherOrMalformedTypes(string? contentType)
+    {
+        Assert.Null(CameraClipRules.NormalizeContentType(contentType));
+    }
+
+    [Theory]
+    [InlineData(CameraClipRules.MaxContentTypeLength - 2, true)]
+    [InlineData(CameraClipRules.MaxContentTypeLength - 1, false)] // the quotes would not fit the database column
+    public void NormalizeContentType_KeepsTheQuotedValueWithinTheColumn(int length, bool expected)
+    {
+        const string prefix = "video/webm;codecs=";
+        var contentType = prefix + new string('a', length - prefix.Length - 2) + ",b";
+
+        Assert.Equal(expected, CameraClipRules.NormalizeContentType(contentType) is not null);
+    }
+
+    [Theory]
     [InlineData(CameraClipRules.MaxContentTypeLength, true)]
     [InlineData(CameraClipRules.MaxContentTypeLength + 1, false)] // would not fit the database column
     public void IsAllowedContentType_LimitsTheLength(int length, bool expected)

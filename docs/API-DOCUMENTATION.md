@@ -72,19 +72,19 @@ Validation error (400) lists the invalid fields:
 }
 ```
 
-| Status | When                                                                                                                 |
-| ------ | -------------------------------------------------------------------------------------------------------------------- |
-| 400    | Invalid input (validation attributes or business validation such as "end must be after start")                       |
-| 401    | Not authenticated / wrong email or password                                                                          |
-| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                                       |
-| 404    | Resource not found or not visible to the caller                                                                      |
-| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner                          |
-| 413    | Camera clip larger than 3 MB, or AI review snapshot larger than 150 KB                                               |
-| 415    | Camera clip that is not `video/webm` or `video/mp4`                                                                  |
-| 422    | Camera clip refused because the attempt reached its recording limit                                                  |
-| 429    | A rate limit was reached (login, answer saves, activity events, camera clips, AI review snapshots, examiner actions) |
-| 500    | Unexpected error (logged on the server; no internal details are returned)                                            |
-| 503    | AI review queue full: the snapshot is skipped (`Retry-After` says when to send the next one)                         |
+| Status | When                                                                                                                                  |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Invalid input (validation attributes or business validation such as "end must be after start")                                        |
+| 401    | Not authenticated / wrong email or password                                                                                           |
+| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                                                        |
+| 404    | Resource not found or not visible to the caller                                                                                       |
+| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner                                           |
+| 413    | Camera clip larger than 3 MB, identity photo or AI review snapshot larger than 150 KB                                                 |
+| 415    | Camera clip that is not `video/webm` or `video/mp4`, identity photo that is not a JPEG                                                |
+| 422    | Camera clip refused because the attempt reached its recording limit                                                                   |
+| 429    | A rate limit was reached (login, answer saves, activity events, camera clips, identity photos, AI review snapshots, examiner actions) |
+| 500    | Unexpected error (logged on the server; no internal details are returned)                                                             |
+| 503    | AI review queue full: the snapshot is skipped (`Retry-After` says when to send the next one)                                          |
 
 ## Health checks
 
@@ -120,11 +120,13 @@ the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to sta
 | `PUT /student/attempts/{id}/answers`              | Student           | `AnswerSavesPerMinute`                 | 120     |
 | `POST /student/attempts/{id}/activity`            | Student           | `ActivityEventsPerMinute`              | 60      |
 | `POST /student/attempts/{id}/camera-clips`        | Student           | `CameraClipsPerMinute`                 | 12      |
+| `POST /student/attempts/{id}/identity-photos`     | Student           | `CameraClipsPerMinute`                 | 12      |
 | `POST /monitoring/attempts/{id}/warnings`, `/end` | Examiner or admin | `ExaminerActionsPerMinute`             | 20      |
 | `POST /student/attempts/{id}/ai-snapshots`        | Student           | `AiProctoring:SnapshotIntervalSeconds` | 4       |
 
 The exam page autosaves at most about 75 times a minute even when a student clicks non-stop, and an honest student
-causes only a few activity events in a whole exam, so the student limits only stop scripts and floods. A whole class
+causes only a few activity events in a whole exam, so the student limits only stop scripts and floods. Identity photo
+uploads use the camera clip policy and are counted together with the clips (one upload per attempt is accepted). A whole class
 behind one network address (a school lab) shares the login limit: raise `LoginPerMinute` before a large exam. Warnings
 and early ends count together, per examiner or admin. The AI review snapshot limit is not in `RateLimits`: it
 follows `AiProctoring:SnapshotIntervalSeconds` at twice the page's snapshot rate (4 a minute at the default 30
@@ -405,16 +407,17 @@ results work as before, and staff views keep the examiner's order.
 
 ## Attempts and answers (Student)
 
-| Method | Path                                         | Description                                               |
-| ------ | -------------------------------------------- | --------------------------------------------------------- |
-| GET    | `/student/exams`                             | Assigned, published exams with my attempt status          |
-| POST   | `/student/exams/{examId}/attempt`            | **Start** the exam, or **resume** the attempt in progress |
-| PUT    | `/student/attempts/{attemptId}/answers`      | Save one or more answers (batch)                          |
-| POST   | `/student/attempts/{attemptId}/submit`       | Submit (final)                                            |
-| POST   | `/student/attempts/{attemptId}/activity`     | Record a browser activity event (`204`)                   |
-| POST   | `/student/attempts/{attemptId}/camera-clips` | Upload a webcam clip (`201`)                              |
-| POST   | `/student/attempts/{attemptId}/ai-snapshots` | Send a webcam snapshot for the optional AI review (`202`) |
-| GET    | `/student/results`                           | My results for exams whose results are published          |
+| Method | Path                                            | Description                                               |
+| ------ | ----------------------------------------------- | --------------------------------------------------------- |
+| GET    | `/student/exams`                                | Assigned, published exams with my attempt status          |
+| POST   | `/student/exams/{examId}/attempt`               | **Start** the exam, or **resume** the attempt in progress |
+| PUT    | `/student/attempts/{attemptId}/answers`         | Save one or more answers (batch)                          |
+| POST   | `/student/attempts/{attemptId}/submit`          | Submit (final)                                            |
+| POST   | `/student/attempts/{attemptId}/activity`        | Record a browser activity event (`204`)                   |
+| POST   | `/student/attempts/{attemptId}/camera-clips`    | Upload a webcam clip (`201`)                              |
+| POST   | `/student/attempts/{attemptId}/identity-photos` | Upload the three identity photos, once (`201`)            |
+| POST   | `/student/attempts/{attemptId}/ai-snapshots`    | Send a webcam snapshot for the optional AI review (`202`) |
+| GET    | `/student/results`                              | My results for exams whose results are published          |
 
 ### Start or resume
 
@@ -432,6 +435,7 @@ results work as before, and staff views keep the examiner's order.
   "serverNowUtc": "2026-12-15T06:35:33.811Z",
   "requireCamera": false,
   "aiSnapshotIntervalSeconds": null,
+  "identityPhotosTaken": false,
   "wrongAnswerPenalty": 1,
   "unansweredPenalty": 0,
   "questions": [
@@ -463,11 +467,13 @@ results work as before, and staff views keep the examiner's order.
   order.
 - `requireCamera`: the exam page records the webcam (also on every `/student/exams` item, so the browser can ask for the
   camera before the attempt starts).
-- `aiSnapshotIntervalSeconds`: how often the exam page sends a webcam snapshot for the
-  [AI webcam review](#ai-webcam-review), or `null` when the review is off (no API key on the server, or no camera).
-  Also on every `/student/exams` item, so the start dialog can tell the student before they consent.
+- `aiSnapshotIntervalSeconds`: how often the exam page sends a webcam snapshot for the [AI webcam
+  review](#ai-webcam-review), or `null` when the review is off (no API key on the server, or no camera). Also on every
+  `/student/exams` item, so the pre-exam check page can tell the student in its instructions and declaration.
 - Calling it again resumes the same attempt, also when two calls arrive at the same moment (two tabs): both get `200`
   with the same `attemptId`.
+- `identityPhotosTaken`: the three identity photos of this attempt are stored. The pre-exam screen skips the photo
+  step on a resume when it is `true`, but still checks the camera and the microphone.
 - Errors: `403` "This exam has not started yet." / "This exam has ended. It can no longer be started.",
   `404` not assigned or not published, `409` "You have already submitted this exam." or "Time is over. Your exam was submitted automatically."
 
@@ -541,10 +547,12 @@ webcam stopped or could not be started), `ConnectionLost` (the device had no con
 it lasted, sent once it is back online), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark
 or the paper lock removed; `details` says what), and from the AI face and phone checks of camera exams: `FaceMissing`,
 `MultipleFaces`, `LookingAway`, `PhoneDetected` and `FaceCheckOff` (the checks could not run on the device; `details`
-gives the reason). Only for your own attempt while it is in progress (`404` / `409` otherwise). The server stores its
-own receive time. `ExaminerWarning` and `ExaminerEndedAttempt` are written by the server for the examiner's actions,
-and `AiFlag` by its [AI webcam review](#ai-webcam-review); posting any of them returns `400`, as does any value that
-is not an event type name (a number such as `99`, or a list of names such as `"Cut, Paste"`).
+gives the reason), and from the microphone check of camera exams: `VoiceDetected` (speech-level sound for a few seconds)
+and `MicrophoneOff` (the microphone track ended or was muted). Only for your own attempt while it is in progress (`404`
+/ `409` otherwise). The server stores its own receive time. `ExaminerWarning` and `ExaminerEndedAttempt` are written by
+the server for the examiner's actions, and `AiFlag` by its [AI webcam review](#ai-webcam-review); posting any of them
+returns `400`, as does any value that is not an event type name (a number such as `99`, or a list of names such as
+`"Cut, Paste"`).
 
 The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
 long the condition had lasted by then. No picture is sent:
@@ -559,13 +567,29 @@ long the condition had lasted by then. No picture is sent:
 }
 ```
 
+The microphone check works the same way. The exam page measures the energy in the speech band (about 300-3400 Hz)
+above the room's noise level, which the pre-exam screen measured during 3 seconds of silence. An episode starts when
+speech-level sound lasts about 2 seconds within a 4-second window and ends after 5 seconds of quiet; one `VoiceDetected`
+event is sent when an episode starts, with `durationSeconds` = how long the sound had lasted by then. No audio is analysed on the server:
+
+```json
+{
+  "eventType": "VoiceDetected",
+  "details": "Speaking or another voice was heard",
+  "warningShown": "Talking is not permitted during the examination. This has been recorded.",
+  "durationSeconds": 3,
+  "clientTime": "2026-12-15T09:02:11.410Z"
+}
+```
+
 ### Camera clips
 
 For exams with `requireCamera`, the exam page records the webcam in independent clips of about 30 seconds. Each clip is
 a complete, playable file, uploaded as soon as it ends; clips recorded while offline are queued and uploaded later.
 
 `POST /student/attempts/1/camera-clips?startedAt=2026-12-15T06:36:03.120Z&durationMs=30000` with the raw video as the
-body and `Content-Type: video/webm` or `video/mp4` (parameters such as `;codecs=vp8` are allowed) → `201 Created`
+body and `Content-Type: video/webm` or `video/mp4` (parameters such as `;codecs=vp8` are allowed; clips with the
+microphone track are sent as `video/webm;codecs=vp8,opus`) → `201 Created`
 
 ```json
 {
@@ -590,6 +614,52 @@ body and `Content-Type: video/webm` or `video/mp4` (parameters such as `;codecs=
   exam does not record the camera or the attempt ended more than 10 minutes ago, `413` clip above 3 MB, `415` other
   content type, `422` "The recording limit for this attempt was reached." (clip count or total size; the attempt itself
   goes on), `429` too many uploads.
+- When the camera stream has a microphone track, the exam page records about 120 kbit/s of video and 24 kbit/s of
+  Opus audio, so the examiner can listen to the clip.
+
+### Identity photos
+
+For exams with `requireCamera`, the pre-exam screen takes three photos of the student before the paper opens: looking
+straight at the camera, head turned slightly left and head turned slightly right. They are uploaded once, right after
+the attempt starts, so the examiner can compare the person in the camera clips with the person who started the attempt.
+
+`POST /student/attempts/1/identity-photos` with `Content-Type: multipart/form-data` and three file fields → `201 Created`
+
+| Field    | Content                                                              |
+| -------- | -------------------------------------------------------------------- |
+| `centre` | JPEG (starts with `FF D8 FF`), at most 150 KB, looking at the camera |
+| `left`   | JPEG, at most 150 KB, head turned slightly left                      |
+| `right`  | JPEG, at most 150 KB, head turned slightly right                     |
+
+```json
+[
+  {
+    "pose": "Centre",
+    "sizeBytes": 18234,
+    "capturedAtUtc": "2026-12-15T06:35:34.120Z"
+  },
+  {
+    "pose": "Left",
+    "sizeBytes": 17902,
+    "capturedAtUtc": "2026-12-15T06:35:34.120Z"
+  },
+  {
+    "pose": "Right",
+    "sizeBytes": 18511,
+    "capturedAtUtc": "2026-12-15T06:35:34.120Z"
+  }
+]
+```
+
+- All three fields are required and the three photos are stored together, in one `SaveChanges`. `capturedAtUtc` is the
+  server's receive time.
+- The server checks the file itself: the first bytes must be the JPEG signature, whatever file name or content type
+  the browser sends.
+- Accepted only for your own attempt, while it is in progress, for exams with `requireCamera`, and once per attempt.
+- Errors: `400` a field is missing or empty, `404` another student's attempt, `409` the exam does not record the
+  camera, the attempt is not in progress, or "Identity photos were already taken", `413` a photo above 150 KB (or a
+  request larger than the three photos allow), `415` a file that is not a JPEG, `429` too many uploads (counted with the
+  camera clips).
 
 ### AI webcam review
 
@@ -672,16 +742,18 @@ it as a formula (CSV injection); this matters because activity details are sent 
 
 Examiners only see their own exams and the students assigned to them; admins see everything.
 
-| Method | Path                                                    | Description                                                                    |
-| ------ | ------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| GET    | `/dashboard`                                            | Totals, exam status counts, per-exam participation and pass/fail, event counts |
-| GET    | `/monitoring/logs?examId=&studentId=&attemptId=`        | Activity log entries, newest first (max 1000)                                  |
-| GET    | `/monitoring/logs/export?examId=&studentId=&attemptId=` | The same entries (same filters and limit) as a CSV file, `activity-logs.csv`   |
-| GET    | `/monitoring/exams/{examId}`                            | Live monitor: assigned students' attempts, progress, events, review priority   |
-| GET    | `/monitoring/attempts/{attemptId}/camera-clips`         | Camera clips of one attempt in recording order, without the videos             |
-| GET    | `/monitoring/camera-clips/{clipId}`                     | Plays one camera clip: the video with its content type                         |
-| POST   | `/monitoring/attempts/{attemptId}/warnings`             | Sends a warning to the student's screen and keeps it in the activity log (204) |
-| POST   | `/monitoring/attempts/{attemptId}/end`                  | Ends the attempt now; the saved answers are marked (204)                       |
+| Method | Path                                                      | Description                                                                    |
+| ------ | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| GET    | `/dashboard`                                              | Totals, exam status counts, per-exam participation and pass/fail, event counts |
+| GET    | `/monitoring/logs?examId=&studentId=&attemptId=`          | Activity log entries, newest first (max 1000)                                  |
+| GET    | `/monitoring/logs/export?examId=&studentId=&attemptId=`   | The same entries (same filters and limit) as a CSV file, `activity-logs.csv`   |
+| GET    | `/monitoring/exams/{examId}`                              | Live monitor: assigned students' attempts, progress, events, review priority   |
+| GET    | `/monitoring/attempts/{attemptId}/camera-clips`           | Camera clips of one attempt in recording order, without the videos             |
+| GET    | `/monitoring/camera-clips/{clipId}`                       | Plays one camera clip: the video with its content type                         |
+| GET    | `/monitoring/attempts/{attemptId}/identity-photos`        | Identity photos of one attempt (pose, size, time), without the images          |
+| GET    | `/monitoring/attempts/{attemptId}/identity-photos/{pose}` | One identity photo (`Centre`, `Left` or `Right`) as `image/jpeg`               |
+| POST   | `/monitoring/attempts/{attemptId}/warnings`               | Sends a warning to the student's screen and keeps it in the activity log (204) |
+| POST   | `/monitoring/attempts/{attemptId}/end`                    | Ends the attempt now; the saved answers are marked (204)                       |
 
 `GET /dashboard` (admin)
 
@@ -711,7 +783,9 @@ Examiners only see their own exams and the students assigned to them; admins see
     "FaceCheckOff": 0,
     "ExaminerWarning": 0,
     "ExaminerEndedAttempt": 0,
-    "AiFlag": 0
+    "AiFlag": 0,
+    "VoiceDetected": 0,
+    "MicrophoneOff": 0
   },
   "exams": [
     {
@@ -770,11 +844,14 @@ Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Dev
     "FaceCheckOff": 0,
     "ExaminerWarning": 0,
     "ExaminerEndedAttempt": 0,
-    "AiFlag": 0
+    "AiFlag": 0,
+    "VoiceDetected": 0,
+    "MicrophoneOff": 0
   },
   "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
   "cameraClipCount": 4,
   "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z",
+  "identityPhotoCount": 3,
   "serverNowUtc": "2026-12-15T06:43:20.1Z",
   "reviewPriority": "High",
   "reviewReasons": ["PhoneDetected", "TabHidden", "FullscreenExit"]
@@ -784,9 +861,10 @@ Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Dev
 `reviewPriority` (`None`, `Low`, `Medium`, `High`) tells an examiner whose clips and log to check first, and
 `reviewReasons` lists up to 3 event types that weighed most. Each event scores 5 points (`PhoneDetected`,
 `MultipleFaces`, `PaperTampered`, `AiFlag`), 2 (`FaceMissing`, `TabHidden`, `FullscreenExit`, `CameraOff`,
-`FaceCheckOff`), 1 (`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`, `ContextMenu`) or 0 (`ConnectionLost`, and
-the examiner's own `ExaminerWarning` and `ExaminerEndedAttempt`); `Low` starts at 1 point, `Medium` at 5 and `High`
-at 10. The example scores 12. The priority is a review aid only and never changes marks.
+`FaceCheckOff`, `VoiceDetected`, `MicrophoneOff`), 1 (`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`,
+`ContextMenu`) or 0 (`ConnectionLost`, and the examiner's own `ExaminerWarning` and `ExaminerEndedAttempt`); `Low`
+starts at 1 point, `Medium` at 5 and `High` at 10. The example scores 12. The priority is a review aid only and never
+changes marks.
 
 `lastCameraClipAtUtc` is when the latest clip arrived and `serverNowUtc` is when the response was made (the same on
 every row), both by the server clock. The page compares the two, so a camera that stopped uploading is easy to spot and
@@ -809,6 +887,34 @@ seconds shows "No recent video". Whether the exam requires the camera is `exam.r
 
 `GET /monitoring/camera-clips/12` returns the video file itself with its content type (`video/webm; codecs=vp8`).
 Both return `404` for attempts and clips of exams the examiner does not own.
+
+`identityPhotoCount` in the live monitor is 0 to 3; the monitor shows "Photos: 3/3" or "No photos".
+
+`GET /monitoring/attempts/3/identity-photos`
+
+```json
+[
+  {
+    "pose": "Centre",
+    "sizeBytes": 18234,
+    "capturedAtUtc": "2026-12-15T06:41:10.9Z"
+  },
+  {
+    "pose": "Left",
+    "sizeBytes": 17902,
+    "capturedAtUtc": "2026-12-15T06:41:10.9Z"
+  },
+  {
+    "pose": "Right",
+    "sizeBytes": 18511,
+    "capturedAtUtc": "2026-12-15T06:41:10.9Z"
+  }
+]
+```
+
+`GET /monitoring/attempts/3/identity-photos/Centre` returns the photo itself as `image/jpeg`. The list never reads the
+image data. Like camera clips, identity photos are visible only to the exam's examiner and to admins: both requests
+return `404` for attempts of exams the examiner does not own, and `404` for a pose that was not uploaded.
 
 ### Warn a student or end their exam
 
@@ -838,8 +944,9 @@ are refused). Both work only while the attempt is in progress, for the exam's ex
 Errors: `400` empty, too long or control characters, `403` student, `404` attempt not found or of another examiner's
 exam, `409` the attempt is no longer in progress, `429` more than 20 actions per minute by one examiner.
 
-> Browser monitoring and the AI face and phone checks are **best-effort**. Events, the review priority and camera clips
-> are review signals for the examiner; they never change marks and do not prove or prevent cheating.
+> Browser monitoring, the AI face and phone checks and the voice check are **best-effort**. Events, the review priority,
+> camera clips and identity photos are review signals for the examiner; they never change marks and do not prove or
+> prevent cheating.
 
 ## Live monitor hub (SignalR)
 

@@ -11,6 +11,7 @@ import { usePaperLock } from "../../hooks/usePaperLock.js";
 import { useReviewMarks } from "../../hooks/useReviewMarks.js";
 import { useServerCountdown } from "../../hooks/useServerCountdown.js";
 import { useTamperGuard } from "../../hooks/useTamperGuard.js";
+import { useVoiceMonitor, VOICE_NOTICE } from "../../hooks/useVoiceMonitor.js";
 import { useVisitedQuestions } from "../../hooks/useVisitedQuestions.js";
 import { countLabel } from "../../utils/format.js";
 import { ConnectionBanner } from "./ConnectionBanner.jsx";
@@ -112,8 +113,12 @@ function SubmitModal({
   );
 }
 
-/** The exam in progress: server timer, autosaved answers, navigation, monitoring and submit. */
-export function ExamSession({ attempt, onFinished }) {
+/**
+ * The exam in progress: server timer, autosaved answers, navigation, monitoring and submit.
+ * `initialStream` is the camera and microphone of the pre-exam check, `baseline` the room's noise
+ * level measured there.
+ */
+export function ExamSession({ attempt, initialStream, baseline, onFinished }) {
   const { attemptId, questions } = attempt;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [warning, setWarning] = useState(null);
@@ -149,11 +154,18 @@ export function ExamSession({ attempt, onFinished }) {
     attemptId,
     enabled: active && attempt.requireCamera,
     serverNow,
+    initialStream,
   });
   const faceCheck = useFaceMonitor({
     attemptId,
     enabled: active && attempt.requireCamera,
     stream: camera.stream,
+  });
+  const voice = useVoiceMonitor({
+    attemptId,
+    enabled: active && attempt.requireCamera,
+    stream: camera.stream,
+    baseline,
   });
   const aiReview = useAiSnapshots({
     attemptId,
@@ -329,14 +341,23 @@ export function ExamSession({ attempt, onFinished }) {
         remainingMs={remainingMs}
       />
 
-      {(timeUp || warning) && (
+      {(timeUp || warning || voice.notice) && (
         <div className="exam-alerts">
-          {timeUp ? (
+          {timeUp && (
             <div className="alert alert-warning" role="alert">
               Time is over. Submitting your answers...
             </div>
-          ) : (
+          )}
+          {!timeUp && warning && (
             <MonitorWarning warning={warning} onDismiss={() => setWarning(null)} />
+          )}
+          {!timeUp && voice.notice && (
+            <div className="alert alert-warning monitor-warning" role="alert">
+              <strong>{VOICE_NOTICE}</strong>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={voice.dismiss}>
+                Dismiss
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -363,6 +384,7 @@ export function ExamSession({ attempt, onFinished }) {
           onSelect={goTo}
           cameraStream={camera.stream}
           faceCheck={faceCheck}
+          voice={attempt.requireCamera ? voice : null}
           aiReviewSeconds={aiReview ? attempt.aiSnapshotIntervalSeconds : null}
           instructions={attempt.instructions}
           submitDisabled={locked}

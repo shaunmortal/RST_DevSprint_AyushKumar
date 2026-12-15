@@ -41,6 +41,21 @@ public static class CameraClipRules
         && MediaTypeHeaderValue.TryParse(contentType, out var parsed)
         && AllowedMediaTypes.Contains(parsed.MediaType.Value, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The content type to store and send back when the clip is played, or null when it is not an allowed video
+    /// type. MediaRecorder reports a clip with sound as video/webm;codecs=vp8,opus, but an unquoted list is not a
+    /// valid HTTP header value, so that codecs parameter is stored quoted: video/webm;codecs="vp8,opus".
+    /// </summary>
+    public static string? NormalizeContentType(string? contentType)
+    {
+        if (IsAllowedContentType(contentType))
+        {
+            return contentType;
+        }
+        var quoted = QuoteCodecsList(contentType);
+        return IsAllowedContentType(quoted) ? quoted : null;
+    }
+
     /// <summary>Clips are accepted while the attempt runs and for <see cref="LateUploadWindow"/> after it was submitted.</summary>
     public static bool AcceptsClips(AttemptStatus status, DateTime? submittedAtUtc, DateTime nowUtc) =>
         status == AttemptStatus.InProgress
@@ -74,6 +89,22 @@ public static class CameraClipRules
     ) =>
         savedClipCount < (Math.Ceiling(plannedLength.TotalMinutes) * MaxClipsPerPlannedMinute) + ExtraClipsPerAttempt
         && savedBytes + newClipBytes <= MaxBytesPerAttempt;
+
+    /// <summary>Quotes the value of the codecs parameter; null when there is no unquoted value.</summary>
+    private static string? QuoteCodecsList(string? contentType)
+    {
+        const string codecs = "codecs=";
+        var index = contentType?.IndexOf(codecs, StringComparison.OrdinalIgnoreCase) ?? -1;
+        if (index < 0)
+        {
+            return null;
+        }
+        var valueStart = index + codecs.Length;
+        var value = contentType![valueStart..].Trim();
+        return value.Length == 0 || value.Contains('"') || value.Contains(';')
+            ? null
+            : $"{contentType[..valueStart]}\"{value}\"";
+    }
 
     private static DateTime Earlier(DateTime first, DateTime second) => first < second ? first : second;
 
