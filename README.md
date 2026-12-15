@@ -380,12 +380,13 @@ checked locally with the same commands:
 - Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test` (unit
   and integration tests, with a PostgreSQL service container); the load test is built and format-checked the same
   way (not run)
-- Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face check rules), `vite build`
+- Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face check rules, question palette), `vite build`
 
-`dotnet test` runs **156 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
-camera clip rules, review priority, activity event validation, CSV reading, writing and question import, rate limits,
-security headers, request logging, `.env` parsing) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). `npm test` in `frontend/` runs
-**24 tests** for the face check rules.
+`dotnet test` runs **168 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
+camera clip rules, review priority, activity event validation, answer items and per-student shuffling, CSV reading,
+writing and question import, rate limits, security headers, request logging, `.env` parsing) and **17 integration
+tests** (`tests/ExamSphere.Api.Tests/Integration`). `npm test` in `frontend/` runs **29 tests** for the face check rules
+and the question palette states.
 
 The integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
 clock in place of the server clock, on an exam open from 10:00 to 11:00:
