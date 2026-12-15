@@ -8,8 +8,8 @@ namespace ExamSphere.Api.AiProctoring;
 
 /// <summary>
 /// Reviews a webcam snapshot with Claude through the official Anthropic SDK: one Messages API call with the JPEG and
-/// a structured output schema. The image is sent once and kept nowhere. The SDK already retries rate limits and
-/// server errors twice, so failures that remain mean this snapshot gets no verdict.
+/// a structured output schema. The image is kept nowhere. The SDK already retries rate limits and server errors
+/// twice, sending the image again, so failures that remain mean this snapshot gets no verdict.
 /// </summary>
 public sealed partial class ClaudeSnapshotClassifier(
     AnthropicClient client,

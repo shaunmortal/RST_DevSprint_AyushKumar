@@ -324,8 +324,8 @@ How it works:
   e.g. `AI review (claude-opus-5-5, high confidence): phone visible - A phone is on the desk.` Examiners see it in the
   live monitor's "Face / phone" column and the activity logs, and it weighs like a phone in the review priority. Clear
   answers and low-confidence flags record nothing. Only the server records `AiFlag`; the activity endpoint refuses it.
-- **Snapshots are not stored.** Each one is sent to the Anthropic API once and then dropped from memory. Only the text
-  of a flag is kept.
+- **Snapshots are not stored.** Each one is sent to the Anthropic API (again only when the SDK retries a failed call)
+  and then dropped from memory. Only the text of a flag is kept.
 - **Never blocks the exam.** A full queue answers `503` with `Retry-After` and the page sends the next snapshot later;
   a timeout, an unavailable API or a declined request skips that snapshot. If the API rejects the key, one error is
   logged and the review stops calling the API until the API restarts.
