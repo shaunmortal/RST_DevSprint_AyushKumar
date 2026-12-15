@@ -24,13 +24,25 @@ public sealed class QuestionsController(QuestionService questionService, Questio
     /// exam for that examiner sees only their bank; examiners only ever see their own questions.
     /// </summary>
     [HttpGet]
-    public Task<List<QuestionDto>> List(
+    public async Task<List<QuestionDto>> List(
         [FromQuery] int? subjectId,
         [FromQuery] Difficulty? difficulty,
         [FromQuery] string? search,
         [FromQuery] int? examinerId,
+        [FromQuery] PageRequest paging,
         CancellationToken cancellationToken
-    ) => questionService.ListAsync(User.GetCurrentUser(), subjectId, difficulty, search, examinerId, cancellationToken);
+    ) =>
+        Response.WithTotalCount(
+            await questionService.ListAsync(
+                User.GetCurrentUser(),
+                subjectId,
+                difficulty,
+                search,
+                examinerId,
+                paging,
+                cancellationToken
+            )
+        );
 
     [HttpGet("{id:int}")]
     public Task<QuestionDto> Get(int id, CancellationToken cancellationToken) =>

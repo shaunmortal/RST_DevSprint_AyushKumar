@@ -13,7 +13,12 @@ public sealed class UserService(AppDbContext db, IPasswordHasher<User> passwordH
 {
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 
-    public async Task<List<UserDto>> ListAsync(UserRole? role, string? search, CancellationToken cancellationToken)
+    public async Task<PagedList<UserDto>> ListAsync(
+        UserRole? role,
+        string? search,
+        PageRequest paging,
+        CancellationToken cancellationToken
+    )
     {
         var query = db.Users.AsNoTracking();
         if (role is not null)
@@ -26,7 +31,11 @@ public sealed class UserService(AppDbContext db, IPasswordHasher<User> passwordH
             query = query.Where(u => EF.Functions.ILike(u.FullName, pattern) || EF.Functions.ILike(u.Email, pattern));
         }
 
-        var users = await query.OrderBy(u => u.Role).ThenBy(u => u.FullName).ToListAsync(cancellationToken);
+        var users = await query
+            .OrderBy(u => u.Role)
+            .ThenBy(u => u.FullName)
+            .ThenBy(u => u.Id)
+            .ToPagedListAsync(paging, cancellationToken);
         return users.ConvertAll(UserDto.From);
     }
 

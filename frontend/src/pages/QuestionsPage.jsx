@@ -2,12 +2,21 @@ import { useState } from "react";
 
 import { api } from "../api/client.js";
 import { useAuth } from "../auth/authContext.js";
-import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
+import {
+  Badge,
+  EmptyState,
+  ErrorAlert,
+  Loading,
+  PageHeader,
+  Pagination,
+} from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
+import { usePagedApi } from "../hooks/usePagedApi.js";
+import { countLabel } from "../utils/format.js";
 import { QuestionFormModal } from "./admin/QuestionFormModal.jsx";
 import { CsvImportModal } from "./admin/CsvImportModal.jsx";
 import { ConfirmModal } from "./admin/forms.jsx";
-import { DIFFICULTIES, OPTION_LETTERS, withQuery } from "./admin/helpers.js";
+import { DIFFICULTIES, OPTION_LETTERS } from "./admin/helpers.js";
 import { DIFFICULTY_TONES } from "./exams/labels.js";
 import "./QuestionsPage.css";
 
@@ -111,11 +120,22 @@ export default function QuestionsPage() {
   const [dialog, setDialog] = useState(null);
   const [notice, setNotice] = useState(null);
   const subjects = useApi("/subjects");
-  const { data: questions, error, loading, reload } = useApi(withQuery("/questions", filters));
+  const {
+    data: questions,
+    total,
+    error,
+    loading,
+    reload,
+    pagination,
+  } = usePagedApi("/questions", filters);
 
   const close = () => setDialog(null);
   const setFilter = (name, value) => setFilters((current) => ({ ...current, [name]: value }));
   function handleSaved() {
+    // New and imported questions are first in the list. An edit or a delete stays on its page.
+    if (!dialog.question) {
+      pagination.onChange(1);
+    }
     setDialog(null);
     reload();
   }
@@ -168,9 +188,7 @@ export default function QuestionsPage() {
       )}
       {questions && questions.length > 0 && (
         <>
-          <p className="muted small">
-            {questions.length} {questions.length === 1 ? "question" : "questions"}
-          </p>
+          <p className="muted small">{countLabel(total, "question")}</p>
           <div className="table-wrap">
             <table className="table">
               <thead>
@@ -199,6 +217,7 @@ export default function QuestionsPage() {
           </div>
         </>
       )}
+      <Pagination {...pagination} label="Pages of the question list" />
 
       {dialog?.mode === "form" && (
         <QuestionFormModal

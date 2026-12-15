@@ -110,6 +110,34 @@ Liveness checks no dependency, so a database outage takes instances out of rotat
 getting them restarted. The database check gives up after 3 seconds. The body never contains exception messages or
 connection details.
 
+## Pages of long lists
+
+`GET /users`, `GET /questions`, `GET /results` and `GET /monitoring/logs` return the whole list by default. To get one
+page of it, add one or both of these parameters to the filters:
+
+| Parameter  | Values   | When only the other one is given |
+| ---------- | -------- | -------------------------------- |
+| `page`     | from 1   | 1                                |
+| `pageSize` | 1 to 200 | 50                               |
+
+The body stays a JSON array. The response header `X-Total-Count` gives the number of rows on all pages: those that match
+the filters and that the caller may see. Without `page` and `pageSize` the header is not sent.
+
+```text
+GET /api/questions?subjectId=1&page=2&pageSize=20
+
+200 OK
+X-Total-Count: 47
+
+[ ...questions 21 to 40... ]
+```
+
+- The order is the same on every request, also for rows with the same name or time, so no row is on two pages unless
+  rows are added in between.
+- A page past the end is an empty array and still has the total.
+- A value out of range or not a number gives `400`, e.g. `"PageSize": ["The field PageSize must be between 1 and 200."]`.
+- Pages of `GET /monitoring/logs` reach the whole log; without paging it stops at the latest 1000 entries.
+
 ## Rate limits
 
 Each limit counts requests in a fixed one-minute window. Change them in the `RateLimits` configuration section, e.g. with
@@ -200,13 +228,13 @@ is a `400` and not a `401`, because a client takes a `401` as the end of its ses
 
 ## Users (Admin only)
 
-| Method | Path                   | Description                                                |
-| ------ | ---------------------- | ---------------------------------------------------------- |
-| GET    | `/users?role=&search=` | List users, filter by role, search name or email           |
-| GET    | `/users/{id}`          | One user                                                   |
-| POST   | `/users`               | Create a user (`201 Created`)                              |
-| PUT    | `/users/{id}`          | Update name, email, role and optionally reset the password |
-| PATCH  | `/users/{id}/status`   | Activate or deactivate                                     |
+| Method | Path                   | Description                                                                      |
+| ------ | ---------------------- | -------------------------------------------------------------------------------- |
+| GET    | `/users?role=&search=` | List users, filter by role, search name or email ([pages](#pages-of-long-lists)) |
+| GET    | `/users/{id}`          | One user                                                                         |
+| POST   | `/users`               | Create a user (`201 Created`)                                                    |
+| PUT    | `/users/{id}`          | Update name, email, role and optionally reset the password                       |
+| PATCH  | `/users/{id}/status`   | Activate or deactivate                                                           |
 
 `POST /users`
 
@@ -314,15 +342,15 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 
 ## Questions (question bank)
 
-| Method | Path                                                    | Role                        | Description                              |
-| ------ | ------------------------------------------------------- | --------------------------- | ---------------------------------------- |
-| GET    | `/questions?subjectId=&difficulty=&search=&examinerId=` | Admin (all), Examiner (own) | List with options and the correct answer |
-| GET    | `/questions/{id}`                                       | Admin, Examiner (owner)     | One question                             |
-| POST   | `/questions`                                            | Examiner                    | Create (`201`)                           |
-| PUT    | `/questions/{id}`                                       | Examiner (owner)            | Update                                   |
-| DELETE | `/questions/{id}`                                       | Examiner (owner)            | Delete (`204`)                           |
-| POST   | `/questions/import`                                     | Examiner                    | Import a CSV file of questions (`201`)   |
-| GET    | `/questions/import/template`                            | Examiner                    | CSV file with only the column headings   |
+| Method | Path                                                    | Role                        | Description                                                              |
+| ------ | ------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------ |
+| GET    | `/questions?subjectId=&difficulty=&search=&examinerId=` | Admin (all), Examiner (own) | List with options and the correct answer ([pages](#pages-of-long-lists)) |
+| GET    | `/questions/{id}`                                       | Admin, Examiner (owner)     | One question                                                             |
+| POST   | `/questions`                                            | Examiner                    | Create (`201`)                                                           |
+| PUT    | `/questions/{id}`                                       | Examiner (owner)            | Update                                                                   |
+| DELETE | `/questions/{id}`                                       | Examiner (owner)            | Delete (`204`)                                                           |
+| POST   | `/questions/import`                                     | Examiner                    | Import a CSV file of questions (`201`)                                   |
+| GET    | `/questions/import/template`                            | Examiner                    | CSV file with only the column headings                                   |
 
 `POST /questions`
 
@@ -789,11 +817,11 @@ curl -X POST http://localhost:5080/api/student/attempts/1/ai-snapshots \
 
 ## Results
 
-| Method | Path                      | Role                              | Description                      |
-| ------ | ------------------------- | --------------------------------- | -------------------------------- |
-| GET    | `/results?examId=`        | Admin (all), Examiner (own exams) | Results, optionally for one exam |
-| GET    | `/results/export?examId=` | Admin (all), Examiner (own exams) | One exam's results as a CSV file |
-| GET    | `/student/results`        | Student                           | Own results, published only      |
+| Method | Path                      | Role                              | Description                                                      |
+| ------ | ------------------------- | --------------------------------- | ---------------------------------------------------------------- |
+| GET    | `/results?examId=`        | Admin (all), Examiner (own exams) | Results, optionally for one exam ([pages](#pages-of-long-lists)) |
+| GET    | `/results/export?examId=` | Admin (all), Examiner (own exams) | One exam's results as a CSV file                                 |
+| GET    | `/student/results`        | Student                           | Own results, published only                                      |
 
 Result item:
 
@@ -841,18 +869,18 @@ it as a formula (CSV injection); this matters because activity details are sent 
 
 Examiners only see their own exams and the students assigned to them; admins see everything.
 
-| Method | Path                                                      | Description                                                                    |
-| ------ | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| GET    | `/dashboard`                                              | Totals, exam status counts, per-exam participation and pass/fail, event counts |
-| GET    | `/monitoring/logs?examId=&studentId=&attemptId=`          | Activity log entries, newest first (max 1000)                                  |
-| GET    | `/monitoring/logs/export?examId=&studentId=&attemptId=`   | The same entries (same filters and limit) as a CSV file, `activity-logs.csv`   |
-| GET    | `/monitoring/exams/{examId}`                              | Live monitor: assigned students' attempts, progress, events, review priority   |
-| GET    | `/monitoring/attempts/{attemptId}/camera-clips`           | Camera clips of one attempt in recording order, without the videos             |
-| GET    | `/monitoring/camera-clips/{clipId}`                       | Plays one camera clip: the video with its content type                         |
-| GET    | `/monitoring/attempts/{attemptId}/identity-photos`        | Identity photos of one attempt (pose, size, time), without the images          |
-| GET    | `/monitoring/attempts/{attemptId}/identity-photos/{pose}` | One identity photo (`Centre`, `Left` or `Right`) as `image/jpeg`               |
-| POST   | `/monitoring/attempts/{attemptId}/warnings`               | Sends a warning to the student's screen and keeps it in the activity log (204) |
-| POST   | `/monitoring/attempts/{attemptId}/end`                    | Ends the attempt now; the saved answers are marked (204)                       |
+| Method | Path                                                      | Description                                                                                            |
+| ------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| GET    | `/dashboard`                                              | Totals, exam status counts, per-exam participation and pass/fail, event counts                         |
+| GET    | `/monitoring/logs?examId=&studentId=&attemptId=`          | Activity log entries, newest first: the latest 1000, or [pages](#pages-of-long-lists) of the whole log |
+| GET    | `/monitoring/logs/export?examId=&studentId=&attemptId=`   | The latest 1000 entries (same filters) as a CSV file, `activity-logs.csv`                              |
+| GET    | `/monitoring/exams/{examId}`                              | Live monitor: assigned students' attempts, progress, events, review priority                           |
+| GET    | `/monitoring/attempts/{attemptId}/camera-clips`           | Camera clips of one attempt in recording order, without the videos                                     |
+| GET    | `/monitoring/camera-clips/{clipId}`                       | Plays one camera clip: the video with its content type                                                 |
+| GET    | `/monitoring/attempts/{attemptId}/identity-photos`        | Identity photos of one attempt (pose, size, time), without the images                                  |
+| GET    | `/monitoring/attempts/{attemptId}/identity-photos/{pose}` | One identity photo (`Centre`, `Left` or `Right`) as `image/jpeg`                                       |
+| POST   | `/monitoring/attempts/{attemptId}/warnings`               | Sends a warning to the student's screen and keeps it in the activity log (204)                         |
+| POST   | `/monitoring/attempts/{attemptId}/end`                    | Ends the attempt now; the saved answers are marked (204)                                               |
 
 `GET /dashboard` (admin)
 

@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { api } from "../../api/client.js";
+import { api, withQuery } from "../../api/client.js";
 import { useAuth } from "../../auth/authContext.js";
 import { ErrorAlert } from "../../components/ui.jsx";
 import { useApi } from "../../hooks/useApi.js";
 import { TIME_ZONE } from "../../utils/timeZone.js";
-import { withQuery } from "../admin/helpers.js";
 import AddStudentGroup from "./AddStudentGroup.jsx";
 import { emptyExamValues, examValuesFrom, toExamRequest, validateExam } from "./examForm.js";
 import QuestionPicker from "./QuestionPicker.jsx";

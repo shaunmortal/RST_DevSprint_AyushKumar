@@ -14,7 +14,7 @@ namespace Invigilo.Api.Services;
 /// </summary>
 public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier, TimeProvider clock)
 {
-    private const int MaxLogsPerRequest = 1000;
+    private const int MaxLogsWithoutPaging = 1000;
 
     public async Task RecordAsync(
         int attemptId,
@@ -48,12 +48,16 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
         notifier.AttemptUpdated(attempt.ExaminationId, attemptId);
     }
 
-    /// <summary>Most recent first, at most 1000 rows. Filter by exam, student or attempt.</summary>
-    public Task<List<ActivityLogDto>> LogsAsync(
+    /// <summary>
+    /// Most recent first. Filter by exam, student or attempt. A page reaches every entry; the whole list stops at the
+    /// latest 1000, because a log can grow without limit.
+    /// </summary>
+    public Task<PagedList<ActivityLogDto>> LogsAsync(
         CurrentUser user,
         int? examId,
         int? studentId,
         int? attemptId,
+        PageRequest paging,
         CancellationToken cancellationToken
     )
     {
@@ -72,8 +76,9 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
             logs = logs.Where(l => l.AttemptId == attemptId);
         }
 
-        return logs.OrderByDescending(l => l.RecordedAtUtc)
-            .Take(MaxLogsPerRequest)
+        var newestFirst = logs.OrderByDescending(l => l.RecordedAtUtc).ThenByDescending(l => l.Id);
+        var entries = paging == PageRequest.WholeList ? newestFirst.Take(MaxLogsWithoutPaging) : newestFirst;
+        return entries
             .Select(l => new ActivityLogDto(
                 l.Id,
                 l.AttemptId,
@@ -90,7 +95,7 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
                 l.ClientTimeUtc,
                 l.Examiner != null ? l.Examiner.FullName : null
             ))
-            .ToListAsync(cancellationToken);
+            .ToPagedListAsync(paging, cancellationToken);
     }
 
     /// <summary>

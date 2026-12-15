@@ -44,6 +44,38 @@ export function EmptyState({ title, children }) {
   );
 }
 
+/** Previous / Next below a long list. Renders nothing when all rows fit on one page. */
+export function Pagination({ page, pages, onChange, label }) {
+  if (pages === 1) {
+    return null;
+  }
+  return (
+    <nav className="pagination" aria-label={label}>
+      <button
+        type="button"
+        className="btn btn-sm"
+        aria-label="Previous page"
+        disabled={page === 1}
+        onClick={() => onChange(page - 1)}
+      >
+        Previous
+      </button>
+      <span aria-live="polite">
+        Page {page} of {pages}
+      </span>
+      <button
+        type="button"
+        className="btn btn-sm"
+        aria-label="Next page"
+        disabled={page === pages}
+        onClick={() => onChange(page + 1)}
+      >
+        Next
+      </button>
+    </nav>
+  );
+}
+
 const BADGE_TONES = {
   Active: "success",
   InProgress: "info",

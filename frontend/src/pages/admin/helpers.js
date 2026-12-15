@@ -36,16 +36,6 @@ export function hasErrors(errors) {
   return Object.values(errors).flat().some(Boolean);
 }
 
-/** withQuery("/users", { role: "Student", search: "" }) → "/users?role=Student" (empty values left out). */
-export function withQuery(path, params) {
-  const query = new URLSearchParams(
-    Object.entries(params).filter(
-      ([, value]) => value !== "" && value !== null && value !== undefined,
-    ),
-  ).toString();
-  return query ? `${path}?${query}` : path;
-}
-
 /**
  * Busy and error state for a save/delete button.
  * run(asyncAction) resolves to true when the action succeeded; a thrown ApiError ends up in `error`.

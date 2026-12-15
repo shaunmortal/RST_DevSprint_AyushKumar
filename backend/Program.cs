@@ -1,5 +1,6 @@
 using Invigilo.Api.AiProctoring;
 using Invigilo.Api.Configuration;
+using Invigilo.Api.Controllers;
 using Invigilo.Api.Data;
 using Invigilo.Api.Diagnostics;
 using Invigilo.Api.Errors;
@@ -52,8 +53,8 @@ builder.Services.AddCors(options =>
             .WithOrigins(frontendOrigin)
             .AllowAnyHeader()
             .AllowAnyMethod()
-            // Lets the React app read the file name of CSV downloads.
-            .WithExposedHeaders(HeaderNames.ContentDisposition)
+            // Lets the React app read the file name of CSV downloads and the total of a paged list.
+            .WithExposedHeaders(HeaderNames.ContentDisposition, TotalCountHeader.Name)
     )
 );
 
