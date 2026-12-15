@@ -33,7 +33,7 @@ export function useVoiceMonitor({ attemptId, enabled, stream, baseline }) {
     if (!enabled || !track) {
       return undefined;
     }
-    const reporter = createActivityReporter(attemptId);
+    const reporter = createActivityReporter(attemptId, "voice");
     let meter = null;
     let timer = null;
     let running = true;

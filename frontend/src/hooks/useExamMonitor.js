@@ -1,6 +1,12 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { api } from "../api/client.js";
+import {
+  readEventBackup,
+  readOfflineSince,
+  writeEventBackup,
+  writeOfflineSince,
+} from "./activityBackup.js";
 
 // Best-effort browser activity monitoring during an exam. The events are review signals for the
 // examiner only: they never change marks, and they can neither prove nor prevent cheating.
@@ -71,12 +77,18 @@ export function useIsOnline() {
 
 /**
  * Sends events to POST /student/attempts/{id}/activity in order. Events that fail on the network
- * are kept and retried by the next report() or by retry().
+ * are kept, also in localStorage so a reload or a closed tab does not lose them, and retried by
+ * the next report() or by retry(). The first retry() also sends what an earlier visit left.
  */
-export function createActivityReporter(attemptId) {
-  let queue = [];
+export function createActivityReporter(attemptId, channel = "browser") {
+  let queue = readEventBackup(attemptId, channel);
   let sending = false;
   let stopped = false;
+
+  function setQueue(next) {
+    queue = next;
+    writeEventBackup(attemptId, channel, queue);
+  }
 
   async function drain() {
     if (sending || stopped) {
@@ -84,15 +96,18 @@ export function createActivityReporter(attemptId) {
     }
     sending = true;
     while (queue.length > 0) {
+      if (stopped) {
+        break; // the page moved on: the stored events wait for the next visit
+      }
       try {
         await api(`/student/attempts/${attemptId}/activity`, { method: "POST", body: queue[0] });
-        queue = queue.slice(1);
+        setQueue(queue.slice(1));
       } catch (error) {
         if (error.status === 0 || error.status >= 500) {
           break; // offline or server trouble: keep the event, retry on 'online' or the next event
         }
         // 409 means the attempt is finished, so nothing more can be recorded; other errors cannot succeed on retry.
-        queue = error.status === 409 ? [] : queue.slice(1);
+        setQueue(error.status === 409 ? [] : queue.slice(1));
       }
     }
     sending = false;
@@ -101,14 +116,14 @@ export function createActivityReporter(attemptId) {
   return {
     report(event) {
       if (!stopped) {
-        queue = [...queue, event];
+        setQueue([...queue, event]);
         drain();
       }
     },
     retry: () => drain(),
+    // Unsent events stay stored: the next visit sends them, or drops them on the server's 409.
     stop() {
       stopped = true;
-      queue = []; // the exam is over; unsent events would be refused (409) anyway
     },
   };
 }
@@ -135,7 +150,11 @@ export function useExamMonitor({ attemptId, enabled, onWarning }) {
     const reporter = createActivityReporter(attemptId);
     let hiddenAt = null;
     let blurredAt = null;
-    let offlineAt = navigator.onLine ? null : Date.now();
+    // A reload or a closed tab while offline keeps the moment the connection was lost.
+    let offlineAt = readOfflineSince(attemptId) ?? (navigator.onLine ? null : Date.now());
+    if (offlineAt !== null) {
+      writeOfflineSince(attemptId, offlineAt);
+    }
 
     const record = (eventType, durationSeconds) => {
       const count = countsRef.current[eventType] + 1;
@@ -190,11 +209,13 @@ export function useExamMonitor({ attemptId, enabled, onWarning }) {
     };
     const handleOffline = () => {
       offlineAt ??= Date.now();
+      writeOfflineSince(attemptId, offlineAt);
     };
     const handleOnline = () => {
       if (offlineAt !== null) {
         recordIfAway("ConnectionLost", offlineAt);
         offlineAt = null;
+        writeOfflineSince(attemptId, null);
       }
       reporter.retry(); // events kept while offline
     };
@@ -211,7 +232,17 @@ export function useExamMonitor({ attemptId, enabled, onWarning }) {
     for (const [target, type, listener] of listeners) {
       target.addEventListener(type, listener);
     }
+    // After the mount settles (a development double mount stops the first one before this runs):
+    // record a connection lost before a reload, and send events an earlier visit left unsent.
+    const resume = setTimeout(() => {
+      if (offlineAt !== null && navigator.onLine) {
+        handleOnline();
+      } else {
+        reporter.retry();
+      }
+    }, 0);
     return () => {
+      clearTimeout(resume);
       for (const [target, type, listener] of listeners) {
         target.removeEventListener(type, listener);
       }

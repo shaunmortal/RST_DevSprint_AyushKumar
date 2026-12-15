@@ -140,6 +140,9 @@ nets, `ExamAttempts` has a row-version (`xmin`) concurrency token, `ExamResults.
 Each answer is written to `localStorage` first and then sent to the API in small batches. After a refresh or a network
 drop, the exam page loads the server copy and re-sends anything still pending, so no answer is lost. Marks for review
 follow the same rule: a mark the server has not confirmed is kept on the device and sent again when the paper opens.
+Monitoring events do too: an event that could not be sent, and the moment the connection dropped, are kept in
+`localStorage`, so a reload or a closed tab while offline still reaches the examiner as those events and one
+"Connection lost" with the whole offline time once the paper opens again.
 Starting an exam that is already in progress simply resumes it. When two tabs start it at the same moment, the unique
 index refuses the second insert and that request resumes the attempt the first one created, so both tabs get the same
 attempt.

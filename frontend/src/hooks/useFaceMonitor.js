@@ -54,7 +54,7 @@ function reasonOf(error) {
  * null while the camera is off; onStatus(status) receives the status after every change.
  */
 function startFaceChecks({ attemptId, getStream, onStatus }) {
-  const reporter = createActivityReporter(attemptId);
+  const reporter = createActivityReporter(attemptId, "face");
   // Never shown: it only feeds the camera frames to the detectors.
   const video = document.createElement("video");
   video.muted = true;
