@@ -73,6 +73,7 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
     )
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockExamAsync(id, cancellationToken);
         var exam = await FindTrackedAsync(id, user, cancellationToken);
         if (request.ExaminerId is int examinerId && examinerId != exam.CreatedById)
         {
@@ -111,6 +112,7 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
     )
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockExamAsync(id, cancellationToken);
         var exam = await FindTrackedAsync(id, user, cancellationToken);
         if (!isPublished)
         {
@@ -144,6 +146,7 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
     public async Task DeleteAsync(int id, CurrentUser user, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockExamAsync(id, cancellationToken);
         var exam = await FindTrackedAsync(id, user, cancellationToken);
         await EnsureNoAttemptsAsync(id, "deleted", cancellationToken);
         db.Examinations.Remove(exam);
@@ -194,10 +197,11 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         ?? throw ApiException.NotFound($"Exam {id} was not found.");
 
     /// <summary>
-    /// Call inside a transaction. The exam row is locked (FOR UPDATE) until the caller commits:
-    /// a student start holds FOR SHARE on the same row from its window check to its insert, so an
-    /// edit waits for starts in progress and then sees their attempts, and a start that arrives
+    /// Call inside a transaction, before loading the exam. The exam row is locked (FOR UPDATE) until the
+    /// caller commits: a student start holds FOR SHARE on the same row from its window check to its insert,
+    /// so a change waits for starts in progress and then sees their attempts, and a start that arrives
     /// during an edit reads the new window. A student can never keep a deadline from the old window.
+    /// Loading after the lock also means a change never works from a copy another change replaced meanwhile.
     /// </summary>
     private async Task LockExamAsync(int examId, CancellationToken cancellationToken) =>
         await db.Database.ExecuteSqlAsync(
@@ -205,10 +209,9 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
             cancellationToken
         );
 
-    /// <summary>Call inside a transaction: locks the exam row (see <see cref="LockExamAsync"/>), then checks.</summary>
+    /// <summary>Call after <see cref="LockExamAsync"/>, so the attempts of starts in progress are visible.</summary>
     private async Task EnsureNoAttemptsAsync(int examId, string action, CancellationToken cancellationToken)
     {
-        await LockExamAsync(examId, cancellationToken);
         if (await db.ExamAttempts.AnyAsync(a => a.ExaminationId == examId, cancellationToken))
         {
             throw ApiException.Conflict($"Students have already started this exam, so it cannot be {action}.");
