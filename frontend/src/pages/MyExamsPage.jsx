@@ -180,8 +180,9 @@ function StartModal({ exam, cameraCheck, onCancel, onConfirm }) {
               <li>
                 AI review is on for this exam: every {exam.aiSnapshotIntervalSeconds} seconds one
                 webcam snapshot is also sent to an AI service (Claude, by Anthropic), which checks
-                it for a phone, another person, notes or another screen. Snapshots are not stored.
-                Anything it flags is noted for your examiner to review; it never changes your marks.
+                it for a phone, another person, notes or another screen. ExamSphere does not keep
+                the snapshots. Anything it flags is noted for your examiner to review; it never
+                changes your marks.
               </li>
             )}
             <li>
