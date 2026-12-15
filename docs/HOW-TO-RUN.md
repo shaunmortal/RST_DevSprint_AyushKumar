@@ -12,6 +12,9 @@
 
 Optional: Postman (API collection), pgAdmin (database browser).
 
+To only try the app, Docker is enough and none of the tools above are needed: see
+[11. Run with Docker](#11-run-with-docker).
+
 ## 2. Get the code
 
 ```bash
@@ -160,6 +163,47 @@ dotnet run --launch-profile http     # recreates the schema and the demo data
 accounts and exams, so run it only against a throwaway database: the setup, the exact commands and the measured results
 are in [BENCHMARKS.md](BENCHMARKS.md).
 
+## 11. Run with Docker
+
+A **local demo setup, not a production deployment**: one command builds and starts PostgreSQL 18, the API and the web
+app. Only Docker with Compose v2 is needed (Docker Desktop, or Colima on macOS). In the repository root:
+
+```bash
+printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > .env
+docker compose up --build --wait
+```
+
+The first line writes two random secrets to `.env` in the repository root, which is git-ignored. On Windows, run it in
+Git Bash, or create the file from the last section of [`.env.example`](../.env.example). `docker-compose.yml` has no
+default for either value: Compose stops with `required variable ... is missing a value` until both are set.
+
+| Service    | Address                 | Image                                                                                     |
+| ---------- | ----------------------- | ----------------------------------------------------------------------------------------- |
+| `web`      | `http://localhost:3000` | `frontend/Dockerfile`: the Vite build served by unprivileged nginx, with an SPA fallback  |
+| `api`      | `http://localhost:8080` | `backend/Dockerfile`: ASP.NET Core runtime, non-root `app` user; Swagger UI at `/swagger` |
+| `postgres` | not published           | `postgres:18-alpine`; the data lives in the `examsphere_postgres-data` volume             |
+
+- `--wait` returns once everything is up: Compose starts the API after `pg_isready` succeeds and the web app after the
+  API's `GET /health/ready` returns `200`. The API image's own `HEALTHCHECK` probes `/health/live`.
+- The API runs with `ASPNETCORE_ENVIRONMENT=Development`, so on its first start it applies the migrations and creates
+  the demo accounts from section 6, and it serves Swagger UI. The login page lists the demo accounts.
+- Both ports are bound to `127.0.0.1`, so other computers on the network cannot reach the demo. If 8080 or 3000 is
+  taken, set `DOCKER_API_PORT` or `DOCKER_WEB_PORT` in `.env` and run `docker compose up --build --wait` again (the
+  web image has the API address built in).
+- Postman: set `baseUrl` to `http://localhost:8080/api` and `healthUrl` to `http://localhost:8080/health`.
+
+```bash
+docker compose ps                                           # status and health of the three containers
+docker compose logs -f api                                  # API log, one line per request
+docker compose exec postgres psql -U postgres examsphere    # SQL shell
+docker compose down                                         # stop and remove the containers; the data stays
+docker compose down -v                                      # also delete the database: fresh demo data next time
+```
+
+When the API container starts, ASP.NET Core logs two `DataProtection` warnings about keys that are not persisted
+outside the container. They are expected: the API signs its JWTs with `JWT_SECRET` and sets no cookies, so nothing
+depends on those keys.
+
 ## Troubleshooting
 
 | Problem                                                       | Fix                                                                                                               |
@@ -178,3 +222,8 @@ are in [BENCHMARKS.md](BENCHMARKS.md).
 | Integration tests are reported as skipped                     | Set `TEST_DATABASE_CONNECTION_STRING` (step 7, Integration tests).                                                |
 | An `examsphere_it_...` database was left behind               | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                |
 | A user reports an error                                       | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.      |
+| Docker: `required variable ... is missing a value`            | Create `.env` in the repository root with both secrets (section 11).                                              |
+| Docker: `dependency failed to start`                          | `docker compose logs api` shows why the API stopped, e.g. a `JWT_SECRET` shorter than 32 characters.              |
+| Docker: `password authentication failed` in the API log       | The volume keeps the first password: run `docker compose down -v` (deletes the data) and start again.             |
+| Docker: `port is already allocated`                           | Set `DOCKER_API_PORT` or `DOCKER_WEB_PORT` in `.env`, then run `docker compose up --build --wait`.                |
+| Docker: the web app cannot reach the API                      | Open `http://localhost:3000`, not `127.0.0.1`: the API allows only that origin (CORS).                            |
