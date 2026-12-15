@@ -7,7 +7,7 @@ using ExamSphere.Api.Services;
 namespace ExamSphere.Api.AiProctoring;
 
 /// <summary>A webcam snapshot waiting in memory for AI review. It is never stored.</summary>
-public sealed record SnapshotJob(int AttemptId, ReadOnlyMemory<byte> Image, DateTime ReceivedAtUtc);
+public sealed record SnapshotJob(int AttemptId, int ExamId, ReadOnlyMemory<byte> Image, DateTime ReceivedAtUtc);
 
 /// <summary>
 /// Accepts webcam snapshots for the optional AI review. A snapshot is checked, put on the in-memory queue for
@@ -53,7 +53,7 @@ public sealed class AiSnapshotService(
         {
             throw ApiException.Conflict("This exam does not use the camera, so it has no AI webcam review.");
         }
-        return queue.Writer.TryWrite(new SnapshotJob(attemptId, image, now));
+        return queue.Writer.TryWrite(new SnapshotJob(attemptId, attempt.ExaminationId, image, now));
     }
 
     private static async Task<byte[]> ReadAsync(IFormFile snapshot, CancellationToken cancellationToken)

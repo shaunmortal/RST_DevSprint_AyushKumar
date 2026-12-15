@@ -12,6 +12,7 @@ namespace ExamSphere.Api.Services;
 /// </summary>
 public sealed partial class AutoSubmitService(
     IServiceScopeFactory scopeFactory,
+    MonitorNotifier notifier,
     TimeProvider clock,
     ILogger<AutoSubmitService> logger
 ) : BackgroundService
@@ -93,6 +94,7 @@ public sealed partial class AutoSubmitService(
 
         await finalizer.FinalizeAsync(attempt, AttemptStatus.AutoSubmitted, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        notifier.ExamChanged(attempt.ExaminationId);
         LogAutoSubmitted(logger, attemptId);
     }
 

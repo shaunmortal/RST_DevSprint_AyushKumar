@@ -1,12 +1,17 @@
 // Face and phone detection with MediaPipe, entirely in the browser: the WASM runtime and the two
 // models are downloaded when an exam needs them, and the camera frames are analysed on the device.
 // MediaPipe itself is imported on demand, so pages without the camera never download it.
+//
+// The WASM runtime is served by this app from the installed package rather than a CDN, so it is
+// the exact build the JavaScript API expects and no third-party server can swap it. The models are
+// not in the package and come from Google's model storage. The package stays on 0.10.35: from
+// 1.0.0 on, MediaPipe also sends usage metrics to Google.
 
-import { dependencies } from "../../package.json";
+import noSimdLoaderUrl from "@mediapipe/tasks-vision/vision_wasm_nosimd_internal.js?url";
+import noSimdBinaryUrl from "@mediapipe/tasks-vision/vision_wasm_nosimd_internal.wasm?url";
+import simdLoaderUrl from "@mediapipe/tasks-vision/vision_wasm_internal.js?url";
+import simdBinaryUrl from "@mediapipe/tasks-vision/vision_wasm_internal.wasm?url";
 
-// The WASM runtime must be the same build as the JavaScript API, hence the exact version pin.
-// 0.10.35 rather than 1.x: from 1.0.0 on, MediaPipe also sends usage metrics to Google.
-const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${dependencies["@mediapipe/tasks-vision"]}/wasm`;
 const FACE_MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
 const PHONE_MODEL_URL =
@@ -25,7 +30,10 @@ function bestScore(detections) {
  */
 export async function loadDetectors() {
   const { FaceDetector, FilesetResolver, ObjectDetector } = await import("@mediapipe/tasks-vision");
-  const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+  // The same choice FilesetResolver.forVisionTasks() makes, with this app's own file URLs.
+  const vision = (await FilesetResolver.isSimdSupported())
+    ? { wasmLoaderPath: simdLoaderUrl, wasmBinaryPath: simdBinaryUrl }
+    : { wasmLoaderPath: noSimdLoaderUrl, wasmBinaryPath: noSimdBinaryUrl };
   // One after the other: each task loads the WASM loader script through the same global.
   const faceDetector = await FaceDetector.createFromOptions(vision, {
     baseOptions: { modelAssetPath: FACE_MODEL_URL },

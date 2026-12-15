@@ -1,5 +1,7 @@
 // Display labels and small helpers shared by the exam, results and activity pages.
 
+import { TIME_ZONE } from "../../utils/timeZone.js";
+
 export const EVENT_LABELS = {
   TabHidden: "Tab switch",
   WindowBlur: "Focus lost",
@@ -16,6 +18,8 @@ export const EVENT_LABELS = {
   LookingAway: "Looking away",
   PhoneDetected: "Phone in view",
   FaceCheckOff: "Face check off",
+  ExaminerWarning: "Examiner warning",
+  ExaminerEndedAttempt: "Ended by examiner",
   AiFlag: "AI review flag",
 };
 
@@ -35,21 +39,39 @@ export const FACE_EVENT_TYPES = [
 /** Badge tones for the server's review priority, lowest first. */
 export const REVIEW_TONES = { None: "muted", Low: "info", Medium: "warning", High: "danger" };
 
-/** Event types counted together in the monitor columns and summary tiles. */
+/** Event types counted together in the monitor columns, the summary tiles and the dashboard. */
 export const EVENT_GROUPS = [
   { key: "tab", label: "Tab switches", types: ["TabHidden"] },
   { key: "blur", label: "Focus lost", types: ["WindowBlur"] },
   { key: "fullscreen", label: "Fullscreen exits", types: ["FullscreenExit"] },
   { key: "clipboard", label: "Copy / cut / paste", types: ["Copy", "Cut", "Paste"] },
   { key: "menu", label: "Right-click", types: ["ContextMenu"] },
+  { key: "camera", label: "Camera off", types: ["CameraOff"] },
+  { key: "connection", label: "Connection lost", types: ["ConnectionLost"] },
+  { key: "tamper", label: "Paper tampered", types: ["PaperTampered"] },
 ];
 
-export const ATTEMPT_TONES = { InProgress: "info", Submitted: "success", AutoSubmitted: "warning" };
+export const ATTEMPT_TONES = {
+  InProgress: "info",
+  Submitted: "success",
+  AutoSubmitted: "warning",
+  EndedByExaminer: "danger",
+};
+
+/** Badge text and tone of a finished attempt, as students see it. */
+export const FINISHED_ATTEMPT_BADGES = {
+  Submitted: ["Submitted", "success"],
+  AutoSubmitted: ["Auto-submitted", "warning"],
+  EndedByExaminer: ["Ended by examiner", "danger"],
+};
 
 export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "danger" };
 
 /** Time of day with seconds ("10:42:30 AM") for the live monitor and camera clips. */
-export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
+  timeStyle: "medium",
+  timeZone: TIME_ZONE,
+});
 
 export const REVIEW_NOTE =
   "Monitoring is best-effort. Browser events, face and phone checks, AI review flags and the review priority are review signals only: they never change marks and do not prove cheating.";

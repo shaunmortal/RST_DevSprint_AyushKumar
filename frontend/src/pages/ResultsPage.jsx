@@ -41,7 +41,9 @@ export default function ResultsPage() {
       {results.loading ? (
         <Loading />
       ) : (
-        results.data && <ResultsView results={results.data} showExam={!examId} />
+        results.data && (
+          <ResultsView results={results.data} showExam={!examId} examId={examId || null} />
+        )
       )}
     </>
   );

@@ -2,12 +2,14 @@ import { Badge, ErrorAlert, Loading } from "../../components/ui.jsx";
 import { DIFFICULTY_TONES } from "./labels.js";
 
 /**
- * Checkbox list of the chosen subject's questions (`questions` is a useApi result).
- * Ticked questions keep the order in which they were ticked: that is the order students see.
+ * Checkbox list of one question bank's questions for the chosen subject (`questions` is a useApi
+ * result). `prompt` is shown instead while something still has to be chosen first, `emptyText` when
+ * there are no questions. Ticked questions keep the order in which they were ticked: that is the
+ * order students see.
  */
-export default function QuestionPicker({ subjectId, questions, selectedIds, onChange }) {
-  if (!subjectId) {
-    return <p className="muted">Choose a subject to see its questions.</p>;
+export default function QuestionPicker({ prompt, emptyText, questions, selectedIds, onChange }) {
+  if (prompt) {
+    return <p className="muted">{prompt}</p>;
   }
   if (questions.loading) {
     return <Loading label="Loading questions..." />;
@@ -16,12 +18,7 @@ export default function QuestionPicker({ subjectId, questions, selectedIds, onCh
     return <ErrorAlert error={questions.error} />;
   }
   if (questions.data.length === 0) {
-    return (
-      <p className="muted">
-        Your question bank has no questions for this subject yet. Add some on the Question bank page
-        first.
-      </p>
-    );
+    return <p className="muted">{emptyText}</p>;
   }
 
   function toggle(id) {

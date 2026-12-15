@@ -7,7 +7,8 @@ namespace ExamSphere.Api.Services;
 
 /// <summary>
 /// Closes an in-progress attempt and stores its result. Used by manual submit, by the
-/// auto-submit background service and when a request arrives after the deadline.
+/// auto-submit background service, when a request arrives after the deadline and when an
+/// examiner ends the attempt early.
 /// Callers lock the attempt row first (inside a transaction), so saving an answer,
 /// submitting and auto-submitting the same attempt can never overlap. The xmin row
 /// version and the unique result index are a second safety net against double results.
@@ -37,9 +38,10 @@ public sealed class AttemptFinalizer(AppDbContext db, TimeProvider clock)
                 eq.Question.Options.Where(o => o.IsCorrect).Select(o => o.Id).First()
             ))
             .ToListAsync(cancellationToken);
-        var answers = await db
-            .StudentAnswers.Where(a => a.AttemptId == attempt.Id)
-            .ToDictionaryAsync(a => a.QuestionId, a => a.SelectedOptionId, cancellationToken);
+        var savedAnswers = await db
+            .StudentAnswers.AsNoTracking()
+            .Where(a => a.AttemptId == attempt.Id)
+            .ToListAsync(cancellationToken);
         var exam = await db
             .Examinations.Where(e => e.Id == attempt.ExaminationId)
             .Select(e => new
@@ -49,7 +51,7 @@ public sealed class AttemptFinalizer(AppDbContext db, TimeProvider clock)
             })
             .FirstAsync(cancellationToken);
 
-        var score = Scoring.Evaluate(questions, answers, exam.PassingMarks, exam.Rules);
+        var score = Scoring.Evaluate(questions, Scoring.SelectedOptions(savedAnswers), exam.PassingMarks, exam.Rules);
         var now = clock.GetUtcNow().UtcDateTime;
 
         attempt.Status = finalStatus;

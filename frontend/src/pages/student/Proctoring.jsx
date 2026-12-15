@@ -144,8 +144,8 @@ export function FaceCheckStatus({ status }) {
 export function AiReviewNotice({ seconds }) {
   return (
     <p className="small muted ai-review-notice">
-      AI review on: a webcam snapshot is checked by an AI service every {seconds} seconds.
-      ExamSphere does not keep them.
+      AI review: a webcam snapshot is checked by an AI service every {seconds} seconds and noted for
+      your examiner. ExamSphere does not keep the snapshots.
     </p>
   );
 }

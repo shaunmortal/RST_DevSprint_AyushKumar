@@ -5,9 +5,13 @@ using ExamSphere.Api.Services;
 
 namespace ExamSphere.Api.Dtos;
 
-/// <summary>A browser event reported by the exam page. The server time of receipt is what counts.</summary>
+/// <summary>
+/// A browser event reported by the exam page. The server time of receipt is what counts. The JSON converter refuses
+/// numbers and lists of names (Configuration/EnumSetup.cs), and EnumDataType refuses any other value that is no event
+/// type: storing one would break the live monitor and the dashboard for the examiner.
+/// </summary>
 public sealed record ActivityRequest(
-    [Required] ActivityType? EventType,
+    [Required, EnumDataType(typeof(ActivityType))] ActivityType? EventType,
     [StringLength(500)] string? Details,
     [StringLength(300)] string? WarningShown,
     [Range(0, 86_400)] int? DurationSeconds,
@@ -27,12 +31,23 @@ public sealed record ActivityLogDto(
     string? WarningShown,
     int? DurationSeconds,
     DateTime RecordedAtUtc,
-    DateTime? ClientTimeUtc
+    DateTime? ClientTimeUtc,
+    string? ExaminerName
 );
 
+/// <summary>A warning from the examiner, shown on the student's exam page until they acknowledge it.</summary>
+public sealed record ExaminerWarningRequest(
+    [Required, StringLength(ExaminerActionRules.MaxTextLength)] string? Message
+);
+
+/// <summary>Why the examiner ends the attempt early. Shown to the student and kept in the attempt's timeline.</summary>
+public sealed record EndAttemptRequest([Required, StringLength(ExaminerActionRules.MaxTextLength)] string? Reason);
+
 /// <summary>
-/// One assigned student in the live exam monitor. ReviewPriority and ReviewReasons come from
-/// <see cref="IntegrityReview"/>: they rank whom to review first and never change marks.
+/// One assigned student in the live exam monitor. LastCameraClipAtUtc is when the latest clip arrived and
+/// ServerNowUtc is when this response was made, both by the server clock, so the page can tell that video
+/// stopped arriving without trusting the student's or the examiner's device clock. ReviewPriority and
+/// ReviewReasons come from <see cref="IntegrityReview"/>: they rank whom to review first and never change marks.
 /// </summary>
 public sealed record StudentMonitorDto(
     int StudentId,
@@ -49,6 +64,7 @@ public sealed record StudentMonitorDto(
     DateTime? LastEventAtUtc,
     int CameraClipCount,
     DateTime? LastCameraClipAtUtc,
+    DateTime ServerNowUtc,
     ReviewPriority ReviewPriority,
     IReadOnlyList<ActivityType> ReviewReasons
 );

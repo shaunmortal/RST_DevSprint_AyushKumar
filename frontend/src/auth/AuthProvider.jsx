@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, clearToken, getToken, setToken, setUnauthorizedHandler } from "../api/client.js";
 import { AuthContext } from "./authContext.js";
 
-/** Keeps the logged-in user in memory; the JWT itself lives in localStorage so a refresh stays logged in. */
+/** Keeps the logged-in user in memory; the JWT is in sessionStorage (see api/client.js). */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(() => Boolean(getToken()));

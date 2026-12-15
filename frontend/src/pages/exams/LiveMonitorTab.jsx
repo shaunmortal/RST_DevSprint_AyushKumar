@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { api } from "../../api/client.js";
 import { Badge, EmptyState, ErrorAlert, Loading } from "../../components/ui.jsx";
+import { useLiveMonitor } from "../../hooks/useLiveMonitor.js";
 import { countLabel, formatDateTime, humanize } from "../../utils/format.js";
 import CameraClipsModal from "./CameraClipsModal.jsx";
 import {
@@ -14,12 +14,36 @@ import {
   REVIEW_TONES,
   TIME_FORMAT,
 } from "./labels.js";
+import { AttemptActions, ExaminerActionDialog } from "./MonitorActions.jsx";
 
-const REFRESH_MS = 10_000;
 // Clips are about 30 seconds long and uploaded as each one ends, so 90 seconds without a new one
 // means the video is missing (camera off, upload failing or the student offline).
 const NO_VIDEO_AFTER_MS = 90_000;
 const REVIEW_RANK = { None: 0, Low: 1, Medium: 2, High: 3 };
+
+const CHANNEL_BADGES = {
+  connecting: ["Connecting...", "muted", "Refreshing every 30 seconds"],
+  live: ["Live", "success", "Updates as students work"],
+  reconnecting: [
+    "Reconnecting...",
+    "warning",
+    "Refreshing every 30 seconds until the connection is back",
+  ],
+  unavailable: ["Live updates off", "muted", "Refreshing every 30 seconds"],
+};
+
+function MonitorStatus({ channel, updatedAt }) {
+  const [label, tone, detail] = CHANNEL_BADGES[channel];
+  return (
+    <p className="row muted small">
+      <output>
+        <Badge tone={tone}>{label}</Badge>
+      </output>
+      {detail}
+      {updatedAt && ` · Last updated ${TIME_FORMAT.format(updatedAt)}`}
+    </p>
+  );
+}
 
 function EventCount({ value }) {
   return value > 0 ? <Badge tone="warning">{value}</Badge> : <span className="muted">0</span>;
@@ -27,21 +51,26 @@ function EventCount({ value }) {
 
 function progressText(row) {
   if (row.submittedAtUtc) {
-    return `Submitted ${formatDateTime(row.submittedAtUtc)}`;
+    const verb = row.attemptStatus === "EndedByExaminer" ? "Ended" : "Submitted";
+    return `${verb} ${formatDateTime(row.submittedAtUtc)}`;
   }
   return row.deadlineUtc ? `Time ends ${formatDateTime(row.deadlineUtc)}` : "—";
 }
 
-/** An attempt in progress whose last clip (or, with no clip yet, whose start) is over 90 s old. */
-function hasNoRecentVideo(row, checkedAt) {
+/**
+ * An attempt in progress whose last clip arrived (or, with no clip yet, which started) over 90 s ago.
+ * These times all come from the server clock, so a wrong clock on the student's or the examiner's
+ * device cannot hide a stopped camera or flag a working one.
+ */
+function hasNoRecentVideo(row) {
   if (row.attemptStatus !== "InProgress") {
     return false;
   }
   const since = Date.parse(row.lastCameraClipAtUtc ?? row.startedAtUtc);
-  return checkedAt.getTime() - since > NO_VIDEO_AFTER_MS;
+  return Date.parse(row.serverNowUtc) - since > NO_VIDEO_AFTER_MS;
 }
 
-function CameraCell({ row, checkedAt, onWatch }) {
+function CameraCell({ row, onWatch }) {
   return (
     <td className="small">
       <div className="row">
@@ -59,7 +88,7 @@ function CameraCell({ row, checkedAt, onWatch }) {
       {row.lastCameraClipAtUtc && (
         <div className="muted">Last {TIME_FORMAT.format(new Date(row.lastCameraClipAtUtc))}</div>
       )}
-      {hasNoRecentVideo(row, checkedAt) && <Badge tone="warning">No recent video</Badge>}
+      {hasNoRecentVideo(row) && <Badge tone="warning">No recent video</Badge>}
     </td>
   );
 }
@@ -94,7 +123,7 @@ function ReviewCell({ row }) {
   );
 }
 
-function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
+function MonitorTable({ rows, requireCamera, onWatch, onAction }) {
   const [byReview, setByReview] = useState(false);
   const showCamera = requireCamera || rows.some((row) => row.cameraClipCount > 0);
   // A stable sort: students with the same priority stay in name order.
@@ -128,6 +157,7 @@ function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
             <th>Last event</th>
             {showCamera && <th>Face / phone</th>}
             {showCamera && <th>Camera</th>}
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -158,7 +188,10 @@ function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
               ))}
               <td className="small">{formatDateTime(row.lastEventAtUtc)}</td>
               {showCamera && <FaceCell counts={row.eventCounts} />}
-              {showCamera && <CameraCell row={row} checkedAt={checkedAt} onWatch={onWatch} />}
+              {showCamera && <CameraCell row={row} onWatch={onWatch} />}
+              <td>
+                <AttemptActions row={row} onSelect={onAction} />
+              </td>
             </tr>
           ))}
         </tbody>
@@ -169,41 +202,20 @@ function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
 
 /**
  * Every assigned student's progress, review priority, event counts, face and phone checks and
- * webcam clips, refreshed every 10 seconds while open.
+ * webcam clips, with Warn and End exam actions. Re-read as soon as the live connection signals a
+ * change, and every 30 seconds as a fallback.
  */
 export default function LiveMonitorTab({ examId, requireCamera }) {
-  const [state, setState] = useState({ rows: null, error: null, updatedAt: null });
+  const { channel, refresh, ...state } = useLiveMonitor(examId);
   const [watching, setWatching] = useState(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    function load() {
-      api(`/monitoring/exams/${examId}`, { signal: controller.signal })
-        .then((rows) => setState({ rows, error: null, updatedAt: new Date() }))
-        .catch((error) => {
-          if (error.name !== "AbortError") {
-            // Keep the last rows on screen; the next refresh may succeed.
-            setState((previous) => ({ ...previous, error }));
-          }
-        });
-    }
-    load();
-    const timer = setInterval(load, REFRESH_MS);
-    return () => {
-      clearInterval(timer);
-      controller.abort();
-    };
-  }, [examId]);
+  const [action, setAction] = useState(null);
 
   if (!state.rows && !state.error) {
     return <Loading />;
   }
   return (
     <>
-      <p className="muted small">
-        Refreshes every 10 seconds
-        {state.updatedAt && ` · Last updated ${TIME_FORMAT.format(state.updatedAt)}`}
-      </p>
+      <MonitorStatus channel={channel} updatedAt={state.updatedAt} />
       <ErrorAlert error={state.error} />
       <p className="alert alert-info">{REVIEW_NOTE}</p>
       {state.rows &&
@@ -213,8 +225,8 @@ export default function LiveMonitorTab({ examId, requireCamera }) {
           <MonitorTable
             rows={state.rows}
             requireCamera={requireCamera}
-            checkedAt={state.updatedAt}
             onWatch={setWatching}
+            onAction={setAction}
           />
         ))}
       {watching && (
@@ -223,6 +235,9 @@ export default function LiveMonitorTab({ examId, requireCamera }) {
           studentName={watching.studentName}
           onClose={() => setWatching(null)}
         />
+      )}
+      {action && (
+        <ExaminerActionDialog action={action} onClose={() => setAction(null)} onDone={refresh} />
       )}
     </>
   );

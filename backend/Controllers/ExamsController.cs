@@ -26,8 +26,8 @@ public sealed class ExamsController(ExamService examService) : ControllerBase
     public Task<List<StudentSummaryDto>> AssignableStudents(CancellationToken cancellationToken) =>
         examService.AssignableStudentsAsync(cancellationToken);
 
+    /// <summary>Examiners create their own exams; an admin creates one for an active examiner (examinerId).</summary>
     [HttpPost]
-    [Authorize(Roles = AppRoles.Examiner)]
     public async Task<ActionResult<ExamDetailDto>> Create(ExamRequest request, CancellationToken cancellationToken)
     {
         var exam = await examService.CreateAsync(request, User.GetCurrentUser(), cancellationToken);

@@ -9,14 +9,13 @@ using Microsoft.EntityFrameworkCore;
 namespace ExamSphere.Api.Services;
 
 /// <summary>
-/// Browser activity logs. Best-effort review signals only: they never change marks and do not
-/// prove or prevent cheating. Examiners see logs of their own exams, admins see all.
+/// Activity logs: browser events, which are best-effort review signals only (they never change marks and do not
+/// prove or prevent cheating), and the examiner's actions. Examiners see logs of their own exams, admins see all.
 /// </summary>
-public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
+public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier, TimeProvider clock)
 {
     private const int MaxLogsPerRequest = 1000;
 
-    // ponytail: no per-attempt cap on events; a student can only flood their own attempt's log. Add a rate limit if that becomes a problem.
     public async Task RecordAsync(
         int attemptId,
         int studentId,
@@ -24,19 +23,20 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
         CancellationToken cancellationToken
     )
     {
-        // Only the server's own AI review records these, so a browser cannot forge one.
-        if (request.EventType == ActivityType.AiFlag)
+        var eventType = request.EventType!.Value;
+        if (!ExaminerActionRules.StudentCanReport(eventType))
         {
-            throw ApiException.BadRequest("AiFlag events are recorded by the server only.");
+            throw ApiException.BadRequest($"'{eventType}' is not a browser event that can be recorded.");
         }
+
         var now = clock.GetUtcNow().UtcDateTime;
-        await db.ExamAttempts.FindInProgressAsync(attemptId, studentId, now, cancellationToken);
+        var attempt = await db.ExamAttempts.FindInProgressAsync(attemptId, studentId, now, cancellationToken);
 
         db.ExamActivityLogs.Add(
             new ExamActivityLog
             {
                 AttemptId = attemptId,
-                EventType = request.EventType!.Value,
+                EventType = eventType,
                 Details = request.Details?.Trim(),
                 WarningShown = request.WarningShown?.Trim(),
                 DurationSeconds = request.DurationSeconds,
@@ -45,6 +45,7 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             }
         );
         await db.SaveChangesAsync(cancellationToken);
+        notifier.AttemptUpdated(attempt.ExaminationId, attemptId);
     }
 
     /// <summary>Most recent first, at most 1000 rows. Filter by exam, student or attempt.</summary>
@@ -86,7 +87,8 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 l.WarningShown,
                 l.DurationSeconds,
                 l.RecordedAtUtc,
-                l.ClientTimeUtc
+                l.ClientTimeUtc,
+                l.Examiner != null ? l.Examiner.FullName : null
             ))
             .ToListAsync(cancellationToken);
     }
@@ -140,7 +142,8 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 Last = g.Max(l => l.RecordedAtUtc),
             })
             .ToListAsync(cancellationToken);
-        // Counted in the database: the clip videos themselves are never loaded here.
+        // Counted in the database: the clip videos themselves are never loaded here. The latest receive time,
+        // not the recorded span, tells whether video is still arriving: it is the server's clock, not the device's.
         var clips = await db
             .CameraClips.Where(c => c.Attempt.ExaminationId == examId)
             .GroupBy(c => c.AttemptId)
@@ -148,9 +151,10 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             {
                 AttemptId = g.Key,
                 Count = g.Count(),
-                Last = g.Max(c => c.RecordedToUtc),
+                Last = g.Max(c => c.ReceivedAtUtc),
             })
             .ToDictionaryAsync(c => c.AttemptId, cancellationToken);
+        var now = clock.GetUtcNow().UtcDateTime;
 
         return students.ConvertAll(student =>
         {
@@ -174,6 +178,7 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 own.Count == 0 ? null : own.Max(e => e.Last),
                 camera?.Count ?? 0,
                 camera?.Last,
+                now,
                 review.Priority,
                 review.Reasons
             );

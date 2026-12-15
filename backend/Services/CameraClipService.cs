@@ -13,7 +13,12 @@ namespace ExamSphere.Api.Services;
 /// examiners list and play the clips of their own exams, admins of every exam. Like the activity
 /// log, the video is evidence for the examiner to review and never changes marks.
 /// </summary>
-public sealed class CameraClipService(AppDbContext db, AttemptFinalizer finalizer, TimeProvider clock)
+public sealed class CameraClipService(
+    AppDbContext db,
+    AttemptFinalizer finalizer,
+    MonitorNotifier notifier,
+    TimeProvider clock
+)
 {
     private const int ReadBufferBytes = 81_920;
 
@@ -39,12 +44,13 @@ public sealed class CameraClipService(AppDbContext db, AttemptFinalizer finalize
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var now = clock.GetUtcNow().UtcDateTime;
         var attempt = await LockAttemptAcceptingClipsAsync(attemptId, studentId, now, cancellationToken);
-        await EnsureWithinAttemptLimitsAsync(attemptId, data.Length, cancellationToken);
+        await EnsureWithinAttemptLimitsAsync(attempt, data.Length, cancellationToken);
 
         var (fromUtc, toUtc) = CameraClipRules.RecordedSpan(
             startedAt.UtcDateTime,
             durationMs,
             attempt.StartedAtUtc,
+            attempt.SubmittedAtUtc ?? attempt.DeadlineUtc,
             now
         );
         var clip = new CameraClip
@@ -60,6 +66,7 @@ public sealed class CameraClipService(AppDbContext db, AttemptFinalizer finalize
         db.CameraClips.Add(clip);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        notifier.AttemptUpdated(attempt.ExaminationId, attemptId);
         return new UploadCameraClipResponse(clip.Id, fromUtc, toUtc, clip.SizeBytes);
     }
 
@@ -124,6 +131,15 @@ public sealed class CameraClipService(AppDbContext db, AttemptFinalizer finalize
         {
             throw ApiException.NotFound($"Attempt {attemptId} was not found.");
         }
+        // RequireCamera cannot change once the exam has attempts (editing the exam is refused then), so no lock.
+        var requiresCamera = await db
+            .Examinations.Where(e => e.Id == attempt.ExaminationId)
+            .Select(e => e.RequireCamera)
+            .FirstAsync(cancellationToken);
+        if (!requiresCamera)
+        {
+            throw ApiException.Conflict("This exam does not record the camera, so camera clips are not accepted.");
+        }
         if (!CameraClipRules.AcceptsClips(attempt.Status, attempt.SubmittedAtUtc, nowUtc))
         {
             throw ApiException.Conflict("This attempt has ended, so camera clips can no longer be uploaded.");
@@ -131,18 +147,26 @@ public sealed class CameraClipService(AppDbContext db, AttemptFinalizer finalize
         return attempt;
     }
 
+    /// <summary>
+    /// A full attempt gets 422, not 409: 409 tells the browser that the attempt has closed, and this one may
+    /// still be running.
+    /// </summary>
     private async Task EnsureWithinAttemptLimitsAsync(
-        int attemptId,
+        ExamAttempt attempt,
         int newClipBytes,
         CancellationToken cancellationToken
     )
     {
-        var saved = db.CameraClips.Where(c => c.AttemptId == attemptId);
+        var saved = db.CameraClips.Where(c => c.AttemptId == attempt.Id);
         var savedCount = await saved.CountAsync(cancellationToken);
         var savedBytes = await saved.SumAsync(c => (long)c.SizeBytes, cancellationToken);
-        if (!CameraClipRules.IsWithinAttemptLimits(savedCount, savedBytes, newClipBytes))
+        var plannedLength = attempt.DeadlineUtc - attempt.StartedAtUtc;
+        if (!CameraClipRules.IsWithinAttemptLimits(plannedLength, savedCount, savedBytes, newClipBytes))
         {
-            throw ApiException.Conflict("The recording limit for this attempt was reached.");
+            throw new ApiException(
+                StatusCodes.Status422UnprocessableEntity,
+                "The recording limit for this attempt was reached."
+            );
         }
     }
 

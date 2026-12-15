@@ -16,11 +16,16 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
     private const int OptionCount = 4;
     private const int MaxOptionLength = 500;
 
+    /// <summary>
+    /// Questions visible to the user, filtered. <paramref name="examinerId"/> keeps one examiner's questions;
+    /// it is applied on top of the visibility rule, so an examiner can never see another examiner's bank.
+    /// </summary>
     public async Task<List<QuestionDto>> ListAsync(
         CurrentUser user,
         int? subjectId,
         Difficulty? difficulty,
         string? search,
+        int? examinerId,
         CancellationToken cancellationToken
     )
     {
@@ -28,6 +33,10 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
         if (subjectId is not null)
         {
             query = query.Where(q => q.SubjectId == subjectId);
+        }
+        if (examinerId is not null)
+        {
+            query = query.Where(q => q.CreatedById == examinerId);
         }
         if (difficulty is not null)
         {
@@ -55,29 +64,10 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
         CancellationToken cancellationToken
     )
     {
-        var options = ValidateOptions(request.Options);
+        EnsureValid(request);
         await EnsureSubjectExistsAsync(request.SubjectId, cancellationToken);
 
-        var question = new Question
-        {
-            SubjectId = request.SubjectId,
-            Text = request.Text.Trim(),
-            Marks = request.Marks,
-            Difficulty = request.Difficulty!.Value,
-            CreatedById = examiner.Id,
-            CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
-            Options = options
-                .Select(
-                    (text, index) =>
-                        new QuestionOption
-                        {
-                            Text = text,
-                            IsCorrect = index == request.CorrectOptionIndex,
-                            DisplayOrder = index + 1,
-                        }
-                )
-                .ToList(),
-        };
+        var question = NewQuestion(request, examiner.Id, clock.GetUtcNow().UtcDateTime);
         db.Questions.Add(question);
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(question.Id, examiner, cancellationToken);
@@ -90,7 +80,7 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
         CancellationToken cancellationToken
     )
     {
-        var options = ValidateOptions(request.Options);
+        EnsureValid(request);
         await EnsureSubjectExistsAsync(request.SubjectId, cancellationToken);
         var question = await FindOwnedAsync(id, examiner, cancellationToken);
 
@@ -110,6 +100,7 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
         question.Text = request.Text.Trim();
         question.Marks = request.Marks;
         question.Difficulty = request.Difficulty!.Value;
+        var options = TrimmedOptions(request.Options);
         // Update options in place so their ids, which saved answers point to, stay the same.
         foreach (var option in question.Options)
         {
@@ -133,6 +124,53 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
         db.Questions.Remove(question);
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// Every content rule of a question: the validation attributes of <see cref="QuestionRequest"/> (which MVC also
+    /// applies to JSON requests) and the option rules. Shared by create, update and the CSV import.
+    /// </summary>
+    /// <returns>The problems found; empty when the question is valid.</returns>
+    public static List<string> FindProblems(QuestionRequest request)
+    {
+        var problems = RequestValidation.Errors(request);
+        var options = TrimmedOptions(request.Options);
+        if (options.Count != OptionCount)
+        {
+            problems.Add($"A question must have exactly {OptionCount} options.");
+        }
+        else if (options.Any(o => o.Length is 0 or > MaxOptionLength))
+        {
+            problems.Add($"Each option must be between 1 and {MaxOptionLength} characters.");
+        }
+        else if (options.Distinct(StringComparer.OrdinalIgnoreCase).Count() != OptionCount)
+        {
+            problems.Add("All four options must be different.");
+        }
+        return problems;
+    }
+
+    /// <summary>A new bank question from a request that passed <see cref="FindProblems"/>, with trimmed texts.</summary>
+    public static Question NewQuestion(QuestionRequest request, int examinerId, DateTime createdAtUtc) =>
+        new()
+        {
+            SubjectId = request.SubjectId,
+            Text = request.Text.Trim(),
+            Marks = request.Marks,
+            Difficulty = request.Difficulty!.Value,
+            CreatedById = examinerId,
+            CreatedAtUtc = createdAtUtc,
+            Options = TrimmedOptions(request.Options)
+                .Select(
+                    (text, index) =>
+                        new QuestionOption
+                        {
+                            Text = text,
+                            IsCorrect = index == request.CorrectOptionIndex,
+                            DisplayOrder = index + 1,
+                        }
+                )
+                .ToList(),
+        };
 
     private IQueryable<Question> VisibleTo(CurrentUser user) =>
         user.Role == UserRole.Admin ? db.Questions : db.Questions.Where(q => q.CreatedById == user.Id);
@@ -159,21 +197,15 @@ public sealed class QuestionService(AppDbContext db, TimeProvider clock)
         }
     }
 
-    private static List<string> ValidateOptions(IReadOnlyList<string> rawOptions)
+    private static void EnsureValid(QuestionRequest request)
     {
-        var options = rawOptions.Select(o => o?.Trim() ?? string.Empty).ToList();
-        if (options.Count != OptionCount)
+        var problems = FindProblems(request);
+        if (problems.Count > 0)
         {
-            throw ApiException.BadRequest($"A question must have exactly {OptionCount} options.");
+            throw ApiException.BadRequest(problems[0]);
         }
-        if (options.Any(o => o.Length is 0 or > MaxOptionLength))
-        {
-            throw ApiException.BadRequest($"Each option must be between 1 and {MaxOptionLength} characters.");
-        }
-        if (options.Distinct(StringComparer.OrdinalIgnoreCase).Count() != OptionCount)
-        {
-            throw ApiException.BadRequest("All four options must be different.");
-        }
-        return options;
     }
+
+    private static List<string> TrimmedOptions(IReadOnlyList<string> options) =>
+        options.Select(o => o?.Trim() ?? string.Empty).ToList();
 }

@@ -19,9 +19,15 @@ public enum AttemptStatus
     InProgress,
     Submitted,
     AutoSubmitted,
+
+    /// <summary>An examiner or admin ended the attempt before its deadline; the answers saved so far were marked.</summary>
+    EndedByExaminer,
 }
 
-/// <summary>Browser activity recorded during an attempt. Review signals only, never proof of cheating.</summary>
+/// <summary>
+/// Entries of an attempt's timeline: browser activity (review signals only, never proof of cheating) and the
+/// examiner's actions, which only the server records.
+/// </summary>
 public enum ActivityType
 {
     TabHidden,
@@ -55,6 +61,12 @@ public enum ActivityType
 
     /// <summary>Face and phone checks could not run on this device, e.g. the detection models failed to load.</summary>
     FaceCheckOff,
+
+    /// <summary>An examiner or admin sent the student a warning; the text is in WarningShown.</summary>
+    ExaminerWarning,
+
+    /// <summary>An examiner or admin ended the student's exam early; the reason is in WarningShown.</summary>
+    ExaminerEndedAttempt,
 
     /// <summary>
     /// The server's AI review flagged a webcam snapshot (a phone, another person, notes...). Recorded only by the

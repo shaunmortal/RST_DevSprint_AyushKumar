@@ -2,18 +2,21 @@ using System.Threading.Channels;
 
 using ExamSphere.Api.Data;
 using ExamSphere.Api.Models;
+using ExamSphere.Api.Services;
 
 namespace ExamSphere.Api.AiProctoring;
 
 /// <summary>
 /// Reviews queued webcam snapshots with the AI classifier, at most MaxConcurrentRequests at a time, and records an
-/// <see cref="ActivityType.AiFlag"/> event when a verdict flags something with medium or high confidence. Running
-/// apart from the upload keeps the exam screen fast and bounds the calls whatever the number of students.
+/// <see cref="ActivityType.AiFlag"/> event when a verdict flags something with medium or high confidence, then
+/// tells the examiner's live monitor. Running apart from the upload keeps the exam screen fast and bounds the calls
+/// whatever the number of students.
 /// </summary>
 public sealed partial class AiSnapshotWorker(
     Channel<SnapshotJob> queue,
     ISnapshotClassifier classifier,
     IServiceScopeFactory scopeFactory,
+    MonitorNotifier notifier,
     AiProctoringOptions options,
     ILogger<AiSnapshotWorker> logger
 ) : BackgroundService
@@ -76,6 +79,8 @@ public sealed partial class AiSnapshotWorker(
             }
         );
         await db.SaveChangesAsync(cancellationToken);
+        // Saved outside any request, so signal the monitor here, throttled like the browser's own events.
+        notifier.AttemptUpdated(job.ExamId, job.AttemptId);
         LogFlagRecorded(logger, job.AttemptId);
     }
 

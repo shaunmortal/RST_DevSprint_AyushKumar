@@ -2,17 +2,13 @@ using System.Threading.Channels;
 
 using Anthropic;
 
-using ExamSphere.Api.Security;
-
 namespace ExamSphere.Api.AiProctoring;
 
 public static class AiProctoringSetup
 {
-    public const string SnapshotRateLimitPolicy = "ai-snapshots";
-
     /// <summary>
-    /// The optional AI webcam review: its settings (checked here, at startup), the snapshot queue, an upload limit
-    /// and, only when it is on, the Anthropic client and the worker that reviews the queue.
+    /// The optional AI webcam review: its settings (checked here, at startup), the snapshot queue and, only when it
+    /// is on, the Anthropic client and the worker that reviews the queue. The upload limit is in RateLimitSetup.
     /// </summary>
     public static IServiceCollection AddExamSphereAiProctoring(
         this IServiceCollection services,
@@ -26,12 +22,6 @@ public static class AiProctoringSetup
             Channel.CreateBounded<SnapshotJob>(new BoundedChannelOptions(options.QueueCapacity) { SingleReader = true })
         );
         services.AddScoped<AiSnapshotService>();
-        services.AddRateLimiter(limiter =>
-            limiter.AddPolicy(
-                SnapshotRateLimitPolicy,
-                context => AuthenticationSetup.PerUserPerMinute(context, options.MaxSnapshotsPerMinute)
-            )
-        );
 
         if (options.Enabled)
         {
