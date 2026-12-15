@@ -101,7 +101,7 @@ Quiz", 30 minutes) and one that **starts tomorrow** ("Mathematics Unit Test"), b
 ## 7. Quality checks (same as CI)
 
 ```bash
-# Backend: build with analyzers (0 warnings), formatting, unit tests
+# Backend: build with analyzers (0 warnings), formatting, unit and integration tests
 cd backend && dotnet build --warnaserror && dotnet format --verify-no-changes
 cd ../tests/ExamSphere.Api.Tests && dotnet test
 cd ../../benchmarks/ExamSphere.LoadTest && dotnet build --warnaserror && dotnet format --verify-no-changes
@@ -109,6 +109,25 @@ cd ../../benchmarks/ExamSphere.LoadTest && dotnet build --warnaserror && dotnet 
 # Frontend: lint, formatting, production build
 cd ../../frontend && npm run lint && npm run format:check && npm run build
 ```
+
+### Integration tests
+
+`tests/ExamSphere.Api.Tests/Integration` runs the real API in memory against PostgreSQL and calls it over HTTP. The
+tests need a PostgreSQL server and a user that can create databases, given in `TEST_DATABASE_CONNECTION_STRING` (the
+database name in it does not matter). Without that variable they are reported as skipped and only the unit tests run.
+
+```bash
+export TEST_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>"
+# or reuse the connection string saved in user secrets (step 4), without printing it:
+export TEST_DATABASE_CONNECTION_STRING="$(cd backend && dotnet user-secrets list | sed -n 's/^DATABASE_CONNECTION_STRING = //p')"
+
+cd tests/ExamSphere.Api.Tests && dotnet test
+```
+
+Each run creates a new database named `examsphere_it_<random>`, applies the migrations, seeds the demo users and drops
+the database when the run ends. Your `examsphere` database is never used. A test clock replaces the server clock, so
+the timed scenarios (an exam open from 10:00 to 11:00) run in seconds; the auto-submit test waits for one tick of the
+5-second background service. CI runs the same tests against a `postgres:18` service container.
 
 ## 8. Postman
 
@@ -145,4 +164,6 @@ are in [BENCHMARKS.md](BENCHMARKS.md).
 | `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute, or raise `RateLimits__LoginPerMinute`.                 |
 | Logged out right after a user was deactivated or changed role | Expected: tokens are re-checked against the database on every request.                                            |
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |
+| Integration tests are reported as skipped                     | Set `TEST_DATABASE_CONNECTION_STRING` (step 7, Integration tests).                                                |
+| An `examsphere_it_...` database was left behind               | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                |
 | A user reports an error                                       | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.      |

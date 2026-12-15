@@ -43,7 +43,7 @@ flowchart LR
 | Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
 | Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
 | Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform, one structured log line per request.      |
-| Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests for the pure rules (scoring, scheduling, `.env` parsing).                              |
+| Tests         | `tests/ExamSphere.Api.Tests` | xUnit unit tests for the pure rules, and integration tests that run the API against PostgreSQL.    |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
 **asynchronous** and receives the request's `CancellationToken`.
@@ -166,6 +166,17 @@ this can stop a determined student with a second device; it raises the effort an
 - A question used in an exam cannot be deleted or change its marks; once students attempted an exam with it, it cannot be edited.
 - An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
 
+### 8. Tested against a real database
+
+Besides the unit tests for the pure rules, `tests/ExamSphere.Api.Tests/Integration` runs the real API in memory
+(`WebApplicationFactory<Program>`) and calls it over HTTP like the frontend does. Each test run creates its own
+PostgreSQL database (`examsphere_it_<random>`); the migrations build it, the demo users are seeded, and it is dropped
+at the end. PostgreSQL is used instead of an in-memory provider because the rules depend on it: row locks, the `xmin`
+row version, unique indexes and `timestamptz`. The server's `TimeProvider` is replaced by a clock the tests set, so a
+10:00-11:00 exam runs in seconds. Only `GetUtcNow` is replaced, so the auto-submit timer still ticks in real time, and
+tokens are still issued on the real clock because JwtBearer checks their lifetime against it. Each test creates its
+own subject, questions and exam through the API, and the tests run one at a time because they share the clock.
+
 ## Design patterns used
 
 | Pattern                          | Where                                                                                    |
@@ -178,7 +189,7 @@ this can stop a determined student with a second device; it raises the effort an
 | Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                          |
 | Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                             |
 | Pure functions for rules         | `Scoring`, `ExamSchedule` (no database, unit tested)                                     |
-| Injected clock                   | `TimeProvider` so time-based logic is testable                                           |
+| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                       |
 | React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`                                     |
 
 ## Security measures

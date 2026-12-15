@@ -53,7 +53,7 @@ and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to bot
 | Authentication | JWT bearer tokens, PBKDF2 password hashing (`PasswordHasher`), role-based authorization       |
 | Frontend       | React 19, React Router, Vite, plain CSS design system                                         |
 | API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                      |
-| Testing        | xUnit unit tests                                                                              |
+| Testing        | xUnit unit tests and API integration tests against PostgreSQL (`WebApplicationFactory`)       |
 | Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI |
 
 ## 4. Installation
@@ -270,7 +270,7 @@ Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHI
 │   ├── Security/                 JWT, roles, current user
 │   ├── Diagnostics/              Health checks, request log
 │   └── Errors/                   Central exception handling
-├── tests/ExamSphere.Api.Tests/   xUnit tests
+├── tests/ExamSphere.Api.Tests/   xUnit unit tests, and API integration tests in Integration/
 ├── benchmarks/ExamSphere.LoadTest/  Load test: a whole class takes an exam at once
 ├── frontend/                     React + Vite app
 │   └── src/                      api, auth, components, hooks, pages, utils
@@ -300,9 +300,31 @@ with 500 students. Machine, exact commands, all tables and what would change in 
 The CI workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these checks, and every merge was also
 checked locally with the same commands:
 
-- Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test`; the
-  load test is built and format-checked the same way (not run)
+- Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test` (unit
+  and integration tests, with a PostgreSQL service container); the load test is built and format-checked the same
+  way (not run)
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `vite build`
+
+`dotnet test` runs **78 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
+camera clip rules, rate limits, security headers, request logging, `.env` parsing) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). The
+integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
+clock in place of the server clock, on an exam open from 10:00 to 11:00:
+
+| Area           | What the integration tests check                                                               |
+| -------------- | ---------------------------------------------------------------------------------------------- |
+| Authentication | Wrong password or no token → 401; a student on examiner and admin endpoints → 403              |
+| Exam window    | Starting at 09:59:59 or at 11:00 → 403; starting at 10:05 with 30 minutes → deadline 10:35     |
+| Late joiner    | Exam 10:00-11:00 with 60 minutes, joined at 10:40 → deadline 11:00, not 11:40                  |
+| Deadline       | A save at the deadline → 409 and not scored; answers saved before it are scored by auto-submit |
+| Submit         | Two submits at the same moment → one 200, one 409, one result                                  |
+| One attempt    | Starting again after submitting → 409; the exam still has one result                           |
+| Marking rules  | Wrong-answer and unanswered penalties are taken off; the total never goes below 0              |
+| Student access | Another student's attempt → 404; no correct answers in the attempt payload                     |
+| Examiners      | Another examiner's exam is not listed; opening it or its results → 404                         |
+| Results        | A student sees their result only after the examiner publishes results                          |
+
+The integration tests are skipped when `TEST_DATABASE_CONNECTION_STRING` is not set; see
+[How to Run](docs/HOW-TO-RUN.md#integration-tests).
 
 Development used feature branches (`feature/auth`, `feature/question-bank`, `feature/exams`, `feature/exam-attempts`,
 `feature/monitoring-dashboard`, `feature/frontend`, `feature/exam-integrity`) merged through pull requests.
@@ -317,6 +339,6 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
 - Scalability: run the auto-submit worker as a separate service (or use PostgreSQL `SKIP LOCKED` batches across
   several API instances), cache dashboards, add pagination to all list endpoints, and move activity logs to a
   time-partitioned table.
-- Docker Compose for one-command setup, integration tests with Testcontainers, and end-to-end tests with Playwright.
+- Docker Compose for one-command setup, and end-to-end tests with Playwright.
 - Webcam clips: move the videos from PostgreSQL to object storage (S3 or Azure Blob) with a retention policy. They
   are kept in the database for the hackathon so that one backup covers everything; a student-hour is about 54 MB.
