@@ -178,6 +178,11 @@ this can stop a determined student with a second device; it raises the effort an
 - Passwords hashed with PBKDF2 (`PasswordHasher<User>`); hashes are never returned by the API.
 - Same error message for unknown email and wrong password; login rate limit.
 - JWT secret is read from the environment and must be at least 32 characters; the app refuses to start otherwise.
+- The React app keeps the JWT in `sessionStorage`, not `localStorage`: it is dropped when the tab is closed instead of
+  staying on a shared computer for 8 hours, and each tab signs in on its own, so an admin and a student can be shown
+  side by side. Like any browser storage it is readable by the page's own scripts, so XSS is stopped at the source:
+  React escapes all output and the app never injects raw HTML. Unsent answers stay in `localStorage` on purpose, so
+  they survive a browser crash.
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
