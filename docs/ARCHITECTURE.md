@@ -253,6 +253,8 @@ events, and are sent when the connection returns.
 - Question options are updated **in place**, so saved answers keep pointing to the same option ids.
 - A question used in an exam cannot be deleted or change its marks or subject; once students attempted an exam with it, it cannot be edited.
 - An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
+- A student group only helps to pick students: the exam stores the students themselves, so a later change of the group
+  never changes who can take an exam.
 
 ### 9. Tested against a real database
 
@@ -390,7 +392,7 @@ Camera exams open with a system check, like a computer-based test centre, before
   React escapes all output and the app never injects raw HTML. Unsent answers stay in `localStorage` on purpose, so
   they survive a browser crash.
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
-- EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
+- EF Core parameterizes every query (the few raw SQL row locks use interpolated parameters, not string concatenation).
 - CORS allows only the configured frontend origin.
 - The optional `ANTHROPIC_API_KEY` is read from the environment like the other secrets and never logged. Webcam
   snapshots for the AI review are never stored, and text inside a snapshot is never treated as an instruction.

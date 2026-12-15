@@ -223,6 +223,32 @@ Rules: name 2-120 characters, valid email (unique, `409` if taken), password 8-1
 `PUT /users/{id}` takes `{ fullName, email, role, newPassword? }`; a new password ends the user's current sessions. `PATCH /users/{id}/status` takes `{ "isActive": false }`.
 An admin cannot deactivate their own account or remove their own admin role (`400`).
 
+## Student groups
+
+A named list of students, such as a class, used to pick the students of an exam in one step.
+
+| Method | Path                   | Role            | Description                                  |
+| ------ | ---------------------- | --------------- | -------------------------------------------- |
+| GET    | `/student-groups`      | Admin, Examiner | All groups by name                           |
+| POST   | `/student-groups`      | Admin           | Create `{ name, studentIds }` (`201`)        |
+| PUT    | `/student-groups/{id}` | Admin           | Replace the name and the members             |
+| DELETE | `/student-groups/{id}` | Admin           | Delete (`204`); its students are not touched |
+
+Response item: `{ "id": 1, "name": "BCA Semester 5", "studentIds": [3, 4] }`.
+
+- `name`: 2-80 characters after trimming, unique in any letter case (`409` for `bca semester 5` when `BCA Semester 5`
+  exists).
+- `studentIds`: required, may be empty, at most 500 ids; an id sent twice counts as one member. Every new member must be
+  an active student (`400` otherwise).
+- The responses list **active** students only. A member whose account was deactivated stays in the group, also when a
+  `PUT` leaves them out, because the sender could not see them; they are listed again once the account is active.
+- Two `PUT` requests for one group at the same time run one after the other, and the later one decides the name and the
+  members. They are never mixed.
+
+**An exam keeps its own list of students.** Adding a group to an exam adds the students who are in the group at that
+moment: the web app ticks them and sends their ids as the exam's `studentIds`. Changing or deleting the group later does
+not change any exam, so the exam endpoints know nothing about groups.
+
 ## Subjects (Admin, Examiner)
 
 | Method | Path             | Role            | Description                                     |
@@ -403,6 +429,8 @@ window; at least one and at most 200 questions, no duplicates, all from the owne
 marks ≤ total marks (total is calculated from the questions); at most 500 students can be assigned, and each new one must be
 active (also with `PUT /exams/{id}/students`; a student already assigned stays even if deactivated since); publishing needs at least one student and an end time that has not passed. After the first attempt the exam cannot be
 edited, unpublished or deleted, and a started student cannot be removed (`409`).
+
+`studentIds` names students, never groups: to assign a [student group](#student-groups), send the ids of its members.
 
 `examinerId`: the examiner who owns the exam; its questions must come from that examiner's bank. **Required when an
 admin creates an exam** and must be an active examiner (`400` otherwise). Examiners leave it out (they always own the

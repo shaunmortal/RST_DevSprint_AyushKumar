@@ -7,6 +7,7 @@ import { ErrorAlert } from "../../components/ui.jsx";
 import { useApi } from "../../hooks/useApi.js";
 import { TIME_ZONE } from "../../utils/timeZone.js";
 import { withQuery } from "../admin/helpers.js";
+import AddStudentGroup from "./AddStudentGroup.jsx";
 import { emptyExamValues, examValuesFrom, toExamRequest, validateExam } from "./examForm.js";
 import QuestionPicker from "./QuestionPicker.jsx";
 import StudentChecklist from "./StudentChecklist.jsx";
@@ -137,7 +138,7 @@ export default function ExamForm({ exam, subjects, students, examiners }) {
 
   const submitLabel = examId ? "Save changes" : "Create exam";
   return (
-    <form className="form exam-form" onSubmit={handleSubmit} noValidate>
+    <form className="form" onSubmit={handleSubmit} noValidate>
       <ErrorAlert error={error} />
 
       <section className="card form">
@@ -352,6 +353,10 @@ export default function ExamForm({ exam, subjects, students, examiners }) {
           <legend className="field-label">
             Assigned students ({values.studentIds.length} selected)
           </legend>
+          <AddStudentGroup
+            selectedIds={values.studentIds}
+            onChange={(ids) => setField("studentIds", ids)}
+          />
           <StudentChecklist
             students={students}
             selectedIds={values.studentIds}

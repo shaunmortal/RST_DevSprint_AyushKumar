@@ -108,7 +108,8 @@ Open `http://localhost:5173` and log in with a demo account:
 
 These are demo-only accounts created by `backend/Data/DbSeeder.cs` for local development.
 
-Demo data: subjects _Computer Science_ and _Mathematics_, 15 questions and four exams, all assigned to both students:
+Demo data: the student group _BCA Semester 5_ with both students, subjects _Computer Science_ and _Mathematics_, 15
+questions and four exams, all assigned to both students:
 
 | Exam                      | State                                   | What it shows                                                                                                                         |
 | ------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
