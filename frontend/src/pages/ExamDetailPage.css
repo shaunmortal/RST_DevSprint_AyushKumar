@@ -1,0 +1,27 @@
+/* Exam detail page: status badges under the title and the overview lists. */
+
+.exam-badges {
+  margin: -0.75rem 0 1.25rem;
+}
+
+.question-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.pre-line {
+  white-space: pre-line;
+  margin: 0.5rem 0 0;
+}

@@ -1,0 +1,41 @@
+// Display labels and small helpers shared by the exam, results and activity pages.
+
+export const EVENT_LABELS = {
+  TabHidden: "Tab switch",
+  WindowBlur: "Focus lost",
+  FullscreenExit: "Fullscreen exit",
+  Copy: "Copy",
+  Cut: "Cut",
+  Paste: "Paste",
+  ContextMenu: "Right-click menu",
+};
+
+/** Event types counted together in the monitor columns and summary tiles. */
+export const EVENT_GROUPS = [
+  { key: "tab", label: "Tab switches", types: ["TabHidden"] },
+  { key: "blur", label: "Focus lost", types: ["WindowBlur"] },
+  { key: "fullscreen", label: "Fullscreen exits", types: ["FullscreenExit"] },
+  { key: "clipboard", label: "Copy / cut / paste", types: ["Copy", "Cut", "Paste"] },
+  { key: "menu", label: "Right-click", types: ["ContextMenu"] },
+];
+
+export const ATTEMPT_TONES = { InProgress: "info", Submitted: "success", AutoSubmitted: "warning" };
+
+export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "danger" };
+
+export const REVIEW_NOTE =
+  "Browser monitoring is best-effort. These events are review signals only: they never change marks and do not prove cheating.";
+
+/** { TabHidden: 2, Copy: 1, ... } from a list of activity logs. */
+export function countByType(logs) {
+  const counts = {};
+  for (const log of logs) {
+    counts[log.eventType] = (counts[log.eventType] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** Sum of the counts of every event type in the group. */
+export function groupTotal(counts, group) {
+  return group.types.reduce((sum, type) => sum + (counts[type] ?? 0), 0);
+}

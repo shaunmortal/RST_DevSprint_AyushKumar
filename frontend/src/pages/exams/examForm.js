@@ -1,0 +1,115 @@
+// Exam form values, validation (same rules as the API's ExamService) and the request body.
+
+import { fromLocalInputValue, toLocalInputValue } from "../../utils/format.js";
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const MAX_TITLE_LENGTH = 200;
+const MAX_DESCRIPTION_LENGTH = 2000;
+const MAX_DURATION_MINUTES = 1440;
+
+/** A new exam starts in about an hour and stays open for two hours. */
+export function emptyExamValues(now = Date.now()) {
+  const start = Math.ceil((now + HOUR_MS) / MINUTE_MS) * MINUTE_MS;
+  return {
+    title: "",
+    description: "",
+    subjectId: "",
+    startAt: toLocalInputValue(new Date(start).toISOString()),
+    endAt: toLocalInputValue(new Date(start + 2 * HOUR_MS).toISOString()),
+    durationMinutes: "30",
+    passingMarks: "",
+    questionIds: [],
+    studentIds: [],
+    isPublished: false,
+  };
+}
+
+/** Form values from an ExamDetailDto. Students who are no longer active cannot stay assigned. */
+export function examValuesFrom(detail, activeStudents) {
+  const activeIds = new Set(activeStudents.map((student) => student.id));
+  return {
+    title: detail.exam.title,
+    description: detail.description ?? "",
+    subjectId: String(detail.subjectId),
+    startAt: toLocalInputValue(detail.exam.startAtUtc),
+    endAt: toLocalInputValue(detail.exam.endAtUtc),
+    durationMinutes:
+      detail.exam.durationMinutes === null ? "" : String(detail.exam.durationMinutes),
+    passingMarks: String(detail.exam.passingMarks),
+    questionIds: detail.questions.map((question) => question.questionId),
+    studentIds: detail.students.map((student) => student.id).filter((id) => activeIds.has(id)),
+    isPublished: detail.exam.isPublished,
+  };
+}
+
+function isWholeNumber(value) {
+  return value.trim() !== "" && Number.isInteger(Number(value));
+}
+
+/** Returns { field: message } for every invalid field; empty when the form can be sent. */
+export function validateExam(values, totalMarks, now) {
+  const errors = {};
+  const title = values.title.trim();
+  if (title.length < 3 || title.length > MAX_TITLE_LENGTH) {
+    errors.title = "Title must be 3 to 200 characters.";
+  }
+  if (values.description.length > MAX_DESCRIPTION_LENGTH) {
+    errors.description = "Instructions can be at most 2000 characters.";
+  }
+  if (!values.subjectId) {
+    errors.subjectId = "Choose a subject.";
+  }
+
+  // datetime-local values have no offset, so they are parsed as local time.
+  const start = Date.parse(values.startAt);
+  const end = Date.parse(values.endAt);
+  if (Number.isNaN(start)) {
+    errors.startAt = "Choose a start date and time.";
+  }
+  if (Number.isNaN(end)) {
+    errors.endAt = "Choose an end date and time.";
+  } else if (end <= start) {
+    errors.endAt = "The end time must be after the start time.";
+  } else if (end <= now) {
+    errors.endAt = "The end time must be in the future.";
+  }
+
+  if (values.durationMinutes.trim() !== "") {
+    const minutes = Number(values.durationMinutes);
+    if (!isWholeNumber(values.durationMinutes) || minutes < 1 || minutes > MAX_DURATION_MINUTES) {
+      errors.durationMinutes = "Duration must be a whole number from 1 to 1440 minutes.";
+    } else if (minutes > (end - start) / MINUTE_MS) {
+      errors.durationMinutes = "The duration cannot be longer than the time between start and end.";
+    }
+  }
+
+  if (values.questionIds.length === 0) {
+    errors.questionIds = "Select at least one question.";
+  }
+  if (!isWholeNumber(values.passingMarks) || Number(values.passingMarks) < 0) {
+    errors.passingMarks = "Passing marks must be a whole number (0 or more).";
+  } else if (Number(values.passingMarks) > totalMarks) {
+    errors.passingMarks = `Passing marks cannot be more than the total marks (${totalMarks}).`;
+  }
+  if (values.isPublished && values.studentIds.length === 0) {
+    errors.studentIds = "Assign at least one student before publishing.";
+  }
+  return errors;
+}
+
+/** Body for POST /api/exams and PUT /api/exams/{id} (ExamRequest). Times are sent in UTC. */
+export function toExamRequest(values) {
+  return {
+    title: values.title.trim(),
+    description: values.description.trim() || null,
+    subjectId: Number(values.subjectId),
+    questionIds: values.questionIds,
+    passingMarks: Number(values.passingMarks),
+    startAt: fromLocalInputValue(values.startAt),
+    endAt: fromLocalInputValue(values.endAt),
+    durationMinutes: values.durationMinutes.trim() === "" ? null : Number(values.durationMinutes),
+    studentIds: values.studentIds,
+    isPublished: values.isPublished,
+  };
+}

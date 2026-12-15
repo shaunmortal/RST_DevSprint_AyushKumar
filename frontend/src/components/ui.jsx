@@ -1,0 +1,96 @@
+import { useEffect, useId, useRef } from "react";
+
+// Small shared building blocks used by every page.
+
+export function PageHeader({ title, subtitle, children }) {
+  return (
+    <div className="page-header">
+      <div>
+        <h1>{title}</h1>
+        {subtitle && <p className="muted">{subtitle}</p>}
+      </div>
+      {children && <div className="actions">{children}</div>}
+    </div>
+  );
+}
+
+export function Loading({ label = "Loading..." }) {
+  return (
+    <output className="loading">
+      <span className="spinner" aria-hidden="true" />
+      {label}
+    </output>
+  );
+}
+
+/** Shows an ApiError (or any Error / string). Renders nothing when there is no error. */
+export function ErrorAlert({ error }) {
+  if (!error) {
+    return null;
+  }
+  return (
+    <div className="alert alert-error" role="alert">
+      {typeof error === "string" ? error : error.message}
+    </div>
+  );
+}
+
+export function EmptyState({ title, children }) {
+  return (
+    <div className="empty">
+      <strong>{title}</strong>
+      {children && <div className="muted">{children}</div>}
+    </div>
+  );
+}
+
+const BADGE_TONES = {
+  Active: "success",
+  InProgress: "info",
+  Submitted: "success",
+  AutoSubmitted: "warning",
+  Upcoming: "info",
+  Completed: "muted",
+  Published: "success",
+  Draft: "muted",
+  Passed: "success",
+  Failed: "danger",
+  Admin: "danger",
+  Examiner: "info",
+  Student: "muted",
+};
+
+/** Coloured label; the tone is picked from the text unless given. */
+export function Badge({ children, tone }) {
+  return (
+    <span className={`badge badge-${tone ?? BADGE_TONES[children] ?? "muted"}`}>{children}</span>
+  );
+}
+
+/** Accessible modal built on the native <dialog> element (focus handling and Esc for free). */
+export function Modal({ open, title, onClose, children, footer }) {
+  const dialogRef = useRef(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  return (
+    <dialog ref={dialogRef} className="modal" onClose={onClose} aria-labelledby={titleId}>
+      <div className="modal-header">
+        <h2 id={titleId}>{title}</h2>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">
+          ✕
+        </button>
+      </div>
+      <div className="modal-body">{children}</div>
+      {footer && <div className="modal-footer">{footer}</div>}
+    </dialog>
+  );
+}

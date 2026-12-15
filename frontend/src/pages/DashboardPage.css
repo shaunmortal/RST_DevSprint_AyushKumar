@@ -1,0 +1,15 @@
+.dashboard-section {
+  margin-bottom: 1.75rem;
+}
+
+.dashboard-section > h2 {
+  margin-bottom: 0.75rem;
+}
+
+.dashboard-section > p {
+  margin: -0.4rem 0 0.75rem;
+}
+
+.dashboard-section .stats {
+  margin-bottom: 0;
+}
