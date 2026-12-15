@@ -378,8 +378,8 @@ Examiners manage their own exams; admins can see and manage all exams, and creat
 
 Rules (`400` with a clear message): end after start and in the future; duration 1-1440 minutes and not longer than the
 window; at least one and at most 200 questions, no duplicates, all from the owner's bank and the exam's subject; passing
-marks ≤ total marks (total is calculated from the questions); at most 500 students, all active, can be assigned (also
-with `PUT /exams/{id}/students`); publishing needs at least one student. After the first attempt the exam cannot be
+marks ≤ total marks (total is calculated from the questions); at most 500 students can be assigned, and each new one must be
+active (also with `PUT /exams/{id}/students`; a student already assigned stays even if deactivated since); publishing needs at least one student. After the first attempt the exam cannot be
 edited, unpublished or deleted, and a started student cannot be removed (`409`).
 
 `examinerId`: the examiner who owns the exam; its questions must come from that examiner's bank. **Required when an

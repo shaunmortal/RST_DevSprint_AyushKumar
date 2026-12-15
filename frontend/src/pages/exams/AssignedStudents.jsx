@@ -20,14 +20,14 @@ export default function AssignedStudents({ detail, onChanged }) {
   }
 
   async function save() {
-    // Only active students can be assigned, so ids missing from the active list are dropped.
-    const activeIds = new Set(students.data.map((student) => student.id));
+    // Only active students can be added; students already assigned stay even if deactivated since.
+    const keptIds = new Set([...students.data, ...detail.students].map((student) => student.id));
     setSaving(true);
     setError(null);
     try {
       await api(`/exams/${detail.exam.id}/students`, {
         method: "PUT",
-        body: { studentIds: selection.filter((id) => activeIds.has(id)) },
+        body: { studentIds: selection.filter((id) => keptIds.has(id)) },
       });
       setOpen(false);
       onChanged();

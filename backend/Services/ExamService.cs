@@ -330,11 +330,13 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
     )
     {
         var wantedIds = studentIds.Distinct().ToList();
+        // Only new students must be active; one already assigned may have been deactivated since starting.
+        var addedIds = wantedIds.Except(exam.Assignments.Select(a => a.StudentId)).ToList();
         var validCount = await db.Users.CountAsync(
-            u => wantedIds.Contains(u.Id) && u.Role == UserRole.Student && u.IsActive,
+            u => addedIds.Contains(u.Id) && u.Role == UserRole.Student && u.IsActive,
             cancellationToken
         );
-        if (validCount != wantedIds.Count)
+        if (validCount != addedIds.Count)
         {
             throw ApiException.BadRequest("Only active students can be assigned to an exam.");
         }
@@ -355,8 +357,7 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         }
 
         exam.Assignments.RemoveAll(a => removedIds.Contains(a.StudentId));
-        var existingIds = exam.Assignments.ConvertAll(a => a.StudentId);
-        foreach (var studentId in wantedIds.Except(existingIds))
+        foreach (var studentId in addedIds)
         {
             exam.Assignments.Add(new ExamAssignment { StudentId = studentId, AssignedAtUtc = Now });
         }
