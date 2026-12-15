@@ -228,29 +228,62 @@ optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations
 
 ## How the key rules are enforced
 
-| Requirement                                               | Implementation                                                                                                                                                                     |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Role-based access on the backend                          | `[Authorize(Roles = ...)]` on every controller + ownership checks in services (`ExamAccess.VisibleTo`, `QuestionService`, `AttemptService`)                                        |
-| Not available before start, cannot start after end        | `AttemptService.StartOrResumeAsync` with `ExamSchedule.StatusAt` on the server clock                                                                                               |
-| Duration = earliest of (start + duration) and exam end    | `ExamSchedule.AttemptDeadline`, stored on the attempt; unit tested in `tests/ExamSphere.Api.Tests/ExamScheduleTests.cs`                                                            |
-| Auto-finalize at the deadline, even if the browser closed | `backend/Services/AutoSubmitService.cs` (background service, every 5 s) + finalize-on-request after the deadline                                                                   |
-| Server time is authoritative                              | Deadlines and event times use `TimeProvider` on the server; the React countdown is corrected with `serverNowUtc`, cannot gain time from a changed device clock and is display only |
-| An edit cannot change a running attempt's window          | Exam row lock: edits take `FOR UPDATE`, starts take `FOR SHARE` (`ExamService.EnsureNoAttemptsAsync`, `AttemptService.StartOrResumeAsync`)                                         |
-| UTC storage, display in the configured time zone          | `timestamptz` columns in UTC; `frontend/src/utils/timeZone.js` shows and reads times in `REACT_APP_TIME_ZONE` (e.g. `Asia/Kolkata`), or the browser's zone if unset                |
-| Save/update answers, state kept after refresh             | `PUT /student/attempts/{id}/answers` (upsert) + local backup and re-sync on the exam page; the start endpoint resumes the attempt                                                  |
-| Network interruption                                      | `ConnectionBanner.jsx`: offline time, answers waiting on the device, leave-page warning; answers sent on reconnect; the timer never pauses                                         |
-| No duplicate submissions or results                       | Row lock (`AttemptFinalizer.LockAsync`), `xmin` concurrency token, unique indexes on attempts and results                                                                          |
-| Automatic evaluation                                      | `backend/Services/Scoring.cs` (marks, percentage, pass/fail); unit tested in `ScoringTests.cs`                                                                                     |
-| Configured marking rules (default: zero marks)            | Per exam `WrongAnswerPenalty` and `UnansweredPenalty` (default 0) applied by `Scoring.Evaluate`; the total never goes below 0                                                      |
-| Results visibility                                        | `ResultService`: students see published results only, examiners their exams, admins all                                                                                            |
-| Browser activity monitoring                               | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                                                              |
-| Paper lock, compulsory full screen (extra)                | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                              |
-| Webcam recording (extra, per exam)                        | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips → `POST /student/attempts/{id}/camera-clips`; examiners watch them in the live monitor                           |
-| Watermark, tamper guard, no printing (extra)              | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                         |
-| Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                                                       |
-| Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                                                           |
+Pages refer to the problem statement PDF; — marks additions beyond it.
+
+| Requirement                                                         | Problem statement     | Implementation                                                                                                                                                                     |
+| ------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Role-based access on the backend                                    | p. 3, p. 6            | `[Authorize(Roles = ...)]` on every controller + ownership checks in services (`ExamAccess.VisibleTo`, `QuestionService`, `AttemptService`)                                        |
+| Not available before start, opens by itself, cannot start after end | p. 4 rules 1–3, p. 13 | `AttemptService.StartOrResumeAsync` with `ExamSchedule.StatusAt` on the server clock                                                                                               |
+| Duration = earliest of (start + duration) and exam end              | p. 4 rule 5           | `ExamSchedule.AttemptDeadline`, stored on the attempt; unit tested in `tests/ExamSphere.Api.Tests/ExamScheduleTests.cs`                                                            |
+| Auto-finalize at the deadline, even if the browser closed           | p. 4 rule 4, p. 13    | `backend/Services/AutoSubmitService.cs` (background service, every 5 s) + finalize-on-request after the deadline                                                                   |
+| Server time is authoritative                                        | p. 4 rule 6, p. 13    | Deadlines and event times use `TimeProvider` on the server; the React countdown is corrected with `serverNowUtc`, cannot gain time from a changed device clock and is display only |
+| An edit cannot change a running attempt's window                    | —                     | Exam row lock: edits take `FOR UPDATE`, starts take `FOR SHARE` (`ExamService.EnsureNoAttemptsAsync`, `AttemptService.StartOrResumeAsync`)                                         |
+| UTC storage, display in the configured time zone                    | p. 4 rule 7           | `timestamptz` columns in UTC; `frontend/src/utils/timeZone.js` shows and reads times in `REACT_APP_TIME_ZONE` (e.g. `Asia/Kolkata`), or the browser's zone if unset                |
+| Save/update answers, state kept after refresh                       | p. 5                  | `PUT /student/attempts/{id}/answers` (upsert) + local backup and re-sync on the exam page; the start endpoint resumes the attempt                                                  |
+| Network interruption                                                | p. 5                  | `ConnectionBanner.jsx`: offline time, answers waiting on the device, leave-page warning; answers sent on reconnect; the timer never pauses                                         |
+| No duplicate submissions or results                                 | p. 5                  | Row lock (`AttemptFinalizer.LockAsync`), `xmin` concurrency token, unique indexes on attempts and results                                                                          |
+| Automatic evaluation                                                | p. 5                  | `backend/Services/Scoring.cs` (marks, percentage, pass/fail); unit tested in `ScoringTests.cs`                                                                                     |
+| Configured marking rules (default: zero marks)                      | p. 5                  | Per exam `WrongAnswerPenalty` and `UnansweredPenalty` (default 0) applied by `Scoring.Evaluate`; the total never goes below 0                                                      |
+| Results visibility                                                  | p. 5                  | `ResultService`: students see published results only, examiners their exams, admins all                                                                                            |
+| Browser activity monitoring                                         | p. 3, p. 5            | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                                                              |
+| Paper lock, compulsory full screen (extra)                          | —                     | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                              |
+| Webcam recording (extra, per exam)                                  | —                     | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips → `POST /student/attempts/{id}/camera-clips`; examiners watch them in the live monitor                           |
+| Watermark, tamper guard, no printing (extra)                        | —                     | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                         |
+| Centralized errors and validation                                   | p. 6, p. 12           | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                                                       |
+| Passwords and secrets                                               | p. 3, p. 12           | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                                                           |
 
 Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+### Problem statement coverage
+
+- [x] **Feature 1, authentication and users** (p. 3): `AuthController` + `TokenService` (JWT), `UsersController` +
+      `UserService` (create, update, deactivate, PBKDF2 hashes); `UsersPage.jsx`
+- [x] **Feature 2, subjects and question bank** (p. 4): `SubjectsController`, `QuestionsController` + `QuestionService`
+      (4-option MCQ, marks, difficulty); students only get `AttemptOptionDto`, which has no correct answer
+- [x] **Feature 3, exam creation and scheduling** (p. 4): `ExamsController` + `ExamService` (questions, marks, window,
+      optional duration, students, publish) and rules 1–7 in the table above; `ExamFormPage.jsx`
+- [x] **Feature 4, student exam interface** (p. 5): `StudentController` + `AttemptService`; `TakeExamPage.jsx` and
+      `pages/student/` (navigation, answered status, server countdown, confirmed submit, resume after a refresh or a
+      lost connection)
+- [x] **Feature 5, evaluation and results** (p. 5): `Scoring`, `AttemptFinalizer` (one result per attempt),
+      `ResultService` + `ResultsController`; `ResultsPage.jsx`, `MyResultsPage.jsx`
+- [x] **Feature 6, browser activity monitoring** (p. 5): `useExamMonitor.js` → `POST /student/attempts/{id}/activity`
+      → `MonitoringService` (event, time, student, exam, attempt, warning shown); `ActivityLogsPage.jsx`
+- [x] **Feature 7, dashboard** (p. 6): `GET /dashboard` → `DashboardService` (examiners see only their own exams);
+      `DashboardPage.jsx`
+- [x] **Expected deliverables** (p. 12)
+  - [x] Source code (1, 2): this repository (`backend/`, `frontend/`, `tests/`)
+  - [x] Database schema and EF Core migrations (3): [section 7](#7-database-schema),
+        [`docs/ER-DIAGRAM.md`](docs/ER-DIAGRAM.md), [`backend/Migrations`](backend/Migrations)
+  - [x] README with prerequisites, configuration and setup (4): [section 4](#4-installation),
+        [`docs/HOW-TO-RUN.md`](docs/HOW-TO-RUN.md)
+  - [x] Postman collection (5, p. 7): [`docs/postman`](docs/postman/ExamSphere.postman_collection.json), every endpoint
+        group and the required negative cases
+  - [x] Swagger / OpenAPI (6): `/swagger` in Development, [`docs/API-DOCUMENTATION.md`](docs/API-DOCUMENTATION.md)
+  - [x] Working application (7): [section 4](#4-installation), [section 6](#6-screenshots)
+  - [x] Demo credentials (8): [section 2](#2-demo-credentials)
+  - [x] Architecture and decisions (9): [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+  - [x] No real passwords or secrets committed: only `.env.example` templates
 
 ## Project structure
 
