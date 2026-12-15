@@ -503,11 +503,11 @@ checked locally with the same commands:
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face, pose and voice check rules, question palette, review
   mark backup, time zone conversion), `vite build`
 
-`dotnet test` runs **310 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines, camera
+`dotnet test` runs **314 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines, camera
 clip and identity photo rules, review priority, activity event validation, enum names in requests, examiner warnings and
 early ends, live monitor signal throttling, answer items and per-student shuffling, CSV reading, writing and question
 import, rate limits, security headers, request logging, `.env` parsing, and the AI webcam review's settings, snapshot
-checks, Claude answers, flags and worker) and **21 integration tests** (`tests/ExamSphere.Api.Tests/Integration`).
+checks, Claude answers, flags and worker) and **28 integration tests** (`tests/ExamSphere.Api.Tests/Integration`).
 `npm test` in `frontend/` runs **57 tests** for the face, head pose and voice check rules, the question palette states,
 the offline backup of review marks and the time zone conversion.
 
