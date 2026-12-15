@@ -1,12 +1,12 @@
 import { useState } from "react";
 
-import { api } from "../api/client.js";
+import { api, withQuery } from "../api/client.js";
 import { useAuth } from "../auth/authContext.js";
 import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { formatDateTime } from "../utils/format.js";
 import { UserFormModal } from "./admin/UserFormModal.jsx";
-import { useAction, withQuery } from "./admin/helpers.js";
+import { useAction } from "./admin/helpers.js";
 
 const ROLE_FILTERS = [
   ["", "All roles"],

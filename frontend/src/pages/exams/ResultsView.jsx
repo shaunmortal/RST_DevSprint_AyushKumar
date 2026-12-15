@@ -1,9 +1,9 @@
 import { Link } from "react-router";
 
+import { withQuery } from "../../api/client.js";
 import { Badge, EmptyState } from "../../components/ui.jsx";
 import { formatDateTime, formatPercent } from "../../utils/format.js";
 import { DownloadButton } from "../admin/DownloadButton.jsx";
-import { withQuery } from "../admin/helpers.js";
 import { ATTEMPT_TONES, attemptStatusLabel } from "./labels.js";
 import Stat from "./Stat.jsx";
 

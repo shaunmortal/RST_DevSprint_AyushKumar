@@ -38,6 +38,16 @@ export function setUnauthorizedHandler(handler) {
   handleUnauthorized = handler;
 }
 
+/** withQuery("/users", { role: "Student", search: "" }) → "/users?role=Student" (empty values left out). */
+export function withQuery(path, params) {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(
+      ([, value]) => value !== "" && value !== null && value !== undefined,
+    ),
+  ).toString();
+  return query ? `${path}?${query}` : path;
+}
+
 function problemMessage(problem, status) {
   if (problem?.errors) {
     return Object.values(problem.errors).flat().join(" ");

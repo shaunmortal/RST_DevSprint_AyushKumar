@@ -1,13 +1,13 @@
 import { useState } from "react";
 
-import { api } from "../api/client.js";
+import { api, withQuery } from "../api/client.js";
 import { useAuth } from "../auth/authContext.js";
 import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { QuestionFormModal } from "./admin/QuestionFormModal.jsx";
 import { QuestionImportModal } from "./admin/QuestionImportModal.jsx";
 import { ConfirmModal } from "./admin/forms.jsx";
-import { DIFFICULTIES, OPTION_LETTERS, withQuery } from "./admin/helpers.js";
+import { DIFFICULTIES, OPTION_LETTERS } from "./admin/helpers.js";
 import { DIFFICULTY_TONES } from "./exams/labels.js";
 import "./QuestionsPage.css";
 
