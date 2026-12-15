@@ -20,7 +20,7 @@ export default function ActivityLogTable({ logs, showExam = false }) {
             <th>Event</th>
             <th>Details</th>
             <th>Warning shown</th>
-            <th className="num">Away for</th>
+            <th className="num">Duration</th>
           </tr>
         </thead>
         <tbody>

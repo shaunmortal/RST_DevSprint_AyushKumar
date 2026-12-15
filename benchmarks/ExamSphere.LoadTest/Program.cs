@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using ExamSphere.LoadTest;
 
 LoadTestSettings settings;
@@ -30,7 +28,7 @@ catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
     await Console.Error.WriteLineAsync("Cancelled.");
     return 130;
 }
-catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException)
+catch (Exception exception) when (ApiCalls.IsFailedCall(exception, cancellation.Token))
 {
     // Setup or the results poll failed: there is nothing meaningful to report.
     await Console.Error.WriteLineAsync($"The load test stopped: {exception.Message}");

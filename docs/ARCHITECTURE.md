@@ -7,6 +7,7 @@ flowchart LR
     subgraph Browser["Browser (React 19 + Vite)"]
         UI["Pages per role<br/>Admin · Examiner · Student"]
         Monitor["useExamMonitor<br/>visibility · focus · fullscreen · clipboard"]
+        Face["useFaceMonitor<br/>AI face · phone checks (on device)"]
         Backup["Answer backup<br/>(localStorage)"]
     end
 
@@ -22,6 +23,7 @@ flowchart LR
 
     UI -- "HTTPS JSON + Bearer JWT" --> MW --> Ctrl --> Svc --> Db --> PG
     Monitor -- "activity events" --> MW
+    Face -- "face / phone events" --> MW
     Backup -. "re-sync after refresh / offline" .-> MW
     Auto --> Db
 ```
@@ -43,7 +45,7 @@ flowchart LR
 | Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
 | Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
 | Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform, one structured log line per request.      |
-| Tests         | `tests/ExamSphere.Api.Tests` | xUnit tests for the pure rules (scoring, scheduling, `.env` parsing).                              |
+| Tests         | `tests/ExamSphere.Api.Tests` | Unit tests for the pure rules, and integration tests that run the API against PostgreSQL.          |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
 **asynchronous** and receives the request's `CancellationToken`.
@@ -62,8 +64,11 @@ limiter runs after authentication so it can count requests per student.
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
   Objects owned by someone else return **404**, so their existence is not revealed.
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
-- **Errors**: one handler maps `ApiException` (400/401/403/404/409), concurrency conflicts and PostgreSQL unique or
-  foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
+  The CSV question import checks every row with the same rules (`QuestionService.FindProblems`, which applies the
+  `QuestionRequest` attributes through `RequestValidation`).
+- **Errors**: one handler maps `ApiException` (400/401/403/404/409/422), concurrency conflicts and PostgreSQL unique or
+  foreign-key violations (409) and text with a null character, which PostgreSQL cannot store (400), to ProblemDetails.
+  Unexpected errors are logged and return a generic 500 without internals.
   `UseStatusCodePages` turns empty error responses (401, 403, unknown routes) into ProblemDetails as well, so every
   error carries a `traceId`.
 - **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
@@ -81,7 +86,9 @@ The browser's clock can be wrong or changed by the student, so it is never trust
 - Every save and submit checks the deadline again on the server.
 - The React countdown uses `serverNowUtc` from the API to correct for a wrong device clock. Time since the last server
   timestamp is the larger of the monotonic clock (`performance.now()`) and the device clock, so setting the device
-  clock back mid-exam cannot add time, and a laptop sleep still counts. It is **display only**.
+  clock back mid-exam cannot add time, and a laptop sleep still counts. It is **display only**: when it reaches zero the
+  page first asks the server for its time (resuming the attempt), so a device clock set forward cannot end an attempt
+  early; with time left the countdown is corrected and carries on.
 - An examiner edit, unpublish or delete locks the exam row (`FOR UPDATE`), and a student start holds a shared lock
   (`FOR SHARE`) from its window check to its insert. An edit made at the same moment as a start therefore waits for it
   and then sees the attempt (the exam is frozen), or the start waits and reads the new window. No student can keep a
@@ -113,7 +120,7 @@ many answers are waiting on the device, and says plainly that the timer keeps ru
 server before the end time count. While answers are unsent, the browser asks before the tab is closed or refreshed. When
 the connection returns the waiting answers are sent and a "connection restored" message appears; the outage is
 recorded as a `ConnectionLost` review signal with its length. If time runs out first, the student is told how many
-offline answers could not be counted. The timer is **never paused** for an outage: a pause would let a student gain
+answers that had not reached the server could not be counted. The timer is **never paused** for an outage: a pause would let a student gain
 time by pulling the network cable, and answers that arrive after the deadline cannot be proven to have been chosen
 before it. This keeps the rule that nobody gets time past the exam end.
 
@@ -143,22 +150,77 @@ starts (so no time is lost) and consent to the recording. During the exam `useCa
 only, about 320x240 at 120 kbit/s) with `MediaRecorder` in back-to-back clips of about 30 seconds. Each clip is a
 complete playable file uploaded as soon as it ends to `POST /api/student/attempts/{id}/camera-clips`, so a lost
 connection or a closed tab costs at most one clip; clips recorded offline wait in memory (bounded) and are sent later.
-The server checks the owner, the content type, the size and per-attempt caps, and stores clips in PostgreSQL. Examiners
-watch them from the live monitor, which also flags students with no recent video. If the camera stops, the paper locks
+The server checks the owner, the content type, the size and per-attempt caps, and stores clips in PostgreSQL. Clips
+are accepted only for exams that require the camera; a full attempt gets 422 (the attempt may still be running) while
+409 means the attempt is closed. Examiners watch clips from the live monitor, which also flags students with no recent
+video by comparing the server's receive time of the last clip with the server time of the response, so neither
+device clock matters. If the camera stops, the paper locks
 until it is back and a `CameraOff` event is recorded. Clips are review evidence only and never change marks.
 
 **Watermark, tamper guard and printing.** A faint watermark with the student's name, email and attempt number covers
 the paper, so a phone photo of the screen shows whose paper it was. `useTamperGuard` watches the page with a
-`MutationObserver`: if the watermark is removed or hidden, or the paper lock is removed or hidden in DevTools while the
+`MutationObserver` plus a check every 2 seconds that also verifies the lock's blurred backdrop and the watermark text:
+if the watermark is removed or hidden, or the paper lock is removed or hidden in DevTools while the
 paper should be locked, the exam is replaced by a "Paper tampered" screen, a `PaperTampered` event is recorded and the
 student reloads the original paper. Text selection is disabled on the paper, and printing shows only a notice. None of
 this can stop a determined student with a second device; it raises the effort and leaves evidence.
 
-### 7. Editing rules that protect results
+### 7. AI face and phone checks run on the device
+
+For exams with `RequireCamera`, `useFaceMonitor` feeds the camera stream to a hidden `<video>` and runs two MediaPipe
+models on it in the browser: the BlazeFace short-range face detector about once a second, and the EfficientDet-Lite0
+object detector, limited to the "cell phone" class, every 2 seconds. Detecting on the device means no extra video is
+uploaded, the server needs no GPU and its load does not grow with the number of students, and the checks keep running
+while the connection is down: their events wait in their own retry queue, built like the one for the other activity
+events, and are sent when the connection returns.
+
+- **Rules as pure functions.** `frontend/src/proctoring/faceRules.js` turns detections into events without any browser
+  API, so it is unit tested with Node's built-in test runner. Each condition is an episode: it starts only after the
+  condition has lasted (a missing face or a turned head about 4 seconds, two faces in 2 checks in a row, a phone with at
+  least 50% confidence in 2 of the last 3 checks) and ends after 3 clean checks in a row. One event is sent per episode,
+  when it starts, so a long absence is one event rather than one per second.
+- **Head pose from the face keypoints.** Yaw and pitch come from BlazeFace's eye and nose keypoints, measured along
+  the eye axis so that tilting the head sideways does not change them; no heavier face-mesh model is needed. The first 5
+  confident, roughly frontal frames give the student's own baseline, so a webcam above or beside the screen is not
+  "looking away". Looking up is not counted.
+- **Loaded only when needed.** `@mediapipe/tasks-vision` is imported with `import()` only on camera exams, so other
+  pages never download it. Vite serves the WebAssembly runtime from the npm package itself (`?url` imports), so it is
+  always the build the JavaScript API expects and no CDN can swap it; only the two models, which are not in the
+  package, come from Google's model storage. The version is pinned exactly (`0.10.35`) because releases from 1.0.0 on
+  also send usage metrics to Google.
+- **Failure is recorded, not enforced.** If the files cannot be loaded or a check throws, one `FaceCheckOff` event with
+  the reason is recorded, the student sees "Face check unavailable" and the exam continues. A blocked download must
+  never cost a student their exam.
+- **Review priority on the server.** `IntegrityReview` is a pure static class that weighs an attempt's event counts
+  (5 points: phone, second person, tampered page; 2: missing face, tab switch, full-screen exit, camera off, face check
+  off; 1: looking away, focus loss, copy/cut/paste, right-click; 0: lost connection) into `None`, `Low` (from 1),
+  `Medium` (from 5) or `High` (from 10), with the three event types that weighed most. The live monitor computes it on
+  every read and never stores it, so the weights can change without a migration. Like every other signal, it never
+  changes marks.
+
+### 8. Editing rules that protect results
 
 - Question options are updated **in place**, so saved answers keep pointing to the same option ids.
 - A question used in an exam cannot be deleted or change its marks; once students attempted an exam with it, it cannot be edited.
 - An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
+
+### 9. Tested against a real database
+
+Besides the unit tests for the pure rules, `tests/ExamSphere.Api.Tests/Integration` runs the real API in memory
+(`WebApplicationFactory<Program>`) and calls it over HTTP like the frontend does. Each test run creates its own
+PostgreSQL database (`examsphere_it_<random>`); the migrations build it, the demo users are seeded, and it is dropped
+at the end. PostgreSQL is used instead of an in-memory provider because the rules depend on it: row locks, the `xmin`
+row version, unique indexes and `timestamptz`. The server's `TimeProvider` is replaced by a clock the tests set, so a
+10:00-11:00 exam runs in seconds. Only `GetUtcNow` is replaced, so the auto-submit timer still ticks in real time, and
+tokens are still issued on the real clock because JwtBearer checks their lifetime against it. Each test creates its
+own subject, questions and exam through the API, and the tests run one at a time because they share the clock.
+
+### 10. CSV import is all or nothing
+
+`POST /api/questions/import` reads the whole file first, checks every row with the rules of a single question and
+reports each problem with its line number. Only a file without problems is saved, with one `SaveChanges` call, which
+runs in one transaction. A failed import leaves the question bank unchanged, so the corrected file can simply be
+uploaded again.
 
 ## Design patterns used
 
@@ -171,9 +233,11 @@ this can stop a determined student with a second device; it raises the effort an
 | Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`)                              |
 | Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                          |
 | Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                             |
-| Pure functions for rules         | `Scoring`, `ExamSchedule` (no database, unit tested)                                     |
-| Injected clock                   | `TimeProvider` so time-based logic is testable                                           |
-| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`                                     |
+| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `faceRules.js` (no I/O, unit tested)       |
+| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks   |
+| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                   |
+| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                       |
+| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`                   |
 
 ## Security measures
 
@@ -184,6 +248,9 @@ this can stop a determined student with a second device; it raises the effort an
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
+- Uploads are limited to 1 MB (`[RequestSizeLimit]`), must be `.csv` files with valid UTF-8 and at most 500 questions.
+- CSV exports put a `'` in front of cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return, so text
+  entered by users (for example activity details sent by the browser) cannot run as a spreadsheet formula.
 - Security headers on every response, error responses included (`SecurityHeaders`): `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. Responses under `/api` also get
   `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, which a JSON API never needs to relax; Swagger UI
@@ -207,17 +274,21 @@ this can stop a determined student with a second device; it raises the effort an
   `HTTP GET /api/users/99999 responded 404 in 38.1 ms (user 1, trace 00-6196a2aa...-00)`. The trace id is the `traceId`
   of the ProblemDetails body, so an error a user reports can be found in the log. Health probes are not logged, and
   EF Core's per-query SQL lines are turned down to warnings in `appsettings.json`.
+- **Load test**: `benchmarks/ExamSphere.LoadTest` drives a whole exam for N students at once through the public API
+  and times the auto-submit of abandoned attempts. Results, bottlenecks and production notes are in
+  [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Frontend structure
 
-| Folder / file         | Purpose                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, ProblemDetails → readable errors, offline message   |
-| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                          |
-| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)      |
-| `src/hooks/`          | `useApi` data loading and the exam-specific hooks (monitoring, answer sync, countdown) |
-| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`   |
-| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                      |
+| Folder / file         | Purpose                                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message |
+| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                    |
+| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                |
+| `src/hooks/`          | `useApi` data loading and exam hooks (monitoring, face checks, answer sync, countdown)                           |
+| `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests                            |
+| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                             |
+| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                                                |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.
@@ -232,3 +303,5 @@ endpoint checks the role and ownership itself.
 | React + Vite                                        | Fast development build; `REACT_APP_*` variables kept via Vite `envPrefix`  |
 | Plain CSS design system                             | No UI framework needed; small bundle                                       |
 | Oxlint + Prettier, .NET analyzers + `dotnet format` | Enforced in CI on every pull request                                       |
+| MediaPipe Tasks Vision, pinned to `0.10.35`         | Runs in the browser: no server GPU, no extra uploads, no usage metrics     |
+| Node's built-in test runner                         | Tests the pure face check rules with no extra dependency                   |

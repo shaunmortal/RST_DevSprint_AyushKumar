@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace ExamSphere.LoadTest;
@@ -14,6 +15,9 @@ namespace ExamSphere.LoadTest;
 internal sealed class ApiClient(HttpClient http, LatencyRecorder recorder)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>The same recorder over another connection, e.g. one student's own.</summary>
+    public ApiClient WithConnection(HttpClient connection) => new(connection, recorder);
 
     public async Task<T> GetAsync<T>(string path, string token, CancellationToken cancellationToken) =>
         Read<T>(await SendAsync(HttpMethod.Get, path, body: null, token, cancellationToken));
@@ -29,6 +33,7 @@ internal sealed class ApiClient(HttpClient http, LatencyRecorder recorder)
 
     /// <returns>The response body of a 2xx response.</returns>
     /// <exception cref="HttpRequestException">An error status, or no response at all.</exception>
+    /// <exception cref="SocketException">The connection was reset while it was being opened.</exception>
     /// <exception cref="TaskCanceledException">The request timed out or the run was cancelled.</exception>
     private async Task<string> SendAsync(
         HttpMethod method,
@@ -61,6 +66,12 @@ internal sealed class ApiClient(HttpClient http, LatencyRecorder recorder)
         catch (HttpRequestException exception)
         {
             recorder.Record(route, Stopwatch.GetElapsedTime(startedAt), exception.HttpRequestError.ToString());
+            throw;
+        }
+        catch (SocketException exception)
+        {
+            // HttpClient does not wrap every socket error, e.g. a reset straight after connecting on macOS.
+            recorder.Record(route, Stopwatch.GetElapsedTime(startedAt), exception.SocketErrorCode.ToString());
             throw;
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)

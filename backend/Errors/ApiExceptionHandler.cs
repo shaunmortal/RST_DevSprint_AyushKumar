@@ -37,6 +37,12 @@ public sealed partial class ApiExceptionHandler(
                 StatusCodes.Status409Conflict,
                 "This record is still used by other data, so the change was not allowed."
             ),
+            // PostgreSQL text cannot hold U+0000, so any query or save with it fails with this code.
+            PostgresException { SqlState: PostgresErrorCodes.CharacterNotInRepertoire }
+            or DbUpdateException
+            {
+                InnerException: PostgresException { SqlState: PostgresErrorCodes.CharacterNotInRepertoire },
+            } => (StatusCodes.Status400BadRequest, "Text cannot contain a null character."),
             _ => (StatusCodes.Status500InternalServerError, "Something went wrong on the server. Please try again."),
         };
 
@@ -45,7 +51,8 @@ public sealed partial class ApiExceptionHandler(
             LogUnhandled(logger, exception, httpContext.Request.Method, httpContext.Request.Path);
         }
 
-        return await problemDetailsService.WriteErrorAsync(httpContext, status, detail);
+        var extensions = (exception as ApiException)?.Extensions.ToDictionary();
+        return await problemDetailsService.WriteErrorAsync(httpContext, status, detail, extensions);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled error on {Method} {Path}")]

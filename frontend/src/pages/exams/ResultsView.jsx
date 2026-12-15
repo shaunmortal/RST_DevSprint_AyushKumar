@@ -2,6 +2,8 @@ import { Link } from "react-router";
 
 import { Badge, EmptyState } from "../../components/ui.jsx";
 import { formatDateTime, formatPercent, humanize } from "../../utils/format.js";
+import { DownloadButton } from "../admin/DownloadButton.jsx";
+import { withQuery } from "../admin/helpers.js";
 import { ATTEMPT_TONES } from "./labels.js";
 import Stat from "./Stat.jsx";
 
@@ -12,8 +14,8 @@ function averagePercent(results) {
   return results.reduce((sum, result) => sum + Number(result.percentage), 0) / results.length;
 }
 
-/** Pass/fail summary tiles and a table of ResultDto rows. */
-export default function ResultsView({ results, showExam = false }) {
+/** Pass/fail summary tiles and a table of ResultDto rows; with `examId`, an "Export CSV" button. */
+export default function ResultsView({ results, showExam = false, examId = null }) {
   if (results.length === 0) {
     return (
       <EmptyState title="No results yet">
@@ -27,10 +29,17 @@ export default function ResultsView({ results, showExam = false }) {
     <>
       <div className="stats">
         <Stat label="Submitted attempts" value={results.length} />
-        <Stat label="Passed" value={passed} />
-        <Stat label="Failed" value={results.length - passed} />
+        <Stat label="Passed" value={passed} tone="success" />
+        <Stat label="Failed" value={results.length - passed} tone="danger" />
         <Stat label="Average score" value={formatPercent(averagePercent(results))} />
       </div>
+      {examId && (
+        <div className="toolbar">
+          <DownloadButton path={withQuery("/results/export", { examId })}>
+            Export CSV
+          </DownloadButton>
+        </div>
+      )}
       <div className="table-wrap">
         <table className="table">
           <thead>

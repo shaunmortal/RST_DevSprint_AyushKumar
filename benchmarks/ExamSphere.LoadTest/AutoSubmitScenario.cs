@@ -29,7 +29,7 @@ internal sealed class AutoSubmitScenario(ApiClient api, ExamSetup setup)
 
     public async Task<AutoSubmitOutcome> RunAsync(
         LoadTestFixture fixture,
-        IReadOnlyList<string> studentTokens,
+        IReadOnlyList<LoggedInStudent> students,
         CancellationToken cancellationToken
     )
     {
@@ -41,7 +41,7 @@ internal sealed class AutoSubmitScenario(ApiClient api, ExamSetup setup)
             durationMinutes: null,
             cancellationToken
         );
-        await Task.WhenAll(studentTokens.Select(token => LeaveAttemptOpenAsync(examId, token, cancellationToken)));
+        await Task.WhenAll(students.Select(student => LeaveAttemptOpenAsync(examId, student, cancellationToken)));
 
         var untilClose = closesAt - DateTimeOffset.UtcNow;
         if (untilClose > TimeSpan.Zero)
@@ -73,14 +73,15 @@ internal sealed class AutoSubmitScenario(ApiClient api, ExamSetup setup)
         return new AutoSubmitOutcome(openAttempts, graded, firstGraded, AllGraded: null);
     }
 
-    private async Task LeaveAttemptOpenAsync(int examId, string token, CancellationToken cancellationToken)
+    private async Task LeaveAttemptOpenAsync(int examId, LoggedInStudent student, CancellationToken cancellationToken)
     {
+        var studentApi = api.WithConnection(student.Connection);
         try
         {
-            var attempt = await api.StartAttemptAsync(examId, token, cancellationToken);
+            var attempt = await studentApi.StartAttemptAsync(examId, student.Token, cancellationToken);
             foreach (var question in attempt.Questions.Take(AnswersBeforeClose))
             {
-                await api.SaveAnswerAsync(attempt.AttemptId, question, token, cancellationToken);
+                await studentApi.SaveAnswerAsync(attempt.AttemptId, question, student.Token, cancellationToken);
             }
         }
         catch (Exception exception) when (ApiCalls.IsFailedCall(exception, cancellationToken))

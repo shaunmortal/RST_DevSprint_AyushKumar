@@ -28,10 +28,14 @@ internal static class LoadTestRun
         await report.WriteLineAsync($"Run `{runId}` against {settings.BaseUrl}, started {startedAt} UTC.\n");
 
         var (fixture, examId) = await SetUpAsync(settings, http, runId, report, cancellationToken);
-        var session = await RunSessionAsync(http, fixture, examId, report, cancellationToken);
-        string[] studentTokens = [.. session.Tokens.OfType<string>()];
-        var allAutoSubmitted = await RunAutoSubmitAsync(http, runId, fixture, studentTokens, report, cancellationToken);
-        return session.FailedStudents == 0 && allAutoSubmitted;
+        using var connections = await StudentConnections.OpenAsync(
+            settings.ApiUrl,
+            settings.Students,
+            cancellationToken
+        );
+        var session = await RunSessionAsync(http, fixture, connections, examId, report, cancellationToken);
+        var allSubmitted = await RunAutoSubmitAsync(http, runId, fixture, session.Finished, report, cancellationToken);
+        return session.FailedStudents == 0 && allSubmitted;
     }
 
     private static async Task<(LoadTestFixture Fixture, int ExamId)> SetUpAsync(
@@ -64,6 +68,7 @@ internal static class LoadTestRun
     private static async Task<SessionOutcome> RunSessionAsync(
         HttpClient http,
         LoadTestFixture fixture,
+        StudentConnections connections,
         int examId,
         TextWriter report,
         CancellationToken cancellationToken
@@ -73,7 +78,7 @@ internal static class LoadTestRun
         await Progress($"{students} students take the exam at the same time");
         var recorder = new LatencyRecorder();
         var scenario = new ExamSessionScenario(new ApiClient(http, recorder));
-        var session = await scenario.RunAsync(fixture.Students, examId, cancellationToken);
+        var session = await scenario.RunAsync(fixture.Students, connections.Clients, examId, cancellationToken);
 
         var submitted = students - session.FailedStudents;
         await report.WriteLineAsync($"### Exam session: {students} students at once\n");
@@ -87,22 +92,22 @@ internal static class LoadTestRun
         HttpClient http,
         string runId,
         LoadTestFixture fixture,
-        string[] studentTokens,
+        IReadOnlyList<LoggedInStudent> students,
         TextWriter report,
         CancellationToken cancellationToken
     )
     {
-        await Progress($"{studentTokens.Length} students leave an attempt open in a second exam until it closes");
+        await Progress($"{students.Count} students leave an attempt open in a second exam until it closes");
         var api = new ApiClient(http, new LatencyRecorder());
         var scenario = new AutoSubmitScenario(api, new ExamSetup(api, runId));
-        var outcome = await scenario.RunAsync(fixture, studentTokens, cancellationToken);
+        var outcome = await scenario.RunAsync(fixture, students, cancellationToken);
 
         await report.WriteLineAsync("### Auto-submit after the exam closes\n");
         await report.WriteLineAsync("| Open at the close | Auto-submitted | First result after | All results after |");
         await report.WriteLineAsync("| ---: | ---: | ---: | ---: |");
         var (first, all) = (Seconds(outcome.FirstGraded), Seconds(outcome.AllGraded));
         await report.WriteLineAsync($"| {outcome.OpenAttempts} | {outcome.GradedAttempts} | {first} | {all} |\n");
-        return outcome.OpenAttempts == studentTokens.Length && outcome.AllGraded is not null;
+        return outcome.OpenAttempts == students.Count && outcome.AllGraded is not null;
     }
 
     private static string Seconds(TimeSpan? time) =>
