@@ -356,10 +356,11 @@ Only for your own attempt while it is in progress (`404` / `409` otherwise). The
 
 ## Results
 
-| Method | Path               | Role                              | Description                      |
-| ------ | ------------------ | --------------------------------- | -------------------------------- |
-| GET    | `/results?examId=` | Admin (all), Examiner (own exams) | Results, optionally for one exam |
-| GET    | `/student/results` | Student                           | Own results, published only      |
+| Method | Path                      | Role                              | Description                      |
+| ------ | ------------------------- | --------------------------------- | -------------------------------- |
+| GET    | `/results?examId=`        | Admin (all), Examiner (own exams) | Results, optionally for one exam |
+| GET    | `/results/export?examId=` | Admin (all), Examiner (own exams) | One exam's results as a CSV file |
+| GET    | `/student/results`        | Student                           | Own results, published only      |
 
 Result item:
 
@@ -385,15 +386,34 @@ Result item:
 }
 ```
 
+### Results as CSV
+
+`GET /results/export?examId=1` → `200 OK` with `Content-Type: text/csv; charset=utf-8` and
+`Content-Disposition: attachment; filename=exam-1-results.csv`. One row per submitted attempt, built from the same
+query as `GET /results` (no separate scoring):
+
+```text
+Student,Email,Status,Started (UTC),Submitted (UTC),Obtained marks,Total marks,Percentage,Result,Correct,Wrong,Unanswered
+Rahul Verma,student1@examsphere.test,Submitted,2026-12-15T06:35:33Z,2026-12-15T06:40:10Z,2,15,13.33,Fail,1,1,4
+```
+
+`examId` is required (`400` without it); an exam that does not exist or belongs to another examiner returns `404`.
+
+**CSV format (all exports):** UTF-8 with a byte order mark (Excel shows names in any language correctly), CRLF line
+endings and RFC 4180 quoting. Times are UTC in ISO 8601 and numbers use a dot for decimals. A cell that starts with
+`=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet shows it as text instead of running
+it as a formula (CSV injection); this matters because activity details are sent by the student's browser.
+
 ## Monitoring and dashboard (Admin, Examiner)
 
 Examiners only see their own exams and the students assigned to them; admins see everything.
 
-| Method | Path                                             | Description                                                                    |
-| ------ | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| GET    | `/dashboard`                                     | Totals, exam status counts, per-exam participation and pass/fail, event counts |
-| GET    | `/monitoring/logs?examId=&studentId=&attemptId=` | Activity log entries, newest first (max 1000)                                  |
-| GET    | `/monitoring/exams/{examId}`                     | Live monitor: each assigned student's attempt, progress and event counts       |
+| Method | Path                                                    | Description                                                                    |
+| ------ | ------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| GET    | `/dashboard`                                            | Totals, exam status counts, per-exam participation and pass/fail, event counts |
+| GET    | `/monitoring/logs?examId=&studentId=&attemptId=`        | Activity log entries, newest first (max 1000)                                  |
+| GET    | `/monitoring/logs/export?examId=&studentId=&attemptId=` | The same entries (same filters and limit) as a CSV file, `activity-logs.csv`   |
+| GET    | `/monitoring/exams/{examId}`                            | Live monitor: each assigned student's attempt, progress and event counts       |
 
 `GET /dashboard` (admin)
 
@@ -431,6 +451,13 @@ Examiners only see their own exams and the students assigned to them; admins see
 ```
 
 For examiners `totalExaminers` is `null` and `totalStudents` counts only students assigned to their exams.
+
+`GET /monitoring/logs/export?examId=1` returns a CSV file (format as described under [Results as CSV](#results-as-csv)):
+
+```text
+Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Device time (UTC)
+2026-12-15T06:41:16Z,C# and Web Basics Quiz,Ananya Gupta,student2@examsphere.test,TabHidden,Left the exam tab,Tab switch recorded (1). Leaving the exam is logged for the examiner.,5,2026-12-15T06:41:15Z
+```
 
 `GET /monitoring/exams/1` item:
 

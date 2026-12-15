@@ -135,6 +135,8 @@ not claim to prevent cheating; examiners see them in the live monitor, the activ
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
+- CSV exports put a `'` in front of cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return, so text
+  entered by users (for example activity details sent by the browser) cannot run as a spreadsheet formula.
 - HTTPS redirection and HSTS outside Development.
 
 ## Frontend structure

@@ -26,11 +26,11 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 
 ### Features by role
 
-| Role         | What they can do                                                                                                                                                         |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs            |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams · assign students · publish exams and results · live monitor · results · activity logs |
-| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · submit with confirmation · see published results |
+| Role         | What they can do                                                                                                                                                                        |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · see all questions, exams, results and activity logs (CSV export)               |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams · assign students · publish exams and results · live monitor · results and activity logs (CSV export) |
+| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · submit with confirmation · see published results                |
 
 ## 2. Demo credentials
 
@@ -116,8 +116,8 @@ Every request re-checks that the user is still active and has the same role. Log
 | Exams      | `GET/POST /api/exams`, `GET/PUT/DELETE /api/exams/{id}`, `PUT /api/exams/{id}/students`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/results-publish`, `GET /api/exams/assignable-students` | Examiner (own), Admin (all)  |
 | Attempts   | `GET /api/student/exams`, `POST /api/student/exams/{examId}/attempt` (start or resume), `POST /api/student/attempts/{id}/submit`                                                                        | Student                      |
 | Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                | Student                      |
-| Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`                                                                                                                                 | Student / Examiner, Admin    |
-| Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                                                                      | Student / Examiner, Admin    |
+| Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`, `GET /api/results/export?examId=` (CSV)                                                                                        | Student / Examiner, Admin    |
+| Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/logs/export` (CSV), `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                             | Student / Examiner, Admin    |
 
 Example – start (or resume) an exam:
 
@@ -236,6 +236,7 @@ erDiagram
 | Automatic evaluation                                      | `backend/Services/Scoring.cs` (marks, percentage, pass/fail, unanswered = 0); unit tested in `ScoringTests.cs`                              |
 | Results visibility                                        | `ResultService`: students see published results only, examiners their exams, admins all                                                     |
 | Browser activity monitoring                               | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                       |
+| CSV exports that open safely in Excel                     | `backend/Services/Csv`: RFC 4180 quoting, UTF-8 BOM, `'` before cells starting with `=` `+` `-` `@`; tested in `CsvWriterTests.cs`          |
 | Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                |
 | Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                    |
 
