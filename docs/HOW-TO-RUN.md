@@ -135,4 +135,4 @@ dotnet run --launch-profile http     # recreates the schema and the demo data
 | `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute.                                                        |
 | Logged out right after a user was deactivated or changed role | Expected: tokens are re-checked against the database on every request.                                            |
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |
-| "Face check unavailable" on a camera exam                     | Allow `cdn.jsdelivr.net` and `storage.googleapis.com`: the MediaPipe files could not load. The exam still works.  |
+| "Face check unavailable" on a camera exam                     | Allow `storage.googleapis.com`: the face and phone models could not download. The exam still works.               |

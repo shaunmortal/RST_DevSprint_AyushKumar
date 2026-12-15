@@ -282,9 +282,9 @@ the student about the checks before they consent.
 - **Calibrated per student.** The first 5 confident, roughly frontal frames give the student's own head pose, so a
   webcam above or beside the screen does not count as looking away. Looking up is not counted.
 - **Loaded only when needed.** MediaPipe is a separate chunk imported only on camera exams. The WebAssembly runtime
-  (about 11 MB) and the two models (about 5 MB) are downloaded from jsDelivr and Google's model storage when the exam
-  starts. The package is pinned to `0.10.35`: the runtime must match the JavaScript API, and releases from 1.0.0 on
-  also send usage metrics to Google.
+  (about 11 MB) is served by the app itself from the npm package, so no CDN is involved; the two models (about 5 MB)
+  are not in the package and are downloaded from Google's model storage when the exam starts. The package is pinned to
+  `0.10.35` because releases from 1.0.0 on also send usage metrics to Google.
 - **Never blocks the exam.** If the files cannot be downloaded or a check fails, one `FaceCheckOff` event is recorded
   with the reason, the chip says "Face check unavailable" and the exam goes on.
 

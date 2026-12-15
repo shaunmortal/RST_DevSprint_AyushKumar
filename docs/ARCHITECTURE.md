@@ -166,9 +166,10 @@ while the connection is down: their events wait in the same retry queue as the o
   confident, roughly frontal frames give the student's own baseline, so a webcam above or beside the screen is not
   "looking away". Looking up is not counted.
 - **Loaded only when needed.** `@mediapipe/tasks-vision` is imported with `import()` only on camera exams, so other
-  pages never download it; the WebAssembly runtime and the models come from jsDelivr and Google's model storage. The
-  version is pinned exactly (`0.10.35`) because the runtime must match the JavaScript API, and because releases from
-  1.0.0 on also send usage metrics to Google.
+  pages never download it. Vite serves the WebAssembly runtime from the npm package itself (`?url` imports), so it is
+  always the build the JavaScript API expects and no CDN can swap it; only the two models, which are not in the
+  package, come from Google's model storage. The version is pinned exactly (`0.10.35`) because releases from 1.0.0 on
+  also send usage metrics to Google.
 - **Failure is recorded, not enforced.** If the files cannot be loaded or a check throws, one `FaceCheckOff` event with
   the reason is recorded, the student sees "Face check unavailable" and the exam continues. A blocked download must
   never cost a student their exam.
