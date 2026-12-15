@@ -59,6 +59,7 @@ export default function StudentChecklist({ students, selectedIds, onChange }) {
               />
               <span>
                 {student.fullName} <span className="muted small">{student.email}</span>
+                {student.deactivated && <span className="muted small"> (deactivated)</span>}
               </span>
             </label>
           ))}

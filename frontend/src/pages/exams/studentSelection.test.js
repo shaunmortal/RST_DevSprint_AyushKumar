@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { addGroupMembers, matchingStudents, toggleShown } from "./studentSelection.js";
+import {
+  addGroupMembers,
+  matchingStudents,
+  toggleShown,
+  withAssignedStudents,
+} from "./studentSelection.js";
 
 const rahul = { id: 1, fullName: "Rahul Verma", email: "student1@invigilo.test" };
 const ananya = { id: 2, fullName: "Ananya Gupta", email: "student2@invigilo.test" };
@@ -52,5 +57,20 @@ describe("selecting all shown students", () => {
 
   test("unticks only the shown students when all of them are ticked", () => {
     assert.deepEqual(toggleShown([rahul, ananya], [1, 2, 3]), [3]);
+  });
+});
+
+describe("listing the students of an exam", () => {
+  test("adds assigned students who were deactivated since, marked as such", () => {
+    assert.deepEqual(withAssignedStudents([rahul, ananya], [ananya, neha]), [
+      rahul,
+      ananya,
+      { ...neha, deactivated: true },
+    ]);
+  });
+
+  test("lets an examiner untick everyone, also a deactivated student", () => {
+    const listed = withAssignedStudents([rahul], [rahul, neha]);
+    assert.deepEqual(toggleShown(listed, [rahul.id, neha.id]), []);
   });
 });
