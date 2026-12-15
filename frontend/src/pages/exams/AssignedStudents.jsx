@@ -3,7 +3,9 @@ import { useState } from "react";
 import { api } from "../../api/client.js";
 import { ErrorAlert, Loading, Modal } from "../../components/ui.jsx";
 import { useApi } from "../../hooks/useApi.js";
+import AddStudentGroup from "./AddStudentGroup.jsx";
 import StudentChecklist from "./StudentChecklist.jsx";
+import { withAssignedStudents } from "./studentSelection.js";
 
 /** Assigned students of one exam, with a "Manage students" dialog. */
 export default function AssignedStudents({ detail, onChanged }) {
@@ -12,6 +14,7 @@ export default function AssignedStudents({ detail, onChanged }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const students = useApi(open ? "/exams/assignable-students" : null);
+  const listed = withAssignedStudents(students.data ?? [], detail.students);
 
   function openDialog() {
     setSelection(detail.students.map((student) => student.id));
@@ -21,13 +24,13 @@ export default function AssignedStudents({ detail, onChanged }) {
 
   async function save() {
     // Only active students can be added; students already assigned stay even if deactivated since.
-    const keptIds = new Set([...students.data, ...detail.students].map((student) => student.id));
+    const listedIds = new Set(listed.map((student) => student.id));
     setSaving(true);
     setError(null);
     try {
       await api(`/exams/${detail.exam.id}/students`, {
         method: "PUT",
-        body: { studentIds: selection.filter((id) => keptIds.has(id)) },
+        body: { studentIds: selection.filter((id) => listedIds.has(id)) },
       });
       setOpen(false);
       onChanged();
@@ -46,11 +49,10 @@ export default function AssignedStudents({ detail, onChanged }) {
       return <ErrorAlert error={students.error} />;
     }
     return (
-      <StudentChecklist
-        students={students.data ?? []}
-        selectedIds={selection}
-        onChange={setSelection}
-      />
+      <div className="form">
+        <AddStudentGroup selectedIds={selection} onChange={setSelection} />
+        <StudentChecklist students={listed} selectedIds={selection} onChange={setSelection} />
+      </div>
     );
   }
 
@@ -97,7 +99,10 @@ export default function AssignedStudents({ detail, onChanged }) {
         }
       >
         <ErrorAlert error={error} />
-        <p className="hint">Students who have already started this exam cannot be removed.</p>
+        <p className="hint">
+          {selection.length} selected. Students who have already started this exam cannot be
+          removed.
+        </p>
         {open && renderPicker()}
       </Modal>
     </section>

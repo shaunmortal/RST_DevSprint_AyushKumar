@@ -21,6 +21,9 @@ public abstract class IntegrationTest(ApiFactory api)
     private const string AdminEmail = "admin@invigilo.test";
     private const string AdminPassword = "Admin@123";
 
+    /// <summary>The password of every account made by <see cref="NewUserAsync"/>.</summary>
+    protected const string NewUserPassword = "NewUser@123";
+
     private static readonly DateTime ExamDay = new(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc);
 
     protected ApiFactory Api => api;
@@ -40,13 +43,12 @@ public abstract class IntegrationTest(ApiFactory api)
     /// <summary>The admin creates a new account with this role, and it logs in.</summary>
     protected async Task<LoggedInUser> NewUserAsync(UserRole role)
     {
-        const string password = "NewUser@123";
         var email = $"new-{Guid.NewGuid():N}@invigilo.test";
         var admin = (await AdminAsync()).Client;
         await admin
-            .PostAsJsonAsync("api/users", new CreateUserRequest($"New {role}", email, password, role), ApiJson.Options)
+            .PostAsJsonAsync("api/users", new CreateUserRequest($"New {role}", email, NewUserPassword, role), ApiJson.Options)
             .ReadAsync<UserDto>();
-        return await api.LoginAsync(email, password);
+        return await api.LoginAsync(email, NewUserPassword);
     }
 
     /// <summary>

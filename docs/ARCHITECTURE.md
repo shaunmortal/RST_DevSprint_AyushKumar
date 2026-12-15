@@ -74,7 +74,9 @@ limiter runs after authentication so it can count requests per logged-in user.
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
   the token is also checked against the database, so a token is **rejected immediately once the user is deactivated or
   gets a new role or password**, even if it has not expired yet. A login with an unknown email still verifies a password hash, so it
-  takes as long as a wrong password and response times do not reveal which emails have an account.
+  takes as long as a wrong password and response times do not reveal which emails have an account. Users change their own
+  password with the current one; the update only replaces the hash that was checked, so it cannot undo a reset made by
+  an administrator at the same moment.
 - **Authorization**: role-based (`Admin`, `Examiner`, `Student`) on every controller, plus **ownership checks in the
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
   Objects owned by someone else return **404**, so their existence is not revealed. Every exam belongs to an examiner,
@@ -91,7 +93,7 @@ limiter runs after authentication so it can count requests per logged-in user.
   `UseStatusCodePages` turns empty error responses (401, 403, unknown routes) into ProblemDetails as well, so every
   error carries a `traceId`.
 - **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
-  startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per
+  startup): login per IP address (default 10), password changes per user (5), answer saves (120), activity events (60) and camera clips (12) per
   student, and the examiner's warnings and early ends (20) per examiner or admin. The defaults are far above what the
   exam page and the live monitor send. AI review snapshots are limited per student to twice the snapshot rate, derived
   from `AiProctoring:SnapshotIntervalSeconds` (4 a minute at the default 30 seconds). A refused request gets 429 ProblemDetails with `Retry-After`.
@@ -199,6 +201,12 @@ video by comparing the server's receive time of the last clip with the server ti
 device clock matters. If the camera stops, the paper locks
 until it is back and a `CameraOff` event is recorded. Clips are review evidence only and never change marks.
 
+**Recording retention.** Clips and identity photos show people's faces and rooms, so they are not kept longer than the
+review needs. `RecordingRetentionService` runs when the API starts and then once an hour, and `RecordingCleaner` deletes
+the recordings of exams that ended more than `RecordingRetention:Days` ago (default 30, validated at startup). It deletes
+in batches of 200 rows without loading them, so a large backlog neither fills the memory nor holds long locks, and
+several API instances can run it at the same time. Attempts, marks and the activity log stay.
+
 **Watermark, tamper guard and printing.** A faint watermark with the student's name, email and attempt number covers
 the paper, so a phone photo of the screen shows whose paper it was. `useTamperGuard` watches the page with a
 `MutationObserver` plus a check every 2 seconds that also verifies the lock's blurred backdrop and the watermark text:
@@ -246,6 +254,8 @@ events, and are sent when the connection returns.
 - Question options are updated **in place**, so saved answers keep pointing to the same option ids.
 - A question used in an exam cannot be deleted or change its marks or subject; once students attempted an exam with it, it cannot be edited.
 - An exam cannot be edited, unpublished or deleted after the first attempt; a student who started cannot be unassigned.
+- A student group only helps to pick students: the exam stores the students themselves, so a later change of the group
+  never changes who can take an exam.
 
 ### 9. Tested against a real database
 
@@ -395,7 +405,7 @@ Camera exams open with a system check, like a computer-based test centre, before
   React escapes all output and the app never injects raw HTML. Unsent answers stay in `localStorage` on purpose, so
   they survive a browser crash.
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
-- EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
+- EF Core parameterizes every query (the few raw SQL row locks use interpolated parameters, not string concatenation).
 - CORS allows only the configured frontend origin.
 - The optional `ANTHROPIC_API_KEY` is read from the environment like the other secrets and never logged. Webcam
   snapshots for the AI review are never stored, and text inside a snapshot is never treated as an instruction.
@@ -437,7 +447,7 @@ Camera exams open with a system check, like a computer-based test centre, before
 | Folder / file           | Purpose                                                                                                                       |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `src/api/client.js`     | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message              |
-| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                                 |
+| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`), `useAuth`, password change                                                   |
 | `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                             |
 | `src/hooks/`            | `useApi` data loading, exam hooks (monitoring, face checks, AI snapshots, answers, review marks, countdown), live monitor hub |
 | `src/proctoring/`       | Face, phone and voice checks: the MediaPipe loader, pure rules (`faceRules.js`, `poseRules.js`, `voiceRules.js`) and tests    |

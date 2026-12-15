@@ -1,12 +1,15 @@
+import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
 
 import { useAuth } from "../auth/authContext.js";
+import { ChangePasswordModal } from "../auth/ChangePasswordModal.jsx";
 import { AppHeader } from "./AppHeader.jsx";
 
 const NAV_BY_ROLE = {
   Admin: [
     ["/dashboard", "Dashboard"],
     ["/users", "Users"],
+    ["/student-groups", "Student groups"],
     ["/subjects", "Subjects"],
     ["/questions", "Questions"],
     ["/exams", "Exams"],
@@ -30,6 +33,7 @@ const NAV_BY_ROLE = {
 /** Header strip, then a sidebar for staff or a top navigation bar for students (they have two pages). */
 export function Layout() {
   const { user, logout } = useAuth();
+  const [changingPassword, setChangingPassword] = useState(false);
   const links = NAV_BY_ROLE[user.role].map(([to, label]) => (
     <NavLink key={to} to={to} className="nav-link">
       {label}
@@ -42,6 +46,9 @@ export function Layout() {
         <div className="user-menu">
           <span className="user-name">{user.fullName}</span>
           <span className="user-role">{user.role}</span>
+          <button type="button" className="btn btn-sm" onClick={() => setChangingPassword(true)}>
+            Change password
+          </button>
           <button type="button" className="btn btn-sm" onClick={logout}>
             Log out
           </button>
@@ -66,6 +73,7 @@ export function Layout() {
           </main>
         </div>
       )}
+      {changingPassword && <ChangePasswordModal onClose={() => setChangingPassword(false)} />}
     </div>
   );
 }

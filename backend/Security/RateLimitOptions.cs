@@ -19,6 +19,13 @@ public sealed class RateLimitOptions
     public int LoginPerMinute { get; set; } = 10;
 
     /// <summary>
+    /// Password changes per user. Counted per account and not per address, so a stolen token cannot be used to
+    /// guess the current password from many addresses.
+    /// </summary>
+    [Range(1, int.MaxValue, ErrorMessage = PositiveNumberMessage)]
+    public int PasswordChangesPerMinute { get; set; } = 5;
+
+    /// <summary>
     /// Webcam clips per student. A clip ends about every 30 seconds; the headroom lets offline clips catch up.
     /// The one identity photo upload of the pre-exam check counts against the same limit.
     /// </summary>
