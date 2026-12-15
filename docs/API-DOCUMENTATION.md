@@ -537,7 +537,7 @@ long the condition had lasted by then. No picture is sent:
 The microphone check works the same way. The exam page measures the energy in the speech band (about 300-3400 Hz)
 above the room's noise level, which the pre-exam screen measured during 3 seconds of silence. An episode starts when
 speech-level sound lasts about 2 seconds within a 4-second window and ends after 5 seconds of quiet; one `VoiceDetected`
-event is sent per episode, with `durationSeconds` = the length of the episode. No audio is analysed on the server:
+event is sent when an episode starts, with `durationSeconds` = how long the sound had lasted by then. No audio is analysed on the server:
 
 ```json
 {

@@ -49,17 +49,17 @@ and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to bot
 
 ## 3. Tech Stack
 
-| Layer          | Technology                                                                                    |
-| -------------- | --------------------------------------------------------------------------------------------- |
-| Backend        | C#, ASP.NET Core 10 Web API (controllers), `BackgroundService` for auto-submit                |
-| ORM / Database | Entity Framework Core 10 (code-first migrations), PostgreSQL (Npgsql)                         |
-| Authentication | JWT bearer tokens, PBKDF2 password hashing (`PasswordHasher`), role-based authorization       |
-| Frontend       | React 19, React Router, Vite, plain CSS design system                                         |
-| API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                      |
-| AI proctoring  | MediaPipe Tasks Vision in the browser: BlazeFace and EfficientDet-Lite0 detectors             |
-| Testing        | xUnit unit tests, API integration tests on PostgreSQL, `node --test` for the face check rules |
-| Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI |
-| Containers     | Multi-stage Docker images running as non-root users, Docker Compose for the local demo        |
+| Layer          | Technology                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------- |
+| Backend        | C#, ASP.NET Core 10 Web API (controllers), `BackgroundService` for auto-submit                                |
+| ORM / Database | Entity Framework Core 10 (code-first migrations), PostgreSQL (Npgsql)                                         |
+| Authentication | JWT bearer tokens, PBKDF2 password hashing (`PasswordHasher`), role-based authorization                       |
+| Frontend       | React 19, React Router, Vite, plain CSS design system                                                         |
+| API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                                      |
+| AI proctoring  | MediaPipe Tasks Vision in the browser: BlazeFace and EfficientDet-Lite0 detectors                             |
+| Testing        | xUnit unit tests, API integration tests on PostgreSQL, `node --test` for the face, pose and voice check rules |
+| Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI                 |
+| Containers     | Multi-stage Docker images running as non-root users, Docker Compose for the local demo                        |
 
 ## 4. Installation
 
@@ -406,12 +406,12 @@ checked locally with the same commands:
 - Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test` (unit
   and integration tests, with a PostgreSQL service container); the load test is built and format-checked the same
   way (not run)
-- Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face check rules, question palette), `vite build`
+- Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face, pose and voice check rules, question palette), `vite build`
 
-`dotnet test` runs **168 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
-camera clip rules, review priority, activity event validation, answer items and per-student shuffling, CSV reading,
-writing and question import, rate limits, security headers, request logging, `.env` parsing) and **17 integration
-tests** (`tests/ExamSphere.Api.Tests/Integration`). `npm test` in `frontend/` runs **29 tests** for the face check rules
+`dotnet test` runs **197 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
+camera clip and identity photo rules, review priority, activity event validation, answer items and per-student shuffling, CSV reading,
+writing and question import, rate limits, security headers, request logging, `.env` parsing) and **21 integration
+tests** (`tests/ExamSphere.Api.Tests/Integration`). `npm test` in `frontend/` runs **43 tests** for the face, head pose and voice check rules
 and the question palette states.
 
 The integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
