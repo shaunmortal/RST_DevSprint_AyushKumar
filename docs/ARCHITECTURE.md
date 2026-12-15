@@ -201,6 +201,9 @@ this can stop a determined student with a second device; it raises the effort an
   `HTTP GET /api/users/99999 responded 404 in 38.1 ms (user 1, trace 00-6196a2aa...-00)`. The trace id is the `traceId`
   of the ProblemDetails body, so an error a user reports can be found in the log. Health probes are not logged, and
   EF Core's per-query SQL lines are turned down to warnings in `appsettings.json`.
+- **Load test**: `benchmarks/ExamSphere.LoadTest` drives a whole exam for N students at once through the public API
+  and times the auto-submit of abandoned attempts. Results, bottlenecks and production notes are in
+  [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Frontend structure
 

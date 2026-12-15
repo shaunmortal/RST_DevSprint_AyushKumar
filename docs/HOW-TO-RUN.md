@@ -124,6 +124,12 @@ dotnet ef database drop -f
 dotnet run --launch-profile http     # recreates the schema and the demo data
 ```
 
+## 10. Load test (optional)
+
+`benchmarks/ExamSphere.LoadTest` runs a whole exam for many students at once and prints latency tables. It creates
+accounts and exams, so run it only against a throwaway database: the setup, the exact commands and the measured results
+are in [BENCHMARKS.md](BENCHMARKS.md).
+
 ## Troubleshooting
 
 | Problem                                                       | Fix                                                                                                               |

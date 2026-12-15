@@ -270,11 +270,29 @@ Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHI
 │   ├── Diagnostics/              Health checks, request log
 │   └── Errors/                   Central exception handling
 ├── tests/ExamSphere.Api.Tests/   xUnit tests
+├── benchmarks/ExamSphere.LoadTest/  Load test: a whole class takes an exam at once
 ├── frontend/                     React + Vite app
 │   └── src/                      api, auth, components, hooks, pages, utils
 ├── docs/                         API, ER diagram, architecture, how to run, Postman, env templates, screenshots
 └── .github/workflows/ci.yml      Build, analyzers, format, tests, lint, Prettier
 ```
+
+## Load test
+
+[`benchmarks/ExamSphere.LoadTest`](benchmarks/ExamSphere.LoadTest) runs a whole exam through the API: N students log
+in at the same moment with no think time, list their exams, start the attempt, save 20 answers one request each and
+submit; then N attempts are left open to time the auto-submit. Measured on an 8-core Apple M1 laptop that also ran
+PostgreSQL and the load generator:
+
+| Students | Requests | Errors |   Wall time |    Req/s | Answer save p95 |    Login p95 | All auto-submitted after close |
+| -------: | -------: | -----: | ----------: | -------: | --------------: | -----------: | -----------------------------: |
+|       50 |     1200 |      0 |       0.9 s |     1271 |           39 ms |       409 ms |                          5.1 s |
+|      200 |     4800 |      0 |       4.7 s |     1013 |          148 ms |      2304 ms |                          3.3 s |
+|      500 |    12000 |      0 | 11.6–14.4 s | 835–1032 |      443–592 ms | 4735–5246 ms |                      3.1–4.7 s |
+
+Login is the bottleneck by design (PBKDF2 password hashing is CPU-bound); answer saves stay under 0.6 s at p95 even
+with 500 students. Machine, exact commands, all tables and what would change in production:
+**[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
 ## Quality checks
 
