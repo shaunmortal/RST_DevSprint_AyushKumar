@@ -114,7 +114,7 @@ function DashboardContent({ dashboard, isExaminer }) {
       </section>
 
       <section className="card dashboard-section" aria-labelledby="activity-heading">
-        <h2 id="activity-heading">Browser activity</h2>
+        <h2 id="activity-heading">Exam activity</h2>
         <p className="muted small">
           Best-effort review signals recorded during exams. They do not prove or prevent cheating
           and never change marks.

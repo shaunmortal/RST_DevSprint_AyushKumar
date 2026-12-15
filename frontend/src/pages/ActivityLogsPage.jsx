@@ -63,7 +63,7 @@ export default function ActivityLogsPage() {
     <>
       <PageHeader
         title="Activity logs"
-        subtitle="Browser events recorded while students took exams."
+        subtitle="Browser, camera, voice and AI review events recorded while students took exams."
       >
         {logs.data?.length > 0 && (
           <DownloadButton path={withQuery("/monitoring/logs/export", { examId, studentId })}>
@@ -127,8 +127,8 @@ export default function ActivityLogsPage() {
           )}
           {logs.data.length === 0 ? (
             <EmptyState title="No activity recorded">
-              Events appear here when students switch tabs, leave full screen or copy and paste
-              during an exam.
+              Events appear here when students switch tabs, leave full screen or copy and paste, and
+              when the camera, microphone or AI review flags something during an exam.
             </EmptyState>
           ) : (
             <ActivityLogTable logs={logs.data} showExam />

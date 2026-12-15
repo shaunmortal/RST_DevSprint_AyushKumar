@@ -2,13 +2,14 @@ import { useState } from "react";
 
 import { Badge, EmptyState, ErrorAlert, Loading } from "../../components/ui.jsx";
 import { useLiveMonitor } from "../../hooks/useLiveMonitor.js";
-import { countLabel, formatDateTime, humanize } from "../../utils/format.js";
+import { countLabel, formatDateTime } from "../../utils/format.js";
 import CameraClipsModal from "./CameraClipsModal.jsx";
 import {
   ATTEMPT_TONES,
+  attemptStatusLabel,
+  CAMERA_CHECK_TYPES,
   EVENT_GROUPS,
   EVENT_LABELS,
-  FACE_EVENT_TYPES,
   groupTotal,
   REVIEW_NOTE,
   REVIEW_TONES,
@@ -20,6 +21,8 @@ import { AttemptActions, ExaminerActionDialog } from "./MonitorActions.jsx";
 // means the video is missing (camera off, upload failing or the student offline).
 const NO_VIDEO_AFTER_MS = 90_000;
 const REVIEW_RANK = { None: 0, Low: 1, Medium: 2, High: 3 };
+// Columns only a camera exam can fill: the camera, microphone and voice checks run only there.
+const CAMERA_ONLY_GROUPS = new Set(["camera", "voice"]);
 
 const CHANNEL_BADGES = {
   connecting: ["Connecting...", "muted", "Refreshing every 30 seconds"],
@@ -100,9 +103,9 @@ function CameraCell({ row, onWatch }) {
   );
 }
 
-/** What the camera and microphone checks (face, phone, voice and AI review) recorded, most serious first. */
+/** What the face and phone checks and the AI review recorded, most serious first (voice has its own column). */
 function FaceCell({ counts }) {
-  const seen = FACE_EVENT_TYPES.filter((type) => counts[type] > 0);
+  const seen = CAMERA_CHECK_TYPES.filter((type) => counts[type] > 0);
   return (
     <td className="small face-counts">
       {seen.length === 0 && <span className="muted">None</span>}
@@ -115,17 +118,19 @@ function FaceCell({ counts }) {
   );
 }
 
-/** The server's review priority, with the event types that weighed most as the tooltip. */
+/** The server's review priority, with the event types that weighed most under it. */
 function ReviewCell({ row }) {
   if (row.reviewPriority === "None") {
     return <td className="muted">—</td>;
   }
-  const reasons = row.reviewReasons
-    .map((type) => `${EVENT_LABELS[type] ?? type} (${row.eventCounts[type]})`)
-    .join(", ");
   return (
-    <td title={`Weighed most: ${reasons}`}>
+    <td className="small">
       <Badge tone={REVIEW_TONES[row.reviewPriority]}>{row.reviewPriority}</Badge>
+      {row.reviewReasons.map((type) => (
+        <div key={type} className="muted review-reason">
+          {EVENT_LABELS[type] ?? type} ({row.eventCounts[type]})
+        </div>
+      ))}
     </td>
   );
 }
@@ -133,6 +138,9 @@ function ReviewCell({ row }) {
 function MonitorTable({ rows, requireCamera, onWatch, onAction }) {
   const [byReview, setByReview] = useState(false);
   const showCamera = requireCamera || rows.some((row) => row.cameraClipCount > 0);
+  const groups = showCamera
+    ? EVENT_GROUPS
+    : EVENT_GROUPS.filter((group) => !CAMERA_ONLY_GROUPS.has(group.key));
   // A stable sort: students with the same priority stay in name order.
   const shownRows = byReview
     ? rows.toSorted((a, b) => REVIEW_RANK[b.reviewPriority] - REVIEW_RANK[a.reviewPriority])
@@ -156,15 +164,15 @@ function MonitorTable({ rows, requireCamera, onWatch, onAction }) {
             </th>
             <th className="num">Answered</th>
             <th>Time</th>
-            {showCamera && <th>Face / phone / voice</th>}
+            {showCamera && <th>Face / phone / AI</th>}
             {showCamera && <th>Camera</th>}
-            {EVENT_GROUPS.map((group) => (
+            <th>Actions</th>
+            {groups.map((group) => (
               <th key={group.key} className="num">
                 {group.label}
               </th>
             ))}
             <th>Last event</th>
-            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -177,7 +185,7 @@ function MonitorTable({ rows, requireCamera, onWatch, onAction }) {
               <td>
                 {row.attemptStatus ? (
                   <Badge tone={ATTEMPT_TONES[row.attemptStatus]}>
-                    {humanize(row.attemptStatus)}
+                    {attemptStatusLabel(row.attemptStatus)}
                   </Badge>
                 ) : (
                   <Badge tone="muted">Not started</Badge>
@@ -190,15 +198,15 @@ function MonitorTable({ rows, requireCamera, onWatch, onAction }) {
               <td className="small">{progressText(row)}</td>
               {showCamera && <FaceCell counts={row.eventCounts} />}
               {showCamera && <CameraCell row={row} onWatch={onWatch} />}
-              {EVENT_GROUPS.map((group) => (
+              <td>
+                <AttemptActions row={row} onSelect={onAction} />
+              </td>
+              {groups.map((group) => (
                 <td key={group.key} className="num">
                   <EventCount value={groupTotal(row.eventCounts, group)} />
                 </td>
               ))}
               <td className="small">{formatDateTime(row.lastEventAtUtc)}</td>
-              <td>
-                <AttemptActions row={row} onSelect={onAction} />
-              </td>
             </tr>
           ))}
         </tbody>

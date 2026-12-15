@@ -1,10 +1,10 @@
 import { Link } from "react-router";
 
 import { Badge, EmptyState } from "../../components/ui.jsx";
-import { formatDateTime, formatPercent, humanize } from "../../utils/format.js";
+import { formatDateTime, formatPercent } from "../../utils/format.js";
 import { DownloadButton } from "../admin/DownloadButton.jsx";
 import { withQuery } from "../admin/helpers.js";
-import { ATTEMPT_TONES } from "./labels.js";
+import { ATTEMPT_TONES, attemptStatusLabel } from "./labels.js";
 import Stat from "./Stat.jsx";
 
 function averagePercent(results) {
@@ -69,7 +69,9 @@ export default function ResultsView({ results, showExam = false, examId = null }
                   </td>
                 )}
                 <td>
-                  <Badge tone={ATTEMPT_TONES[result.status]}>{humanize(result.status)}</Badge>
+                  <Badge tone={ATTEMPT_TONES[result.status]}>
+                    {attemptStatusLabel(result.status)}
+                  </Badge>
                 </td>
                 <td className="small">{formatDateTime(result.submittedAtUtc)}</td>
                 <td className="num">
@@ -77,7 +79,9 @@ export default function ResultsView({ results, showExam = false, examId = null }
                 </td>
                 <td className="num">{formatPercent(result.percentage)}</td>
                 <td>
-                  <Badge>{result.isPassed ? "Passed" : "Failed"}</Badge>
+                  <Badge tone={result.isPassed ? "success" : "danger"}>
+                    {result.isPassed ? "Passed" : "Failed"}
+                  </Badge>
                 </td>
                 <td className="num">{result.correctCount}</td>
                 <td className="num">{result.wrongCount}</td>
