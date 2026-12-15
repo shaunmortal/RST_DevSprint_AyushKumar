@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client.js";
 import { failureStatus, openMedia } from "./mediaDevices.js";
 
-// Webcam recording for exams that require it. The camera is recorded in back-to-back clips of
-// about 30 seconds. Each clip is a complete, playable file that is uploaded as soon as it ends,
-// so a lost connection or a closed tab costs at most one clip. Clips recorded while offline wait
+// Webcam recording for exams that require it. The camera, with the microphone when the stream has
+// one, is recorded in back-to-back clips of about 30 seconds. Each clip is a complete, playable
+// file that is uploaded as soon as it ends, so a lost connection or a closed tab costs at most one
+// clip. Clips recorded while offline wait
 // in memory and are sent when the connection returns. Like the other monitoring signals, the
 // video is evidence for the examiner to review; it never changes marks.
 
@@ -17,6 +18,9 @@ const RETRY_DELAY_MS = 5000;
 const START_TIMEOUT_MS = 15_000;
 const MAX_QUEUED_CLIPS = 20; // about 10 minutes of video; the oldest clips are dropped first
 const BITS_PER_SECOND = 120_000; // about 450 KB per clip, light enough for a weak connection
+// With a microphone the clips carry sound, so the examiner can listen to what the voice check heard.
+const AUDIO_MIME_TYPE = "video/webm;codecs=vp8,opus";
+const AUDIO_BITS_PER_SECOND = 24_000; // speech stays clear; adds about 90 KB per clip
 const MIME_TYPES = ["video/webm;codecs=vp8", "video/webm", "video/mp4"];
 
 const CAMERA_SUPPORTED =
@@ -91,8 +95,14 @@ function createClipUploader(attemptId) {
  * Records `stream` in back-to-back clips and passes each finished clip to `onClip`. Clips are
  * time-stamped with `serverNow()`, not the device clock. Returns stop().
  */
-function recordClips(stream, mimeType, serverNow, onClip) {
-  const recorded = new MediaStream(stream.getVideoTracks());
+function recordClips(stream, videoMimeType, serverNow, onClip) {
+  const withSound =
+    stream.getAudioTracks().length > 0 && MediaRecorder.isTypeSupported(AUDIO_MIME_TYPE);
+  const recorded = withSound ? stream : new MediaStream(stream.getVideoTracks());
+  const mimeType = withSound ? AUDIO_MIME_TYPE : videoMimeType;
+  const options = withSound
+    ? { mimeType, videoBitsPerSecond: BITS_PER_SECOND, audioBitsPerSecond: AUDIO_BITS_PER_SECOND }
+    : { mimeType, videoBitsPerSecond: BITS_PER_SECOND };
   let stopped = false;
   let timer = null;
   let recorder = null;
@@ -101,7 +111,7 @@ function recordClips(stream, mimeType, serverNow, onClip) {
     let chunks = [];
     const startedAt = new Date(serverNow()).toISOString();
     const startedMs = performance.now();
-    recorder = new MediaRecorder(recorded, { mimeType, videoBitsPerSecond: BITS_PER_SECOND });
+    recorder = new MediaRecorder(recorded, options);
     recorder.ondataavailable = (event) => {
       chunks = event.data.size > 0 ? [...chunks, event.data] : chunks;
     };
