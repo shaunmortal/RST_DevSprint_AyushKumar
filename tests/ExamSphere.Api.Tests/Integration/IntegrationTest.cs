@@ -71,7 +71,9 @@ public abstract class IntegrationTest(ApiFactory api)
             IsPublished: true,
             RequireCamera: false,
             WrongAnswerPenalty: wrongAnswerPenalty,
-            UnansweredPenalty: unansweredPenalty
+            UnansweredPenalty: unansweredPenalty,
+            ShuffleQuestions: false,
+            ShuffleOptions: false
         );
         var exam = await examiner.PostAsJsonAsync("api/exams", request).ReadAsync<ExamDetailDto>();
         return new TestExam(exam.Exam.Id, twoMarks, threeMarks, fiveMarks);
@@ -121,7 +123,7 @@ public sealed record TestExam(int Id, TestQuestion TwoMarks, TestQuestion ThreeM
 /// <summary>A question of a <see cref="TestExam"/> with ready-made right and wrong answers.</summary>
 public sealed record TestQuestion(int Id, int CorrectOptionId, int WrongOptionId)
 {
-    public AnswerItem Correct => new(Id, CorrectOptionId);
+    public AnswerItem Correct => new() { QuestionId = Id, SelectedOptionId = CorrectOptionId };
 
-    public AnswerItem Wrong => new(Id, WrongOptionId);
+    public AnswerItem Wrong => new() { QuestionId = Id, SelectedOptionId = WrongOptionId };
 }
