@@ -176,6 +176,14 @@ function StartModal({ exam, cameraCheck, onCancel, onConfirm }) {
                 never changes your marks.
               </li>
             )}
+            {Boolean(exam.aiSnapshotIntervalSeconds) && (
+              <li>
+                AI review is on for this exam: every {exam.aiSnapshotIntervalSeconds} seconds one
+                webcam snapshot is also sent to an AI service (Claude, by Anthropic), which checks
+                it for a phone, another person, notes or another screen. Snapshots are not stored.
+                Anything it flags is noted for your examiner to review; it never changes your marks.
+              </li>
+            )}
             <li>
               Tab switches, leaving the window, leaving full screen, and copy, paste or right-click
               attempts are recorded for your examiner to review. They do not change your marks.
@@ -188,7 +196,10 @@ function StartModal({ exam, cameraCheck, onCancel, onConfirm }) {
                 checked={consent}
                 onChange={(event) => setConsent(event.target.checked)}
               />
-              I agree that my webcam is recorded during this exam.
+              I agree that my webcam is recorded during this exam
+              {Boolean(exam.aiSnapshotIntervalSeconds) &&
+                " and that snapshots are checked by an AI service"}
+              .
             </label>
           )}
           {!FULLSCREEN_SUPPORTED && (

@@ -424,3 +424,9 @@
   font-weight: 700;
   letter-spacing: 0.05em;
 }
+
+/* Next to the camera preview while the server's AI review is on; kept narrow beside the timer. */
+.ai-review-notice {
+  max-width: 16rem;
+  margin: 0;
+}

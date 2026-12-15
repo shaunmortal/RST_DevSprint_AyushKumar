@@ -8,6 +8,7 @@ flowchart LR
         UI["Pages per role<br/>Admin · Examiner · Student"]
         Monitor["useExamMonitor<br/>visibility · focus · fullscreen · clipboard"]
         Face["useFaceMonitor<br/>AI face · phone checks (on device)"]
+        Snap["useAiSnapshots<br/>webcam snapshot every 30 s (optional)"]
         Backup["Answer backup<br/>(localStorage)"]
     end
 
@@ -27,6 +28,7 @@ flowchart LR
     UI -- "HTTPS JSON + Bearer JWT" --> MW --> Ctrl --> Svc --> Db --> PG
     Monitor -- "activity events" --> MW
     Face -- "face / phone events" --> MW
+    Snap -- "JPEG snapshot" --> MW
     Svc -- "queue" --> Queue --> AiWorker
     AiWorker -- "Messages API" --> Claude
     AiWorker -- "AiFlag events" --> Db
@@ -190,7 +192,7 @@ while the connection is down: their events wait in the same retry queue as the o
 ### 8. AI webcam review runs in a background queue
 
 When `ANTHROPIC_API_KEY` is set, exams with `RequireCamera` also get an optional server-side review: the exam page
-posts one webcam JPEG every 30 seconds to `POST /student/attempts/{id}/ai-snapshots`, and Claude
+(`useAiSnapshots`) posts one 320 × 240 JPEG every 30 seconds to `POST /student/attempts/{id}/ai-snapshots`, and Claude
 looks at it for a phone, another person, notes, another screen and similar.
 
 - **Asynchronous on purpose.** A Claude call takes seconds. Holding the upload request open for it would keep a
@@ -240,7 +242,7 @@ looks at it for a phone, another person, notes, another screen and similar.
 | State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks       |
 | Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                       |
 | Injected clock                   | `TimeProvider` so time-based logic is testable                                               |
-| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`                       |
+| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`, `useAiSnapshots`     |
 
 ## Security measures
 
@@ -256,15 +258,15 @@ looks at it for a phone, another person, notes, another screen and similar.
 
 ## Frontend structure
 
-| Folder / file         | Purpose                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, ProblemDetails → readable errors, offline message   |
-| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                          |
-| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)      |
-| `src/hooks/`          | `useApi` data loading and exam hooks (monitoring, face checks, answer sync, countdown) |
-| `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests  |
-| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`   |
-| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                      |
+| Folder / file         | Purpose                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, ProblemDetails → readable errors, offline message                 |
+| `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                        |
+| `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                    |
+| `src/hooks/`          | `useApi` data loading and exam hooks (monitoring, face checks, AI snapshots, answer sync, countdown) |
+| `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests                |
+| `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                 |
+| `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                                    |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.

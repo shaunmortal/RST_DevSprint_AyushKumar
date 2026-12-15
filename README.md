@@ -28,11 +28,11 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 
 ### Features by role
 
-| Role         | What they can do                                                                                                                                                                                                                                                                                                           |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs                                                                                                                                                              |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams (optionally with webcam recording) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results · activity logs                                   |
-| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · compulsory full screen · AI face and phone check on camera exams · paper blurred while away from the exam · keeps working through internet cuts · submit with confirmation · see published results |
+| Role         | What they can do                                                                                                                                                                                                                                                                                                                                                |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs                                                                                                                                                                                                   |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams (optionally with webcam recording) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results · activity logs                                                                        |
+| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · compulsory full screen · AI face and phone check on camera exams (plus the optional AI webcam review) · paper blurred while away from the exam · keeps working through internet cuts · submit with confirmation · see published results |
 
 ## 2. Demo credentials
 
@@ -249,7 +249,7 @@ erDiagram
 | Paper lock, compulsory full screen (extra)                | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                              |
 | Webcam recording (extra, per exam)                        | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips → `POST /student/attempts/{id}/camera-clips`; examiners watch them in the live monitor                           |
 | AI face and phone checks (extra, camera exams)            | `frontend/src/proctoring/` (MediaPipe in the browser) + `useFaceMonitor.js` → activity events; `IntegrityReview.cs` ranks students for review                                      |
-| AI webcam review (extra, optional, camera exams)          | `POST /student/attempts/{id}/ai-snapshots` → bounded in-memory queue → `backend/AiProctoring/AiSnapshotWorker.cs` → Claude → `AiFlag` events                                       |
+| AI webcam review (extra, optional, camera exams)          | `useAiSnapshots.js` → `POST /student/attempts/{id}/ai-snapshots` → bounded in-memory queue → `backend/AiProctoring/AiSnapshotWorker.cs` → Claude → `AiFlag` events                 |
 | Watermark, tamper guard, no printing (extra)              | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                         |
 | Centralized errors and validation                         | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                                                       |
 | Passwords and secrets                                     | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                                                           |
@@ -307,13 +307,13 @@ On top of the in-browser checks, the server can have **Claude** review webcam sn
 
 1. Add `ANTHROPIC_API_KEY=<your key>` to `backend/.env` (create a key in the
    [Claude Console](https://console.anthropic.com)).
-2. Restart the API. Attempts of exams with `requireCamera` then report the snapshot interval in
-   `aiSnapshotIntervalSeconds`.
+2. Restart the API. On exams with `requireCamera`, the start dialog now tells the student about the review before they
+   consent, and "AI review on" is shown next to the camera preview.
 
 How it works:
 
-- **Snapshot.** Every 30 seconds the exam page can post one webcam JPEG to
-  `POST /api/student/attempts/{id}/ai-snapshots`. The API checks it
+- **Snapshot.** Every 30 seconds `frontend/src/hooks/useAiSnapshots.js` draws one 320 × 240 frame of the camera on a
+  canvas and posts it as a JPEG (about 15 KB) to `POST /api/student/attempts/{id}/ai-snapshots`. The API checks it
   (the student's own attempt, in progress, a camera exam, at most 150 KB, really a JPEG, at most 4 a minute), puts it
   on a bounded in-memory queue and answers `202 Accepted` at once.
 - **Review.** `backend/AiProctoring/AiSnapshotWorker.cs` sends queued snapshots to the Anthropic Messages API, at most 4

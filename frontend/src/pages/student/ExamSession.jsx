@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import { api } from "../../api/client.js";
 import { ErrorAlert, Modal } from "../../components/ui.jsx";
+import { useAiSnapshots } from "../../hooks/useAiSnapshots.js";
 import { isAnswered, useAnswerSync } from "../../hooks/useAnswerSync.js";
 import { useCameraRecorder } from "../../hooks/useCameraRecorder.js";
 import { useExamMonitor } from "../../hooks/useExamMonitor.js";
@@ -12,6 +13,7 @@ import { useTamperGuard } from "../../hooks/useTamperGuard.js";
 import { countLabel, formatCountdown } from "../../utils/format.js";
 import { ConnectionBanner } from "./ConnectionBanner.jsx";
 import {
+  AiReviewNotice,
   CameraPreview,
   FaceCheckStatus,
   PaperLock,
@@ -163,6 +165,11 @@ export function ExamSession({ attempt, onFinished }) {
     enabled: active && attempt.requireCamera,
     stream: camera.stream,
   });
+  const aiReview = useAiSnapshots({
+    attemptId,
+    stream: camera.stream,
+    intervalSeconds: attempt.aiSnapshotIntervalSeconds,
+  });
   const cameraOff = attempt.requireCamera && camera.status !== "on";
   const paperLocked =
     active && (paperLock.awayReason !== null || paperLock.fullscreenMissing || cameraOff);
@@ -268,6 +275,7 @@ export function ExamSession({ attempt, onFinished }) {
           </div>
           {camera.stream && <CameraPreview stream={camera.stream} />}
           {camera.stream && faceCheck && <FaceCheckStatus status={faceCheck} />}
+          {aiReview && <AiReviewNotice seconds={attempt.aiSnapshotIntervalSeconds} />}
           <div className={`exam-timer ${timerTone(remainingMs)}`}>
             <span className="small">Time left</span>
             <strong>{formatCountdown(remainingMs / 1000)}</strong>

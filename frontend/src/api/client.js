@@ -41,16 +41,20 @@ function problemMessage(problem, status) {
 
 /**
  * Calls the API. `path` starts after /api, e.g. api("/exams").
- * A Blob body (e.g. a camera clip) is sent as is; other bodies are sent as JSON.
+ * A Blob body (e.g. a camera clip) or FormData (e.g. a webcam snapshot) is sent as is; other bodies
+ * are sent as JSON.
  * With `responseType: "blob"` a successful response is returned as a Blob (e.g. a video).
  * Throws ApiError with a user-friendly message; status 0 means the server could not be reached.
  */
 export async function api(path, { method = "GET", body, signal, responseType = "json" } = {}) {
   const token = getToken();
-  const isBlob = body instanceof Blob;
+  const sentAsIs = body instanceof Blob || body instanceof FormData;
   const headers = { Accept: responseType === "blob" ? "*/*" : "application/json" };
-  if (body !== undefined) {
-    headers["Content-Type"] = isBlob ? body.type : "application/json";
+  // For FormData the browser sets the multipart Content-Type itself, with its boundary.
+  if (body instanceof Blob) {
+    headers["Content-Type"] = body.type;
+  } else if (body !== undefined && !sentAsIs) {
+    headers["Content-Type"] = "application/json";
   }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -61,7 +65,7 @@ export async function api(path, { method = "GET", body, signal, responseType = "
     response = await fetch(`${API_URL}/api${path}`, {
       method,
       headers,
-      body: body === undefined || isBlob ? body : JSON.stringify(body),
+      body: body === undefined || sentAsIs ? body : JSON.stringify(body),
       signal,
     });
   } catch (error) {
