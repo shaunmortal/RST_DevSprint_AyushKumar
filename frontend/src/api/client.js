@@ -1,7 +1,10 @@
 // Small fetch wrapper for the ExamSphere API: adds the JWT, parses JSON, downloads files and
 // turns ASP.NET Core ProblemDetails responses into readable error messages.
 
-const API_URL = (import.meta.env.REACT_APP_API_URL || "http://localhost:5080").replace(/\/+$/, "");
+export const API_URL = (import.meta.env.REACT_APP_API_URL || "http://localhost:5080").replace(
+  /\/+$/,
+  "",
+);
 const TOKEN_KEY = "examsphere.token";
 
 export class ApiError extends Error {

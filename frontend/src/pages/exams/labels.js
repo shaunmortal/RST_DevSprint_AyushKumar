@@ -16,6 +16,8 @@ export const EVENT_LABELS = {
   LookingAway: "Looking away",
   PhoneDetected: "Phone in view",
   FaceCheckOff: "Face check off",
+  ExaminerWarning: "Examiner warning",
+  ExaminerEndedAttempt: "Ended by examiner",
 };
 
 /** Events from the in-browser face and phone checks, listed together in the live monitor. */
@@ -42,7 +44,19 @@ export const EVENT_GROUPS = [
   { key: "tamper", label: "Paper tampered", types: ["PaperTampered"] },
 ];
 
-export const ATTEMPT_TONES = { InProgress: "info", Submitted: "success", AutoSubmitted: "warning" };
+export const ATTEMPT_TONES = {
+  InProgress: "info",
+  Submitted: "success",
+  AutoSubmitted: "warning",
+  EndedByExaminer: "danger",
+};
+
+/** Badge text and tone of a finished attempt, as students see it. */
+export const FINISHED_ATTEMPT_BADGES = {
+  Submitted: ["Submitted", "success"],
+  AutoSubmitted: ["Auto-submitted", "warning"],
+  EndedByExaminer: ["Ended by examiner", "danger"],
+};
 
 export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "danger" };
 

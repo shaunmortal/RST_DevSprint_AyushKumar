@@ -5,11 +5,13 @@ using ExamSphere.Api.Services.Csv;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ExamSphere.Api.Controllers;
 
 /// <summary>
-/// Activity logs, live exam monitor, camera clips and dashboard for admins (all exams) and examiners (own exams).
+/// Activity logs, live exam monitor, camera clips, warnings and early ends, and dashboard for admins (all exams)
+/// and examiners (own exams).
 /// </summary>
 [ApiController]
 [Route("api")]
@@ -17,7 +19,8 @@ namespace ExamSphere.Api.Controllers;
 public sealed class MonitoringController(
     MonitoringService monitoringService,
     DashboardService dashboardService,
-    CameraClipService cameraClipService
+    CameraClipService cameraClipService,
+    ExaminerActionService examinerActionService
 ) : ControllerBase
 {
     [HttpGet("dashboard")]
@@ -70,5 +73,37 @@ public sealed class MonitoringController(
             cancellationToken
         );
         return File(data, contentType);
+    }
+
+    /// <summary>
+    /// Sends the student a warning. Their exam page shows it at once in a dialog they must acknowledge; it is
+    /// also kept in the attempt's activity log. Only while the attempt is in progress.
+    /// </summary>
+    [HttpPost("monitoring/attempts/{attemptId:int}/warnings")]
+    [EnableRateLimiting(RateLimitSetup.ExaminerActionsPolicy)]
+    public async Task<IActionResult> WarnStudent(
+        int attemptId,
+        ExaminerWarningRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        await examinerActionService.WarnAsync(attemptId, User.GetCurrentUser(), request.Message!, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Ends the student's exam now: the answers saved so far are marked like a submit, the attempt becomes
+    /// EndedByExaminer and the activity log keeps who ended it and why. The student's exam page closes at once.
+    /// </summary>
+    [HttpPost("monitoring/attempts/{attemptId:int}/end")]
+    [EnableRateLimiting(RateLimitSetup.ExaminerActionsPolicy)]
+    public async Task<IActionResult> EndAttempt(
+        int attemptId,
+        EndAttemptRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        await examinerActionService.EndAsync(attemptId, User.GetCurrentUser(), request.Reason!, cancellationToken);
+        return NoContent();
     }
 }

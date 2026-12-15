@@ -32,6 +32,8 @@ sequenceDiagram
 2. Send it on every request: `Authorization: Bearer <token>`.
 3. On every request the API also checks the database, so a deactivated user or a changed role is rejected at once (401).
 4. Login is limited to **10 attempts per minute per IP** by default (429 Too Many Requests, see [Rate limits](#rate-limits)).
+5. The [live monitor hub](#live-monitor-hub-signalr) takes the same token in the `access_token` query string, because a
+   browser cannot send headers on a WebSocket. The API accepts a token from the query string on `/hubs/monitor` only.
 
 | Status | Meaning                                                             |
 | ------ | ------------------------------------------------------------------- |
@@ -70,18 +72,18 @@ Validation error (400) lists the invalid fields:
 }
 ```
 
-| Status | When                                                                                           |
-| ------ | ---------------------------------------------------------------------------------------------- |
-| 400    | Invalid input (validation attributes or business validation such as "end must be after start") |
-| 401    | Not authenticated / wrong email or password                                                    |
-| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                 |
-| 404    | Resource not found or not visible to the caller                                                |
-| 409    | Conflict with current state: duplicate, already submitted, time over, record in use            |
-| 413    | Camera clip larger than 3 MB                                                                   |
-| 415    | Camera clip that is not `video/webm` or `video/mp4`                                            |
-| 422    | Camera clip refused because the attempt reached its recording limit                            |
-| 429    | A rate limit was reached (login, answer saves, activity events, camera clips)                  |
-| 500    | Unexpected error (logged on the server; no internal details are returned)                      |
+| Status | When                                                                                            |
+| ------ | ----------------------------------------------------------------------------------------------- |
+| 400    | Invalid input (validation attributes or business validation such as "end must be after start")  |
+| 401    | Not authenticated / wrong email or password                                                     |
+| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                  |
+| 404    | Resource not found or not visible to the caller                                                 |
+| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner     |
+| 413    | Camera clip larger than 3 MB                                                                    |
+| 415    | Camera clip that is not `video/webm` or `video/mp4`                                             |
+| 422    | Camera clip refused because the attempt reached its recording limit                             |
+| 429    | A rate limit was reached (login, answer saves, activity events, camera clips, examiner actions) |
+| 500    | Unexpected error (logged on the server; no internal details are returned)                       |
 
 ## Health checks
 
@@ -111,16 +113,18 @@ connection details.
 Each limit counts requests in a fixed one-minute window. Change them in the `RateLimits` configuration section, e.g. with
 the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to start if a value is not a positive number.
 
-| Endpoint                                   | Counted per | Setting                   | Default |
-| ------------------------------------------ | ----------- | ------------------------- | ------- |
-| `POST /auth/login`                         | Client IP   | `LoginPerMinute`          | 10      |
-| `PUT /student/attempts/{id}/answers`       | Student     | `AnswerSavesPerMinute`    | 120     |
-| `POST /student/attempts/{id}/activity`     | Student     | `ActivityEventsPerMinute` | 60      |
-| `POST /student/attempts/{id}/camera-clips` | Student     | `CameraClipsPerMinute`    | 12      |
+| Endpoint                                          | Counted per       | Setting                    | Default |
+| ------------------------------------------------- | ----------------- | -------------------------- | ------- |
+| `POST /auth/login`                                | Client IP         | `LoginPerMinute`           | 10      |
+| `PUT /student/attempts/{id}/answers`              | Student           | `AnswerSavesPerMinute`     | 120     |
+| `POST /student/attempts/{id}/activity`            | Student           | `ActivityEventsPerMinute`  | 60      |
+| `POST /student/attempts/{id}/camera-clips`        | Student           | `CameraClipsPerMinute`     | 12      |
+| `POST /monitoring/attempts/{id}/warnings`, `/end` | Examiner or admin | `ExaminerActionsPerMinute` | 20      |
 
 The exam page autosaves at most about 75 times a minute even when a student clicks non-stop, and an honest student
 causes only a few activity events in a whole exam, so the student limits only stop scripts and floods. A whole class
-behind one network address (a school lab) shares the login limit: raise `LoginPerMinute` before a large exam.
+behind one network address (a school lab) shares the login limit: raise `LoginPerMinute` before a large exam. Warnings
+and early ends count together, per examiner or admin.
 
 A refused request gets `429 Too Many Requests` with a `Retry-After` header (seconds) and a ProblemDetails body:
 
@@ -484,6 +488,7 @@ Errors: `400` question not in the exam / option of another question / same quest
 answers (an exam has at most 200 questions, so one request can always carry every answer) / an item with neither
 `selectedOptionId` nor `markedForReview`, `404` another student's attempt, `409` already submitted or time over
 (the attempt is finalized at that moment).
+If the examiner ended the exam, the `409` says so with the reason: "Your examiner ended this exam. Reason: …".
 
 ### Submit
 
@@ -526,9 +531,10 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 webcam stopped or could not be started), `ConnectionLost` (the device had no connection; `durationSeconds` is how long
 it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed),
 and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`, `LookingAway`, `PhoneDetected`
-and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason). Any other value, a number or a
-list of names included, is rejected with `400`. Only for your own attempt while it is in progress (`404` / `409`
-otherwise). The server stores its own receive time.
+and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason). Only for your own attempt while
+it is in progress (`404` / `409` otherwise). The server stores its own receive time. `ExaminerWarning` and
+`ExaminerEndedAttempt` are written by the server for the examiner's actions; posting them returns `400`, as does any
+value that is not an event type name (a number such as `99`, or a list of names such as `"Cut, Paste"`).
 
 The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
 long the condition had lasted by then. No picture is sent:
@@ -637,6 +643,8 @@ Examiners only see their own exams and the students assigned to them; admins see
 | GET    | `/monitoring/exams/{examId}`                            | Live monitor: assigned students' attempts, progress, events, review priority   |
 | GET    | `/monitoring/attempts/{attemptId}/camera-clips`         | Camera clips of one attempt in recording order, without the videos             |
 | GET    | `/monitoring/camera-clips/{clipId}`                     | Plays one camera clip: the video with its content type                         |
+| POST   | `/monitoring/attempts/{attemptId}/warnings`             | Sends a warning to the student's screen and keeps it in the activity log (204) |
+| POST   | `/monitoring/attempts/{attemptId}/end`                  | Ends the attempt now; the saved answers are marked (204)                       |
 
 `GET /dashboard` (admin)
 
@@ -663,7 +671,9 @@ Examiners only see their own exams and the students assigned to them; admins see
     "MultipleFaces": 0,
     "LookingAway": 0,
     "PhoneDetected": 0,
-    "FaceCheckOff": 0
+    "FaceCheckOff": 0,
+    "ExaminerWarning": 0,
+    "ExaminerEndedAttempt": 0
   },
   "exams": [
     {
@@ -686,8 +696,8 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
 `GET /monitoring/logs/export?examId=1` returns a CSV file (format as described under [Results as CSV](#results-as-csv)):
 
 ```text
-Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Device time (UTC)
-2026-12-15T06:41:16Z,C# and Web Basics Quiz,Ananya Gupta,student2@examsphere.test,TabHidden,Left the exam tab,Tab switch recorded (1). Leaving the exam is logged for the examiner.,5,2026-12-15T06:41:15Z
+Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Device time (UTC),Examiner
+2026-12-15T06:41:16Z,C# and Web Basics Quiz,Ananya Gupta,student2@examsphere.test,TabHidden,Left the exam tab,Tab switch recorded (1). Leaving the exam is logged for the examiner.,5,2026-12-15T06:41:15Z,
 ```
 
 `GET /monitoring/exams/1` item:
@@ -719,7 +729,9 @@ Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Dev
     "MultipleFaces": 0,
     "LookingAway": 1,
     "PhoneDetected": 1,
-    "FaceCheckOff": 0
+    "FaceCheckOff": 0,
+    "ExaminerWarning": 0,
+    "ExaminerEndedAttempt": 0
   },
   "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
   "cameraClipCount": 4,
@@ -733,7 +745,8 @@ Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Dev
 `reviewPriority` (`None`, `Low`, `Medium`, `High`) tells an examiner whose clips and log to check first, and
 `reviewReasons` lists up to 3 event types that weighed most. Each event scores 5 points (`PhoneDetected`,
 `MultipleFaces`, `PaperTampered`), 2 (`FaceMissing`, `TabHidden`, `FullscreenExit`, `CameraOff`, `FaceCheckOff`), 1
-(`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`, `ContextMenu`) or 0 (`ConnectionLost`); `Low` starts at 1 point,
+(`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`, `ContextMenu`) or 0 (`ConnectionLost`, and the examiner's own
+`ExaminerWarning` and `ExaminerEndedAttempt`); `Low` starts at 1 point,
 `Medium` at 5 and `High` at 10. The example scores 12. The priority is a review aid only and never changes marks.
 
 `lastCameraClipAtUtc` is when the latest clip arrived and `serverNowUtc` is when the response was made (the same on
@@ -758,5 +771,72 @@ seconds shows "No recent video". Whether the exam requires the camera is `exam.r
 `GET /monitoring/camera-clips/12` returns the video file itself with its content type (`video/webm; codecs=vp8`).
 Both return `404` for attempts and clips of exams the examiner does not own.
 
+### Warn a student or end their exam
+
+`POST /monitoring/attempts/3/warnings` → `204 No Content`
+
+```json
+{ "message": "Please keep your eyes on your own screen." }
+```
+
+`POST /monitoring/attempts/3/end` → `204 No Content`
+
+```json
+{ "reason": "A mobile phone was used during the exam." }
+```
+
+`message` / `reason`: 1 to 300 characters of plain text after trimming (line breaks allowed, other control characters
+are refused). Both work only while the attempt is in progress, for the exam's examiner or an admin.
+
+- **Warning:** saved in the activity log as `ExaminerWarning` (the text is in `warningShown`) and shown at once on the
+  student's exam page, over the paper, until they press OK.
+- **End:** under the same row lock as a submit, the attempt becomes `EndedByExaminer`, the answers saved so far are
+  marked like any submission, and an `ExaminerEndedAttempt` entry keeps the reason. The student's page closes the
+  paper and shows the reason; any later save or submit returns `409` with that reason.
+- In `GET /monitoring/logs` these entries carry `examinerName`, the examiner or admin who acted (`null` for browser
+  events); the CSV export has it in the `Examiner` column.
+
+Errors: `400` empty, too long or control characters, `403` student, `404` attempt not found or of another examiner's
+exam, `409` the attempt is no longer in progress, `429` more than 20 actions per minute by one examiner.
+
 > Browser monitoring and the AI face and phone checks are **best-effort**. Events, the review priority and camera clips
 > are review signals for the examiner; they never change marks and do not prove or prevent cheating.
+
+## Live monitor hub (SignalR)
+
+The live monitor updates as soon as something changes, over a SignalR connection. The hub sends **signals, not data**:
+on `MonitorChanged` the page re-reads `GET /monitoring/exams/{examId}`, so every row still goes through the same
+authorization and query as the REST endpoint.
+
+**URL:** `/hubs/monitor` (WebSockets, with Server-Sent Events and long polling as fallbacks).
+**Authentication:** the JWT in the `access_token` query string (the SignalR client does this with
+`accessTokenFactory`). The connection is closed when the token expires; the client then connects again.
+
+| Hub method               | Caller                | Effect                                                                     |
+| ------------------------ | --------------------- | -------------------------------------------------------------------------- |
+| `WatchExam(examId)`      | Examiner (own), Admin | Receive `MonitorChanged` for this exam. Another examiner's exam is refused |
+| `JoinAttempt(attemptId)` | Student (own attempt) | Receive the examiner's warnings and the end of this attempt                |
+
+| Event                      | Sent to                    | When                                                                                                                     |
+| -------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `MonitorChanged(examId)`   | Examiners watching an exam | An attempt starts, answers are saved, an event or clip arrives, an attempt is submitted, auto-submitted, warned or ended |
+| `ExaminerWarning(message)` | The student's attempt      | The examiner sent a warning                                                                                              |
+| `AttemptEnded(reason)`     | The student's attempt      | The examiner ended the attempt; also sent on `JoinAttempt` if it ended while disconnected                                |
+
+A refused call fails with a `HubException` ("Exam 5 was not found.") and the connection stays open.
+
+**Load:** answer saves, events and clips signal at most once every 3 seconds per attempt (the last change in a window is
+always signaled at its end), and the page re-reads the table at most once a second. The page also re-reads after every
+(re)connect and every 30 seconds as a fallback, so a lost signal only delays an update.
+
+Example with the JavaScript client:
+
+```js
+const connection = new HubConnectionBuilder()
+  .withUrl(`${API_URL}/hubs/monitor`, { accessTokenFactory: () => token })
+  .withAutomaticReconnect()
+  .build();
+connection.on("MonitorChanged", () => reloadMonitor());
+await connection.start();
+await connection.invoke("WatchExam", 1);
+```

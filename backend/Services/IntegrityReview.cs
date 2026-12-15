@@ -52,6 +52,8 @@ public static class IntegrityReview
             or ActivityType.ContextMenu => LightWeight,
             // A dropped connection is rarely the student's doing; the activity log still lists it.
             ActivityType.ConnectionLost => 0,
+            // The examiner's own actions are not signals from the student's browser.
+            ActivityType.ExaminerWarning or ActivityType.ExaminerEndedAttempt => 0,
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown activity type."),
         };
 

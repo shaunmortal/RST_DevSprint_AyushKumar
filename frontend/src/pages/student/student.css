@@ -616,3 +616,11 @@
   font-weight: 700;
   letter-spacing: 0.05em;
 }
+
+/* ---------- Examiner's message ---------- */
+
+.examiner-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 1.05rem;
+}

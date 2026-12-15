@@ -1,7 +1,13 @@
 import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { formatDateTime, formatPercent } from "../utils/format.js";
+import { FINISHED_ATTEMPT_BADGES } from "./exams/labels.js";
 import Stat from "./exams/Stat.jsx";
+
+function AttemptBadge({ status }) {
+  const [label, tone] = FINISHED_ATTEMPT_BADGES[status];
+  return <Badge tone={tone}>{label}</Badge>;
+}
 
 function Summary({ results }) {
   const passed = results.filter((result) => result.isPassed).length;
@@ -72,11 +78,7 @@ export default function MyResultsPage() {
                     <td>
                       {formatDateTime(result.submittedAtUtc)}
                       <div>
-                        {result.status === "AutoSubmitted" ? (
-                          <Badge tone="warning">Auto-submitted</Badge>
-                        ) : (
-                          <Badge tone="success">Submitted</Badge>
-                        )}
+                        <AttemptBadge status={result.status} />
                       </div>
                     </td>
                     <td className="num">

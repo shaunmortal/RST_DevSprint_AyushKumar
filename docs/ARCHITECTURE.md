@@ -17,6 +17,7 @@ flowchart LR
         Svc["Services<br/>business rules"]
         Auto["AutoSubmitService<br/>(BackgroundService, every 5 s)"]
         Db["AppDbContext<br/>(EF Core)"]
+        Hub["MonitorHub (SignalR)<br/>change signals · examiner messages"]
     end
 
     PG[("PostgreSQL")]
@@ -26,6 +27,8 @@ flowchart LR
     Face -- "face / phone events" --> MW
     Backup -. "re-sync after refresh / offline" .-> MW
     Auto --> Db
+    Svc -- "after commit" --> Hub
+    Hub -. "WebSocket" .-> UI
 ```
 
 - **Frontend** (`frontend/`): a React single-page app. It only displays data and collects input; every rule is checked again on the server.
@@ -43,6 +46,7 @@ flowchart LR
 | Models        | `backend/Models`             | EF Core entities and enums.                                                                        |
 | Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, configurable rate limits.        |
 | Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
+| Hubs          | `backend/Hubs`               | SignalR hub of the live monitor: who may listen to which exam or attempt.                          |
 | Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
 | Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform, one structured log line per request.      |
 | Tests         | `tests/ExamSphere.Api.Tests` | Unit tests for the pure rules, and integration tests that run the API against PostgreSQL.          |
@@ -53,9 +57,9 @@ All services are registered with **dependency injection** in `Program.cs` (scope
 ## Request pipeline
 
 `UseSecurityHeaders` → `RequestLoggingMiddleware` → `UseExceptionHandler` → `UseStatusCodePages` → (Development:
-Swagger) → `UseCors` → `UseAuthentication` → `UseAuthorization` → `UseRateLimiter` → controllers and health endpoints.
+Swagger) → `UseCors` → `UseAuthentication` → `UseAuthorization` → `UseRateLimiter` → controllers, health endpoints and the live monitor hub.
 The request log sits outside the exception handler so it records the final status code of errors too, and the rate
-limiter runs after authentication so it can count requests per student.
+limiter runs after authentication so it can count requests per logged-in user.
 
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
   the token is also checked against the database, so a **deactivated user or a changed role is rejected immediately**,
@@ -76,8 +80,9 @@ limiter runs after authentication so it can count requests per student.
   `UseStatusCodePages` turns empty error responses (401, 403, unknown routes) into ProblemDetails as well, so every
   error carries a `traceId`.
 - **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
-  startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per student.
-  The defaults are far above what the exam page sends. A refused request gets 429 ProblemDetails with `Retry-After`.
+  startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per student,
+  and the examiner's warnings and early ends (20) per examiner or admin. The defaults are far above what the exam page
+  and the live monitor send. A refused request gets 429 ProblemDetails with `Retry-After`.
 
 ## Key design decisions
 
@@ -207,7 +212,8 @@ events, and are sent when the connection returns.
   never cost a student their exam.
 - **Review priority on the server.** `IntegrityReview` is a pure static class that weighs an attempt's event counts
   (5 points: phone, second person, tampered page; 2: missing face, tab switch, full-screen exit, camera off, face check
-  off; 1: looking away, focus loss, copy/cut/paste, right-click; 0: lost connection) into `None`, `Low` (from 1),
+  off; 1: looking away, focus loss, copy/cut/paste, right-click; 0: lost connection and the examiner's own warnings
+  and early ends, which are not signals from the student) into `None`, `Low` (from 1),
   `Medium` (from 5) or `High` (from 10), with the three event types that weighed most. The live monitor computes it on
   every read and never stores it, so the weights can change without a migration. Like every other signal, it never
   changes marks.
@@ -236,22 +242,50 @@ reports each problem with its line number. Only a file without problems is saved
 runs in one transaction. A failed import leaves the question bank unchanged, so the corrected file can simply be
 uploaded again.
 
+### 11. Live monitor: the hub signals, the REST API answers
+
+The live monitor updates as soon as something changes, over SignalR (`/hubs/monitor`). The hub carries **signals, not
+data**: after an attempt starts, answers are saved, an event or camera clip arrives, or an attempt is submitted,
+auto-submitted, warned or ended, `MonitorNotifier` sends `MonitorChanged(examId)` to the examiners watching that exam,
+and the page re-reads `GET /api/monitoring/exams/{examId}`.
+
+- **One source of truth.** Rows are built by one query with one set of ownership rules; the hub never repeats them,
+  and nothing about students travels over it.
+- **Who may listen.** The browser cannot send headers on a WebSocket, so the JWT comes in the `access_token` query
+  string, accepted on the hub path only. `WatchExam` (examiners and admins) checks `ExamAccess.VisibleTo`;
+  `JoinAttempt` (students) checks that the attempt is the caller's. Each joins a SignalR group of that exam or attempt;
+  anything else is refused with a `HubException`. The connection closes when the token expires.
+- **The request never waits for the push.** Signals are sent after the transaction commits, and a failed send is
+  logged, never returned as an error: the data is already saved and the page catches up anyway.
+- **Bounded load.** Saves, events and clips signal at most once every 3 seconds per attempt (`SignalThrottle`: the first
+  change at once, the last one at the end of the window). The page re-reads at most once a second with one request in
+  flight, after every (re)connect, and every 30 seconds as a fallback when the connection is down.
+- **Examiner actions.** A warning is a timeline entry (`ExaminerWarning`, with the examiner's id) pushed to the
+  student's attempt group, where it covers the paper until the student presses OK. Ending an attempt takes the same
+  row lock as a submit, marks the saved answers through `AttemptFinalizer` and sets `EndedByExaminer`; the reason is
+  kept in an `ExaminerEndedAttempt` entry, pushed to the student, sent again if their page reconnects later, and
+  returned by any later save or submit.
+- **Limit.** SignalR groups live in one API process. With several instances behind a load balancer, add a backplane
+  (Redis or Azure SignalR Service); polling still works without one.
+
 ## Design patterns used
 
-| Pattern                          | Where                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------- |
-| Layered architecture             | Controllers → Services → `AppDbContext`                                                  |
-| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                           |
-| DTO pattern                      | `backend/Dtos` (records), mapping in services                                            |
-| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes |
-| Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`)                              |
-| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                          |
-| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                             |
-| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `faceRules.js` (no I/O, unit tested)       |
-| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks   |
-| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                   |
-| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                       |
-| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`                   |
+| Pattern                          | Where                                                                                                     |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Layered architecture             | Controllers → Services → `AppDbContext`                                                                   |
+| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                                            |
+| DTO pattern                      | `backend/Dtos` (records), mapping in services                                                             |
+| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes                  |
+| Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`)                                               |
+| Publish/subscribe                | SignalR groups per exam and per attempt (`MonitorHub`, `MonitorNotifier`)                                 |
+| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                                           |
+| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                                              |
+| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `ExaminerActionRules`, `faceRules.js` (no I/O, unit tested) |
+| Throttle (first and last change) | `SignalThrottle.Next`, unit tested with an injected clock                                                 |
+| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks                    |
+| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                                    |
+| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                                        |
+| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`, `useLiveMonitor`                  |
 
 ## Security measures
 
@@ -262,6 +296,8 @@ uploaded again.
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
+- A token in the URL is accepted on the SignalR hub path only; every other endpoint needs the `Authorization` header.
+- Students cannot post the examiner's event types (or undefined ones) as activity; those are written by the server.
 - Uploads are limited to 1 MB (`[RequestSizeLimit]`), must be `.csv` files with valid UTF-8 and at most 500 questions.
 - CSV exports put a `'` in front of cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return, so text
   entered by users (for example activity details sent by the browser) cannot run as a spreadsheet formula.
@@ -299,7 +335,7 @@ uploaded again.
 | `src/api/client.js`   | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message |
 | `src/auth/`           | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                    |
 | `src/components/`     | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                |
-| `src/hooks/`          | `useApi` data loading and exam hooks (monitoring, face checks, answers, review marks, countdown)                 |
+| `src/hooks/`          | `useApi` data loading, exam hooks (monitoring, face checks, answers, review marks, countdown), live monitor hub  |
 | `src/proctoring/`     | AI face and phone checks: the MediaPipe loader, pure rules (`faceRules.js`) and tests                            |
 | `src/pages/`          | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                             |
 | `src/utils/format.js` | UTC ↔ local time conversion and number formatting                                                                |

@@ -87,6 +87,9 @@ namespace ExamSphere.Api.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<int?>("ExaminerId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("RecordedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -95,6 +98,8 @@ namespace ExamSphere.Api.Migrations
                         .HasColumnType("character varying(300)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExaminerId");
 
                     b.HasIndex("AttemptId", "RecordedAtUtc");
 
@@ -500,7 +505,14 @@ namespace ExamSphere.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ExamSphere.Api.Models.User", "Examiner")
+                        .WithMany()
+                        .HasForeignKey("ExaminerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Attempt");
+
+                    b.Navigation("Examiner");
                 });
 
             modelBuilder.Entity("ExamSphere.Api.Models.ExamAssignment", b =>
