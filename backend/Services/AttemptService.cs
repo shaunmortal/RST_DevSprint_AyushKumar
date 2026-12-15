@@ -99,7 +99,7 @@ public sealed class AttemptService(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // Shared lock on the exam row from the window check to the insert. Starts do not block each
-        // other; an examiner edit (FOR UPDATE, see ExamService.EnsureNoAttemptsAsync) waits for it.
+        // other; an examiner change (FOR UPDATE, see ExamService.LockExamAsync) waits for it.
         await db.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM \"Examinations\" WHERE \"Id\" = {examId} FOR SHARE",
             cancellationToken
