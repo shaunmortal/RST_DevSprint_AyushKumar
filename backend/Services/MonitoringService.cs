@@ -96,7 +96,10 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>Live view of one exam: every assigned student, their progress, event and camera clip counts.</summary>
+    /// <summary>
+    /// Live view of one exam: every assigned student, their progress, event and camera clip counts, and
+    /// a review priority computed from the event counts.
+    /// </summary>
     public async Task<List<StudentMonitorDto>> ExamMonitorAsync(
         int examId,
         CurrentUser user,
@@ -161,6 +164,8 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             var attempt = attempts.GetValueOrDefault(student.StudentId);
             var own = events.Where(e => e.AttemptId == attempt?.Id).ToList();
             var camera = attempt is null ? null : clips.GetValueOrDefault(attempt.Id);
+            var counts = CountByType(own.Select(e => (e.EventType, e.Count)));
+            var review = IntegrityReview.Assess(counts);
             return new StudentMonitorDto(
                 student.StudentId,
                 student.FullName,
@@ -172,11 +177,13 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
                 attempt?.SubmittedAtUtc,
                 attempt?.Answered ?? 0,
                 questionCount,
-                CountByType(own.Select(e => (e.EventType, e.Count))),
+                counts,
                 own.Count == 0 ? null : own.Max(e => e.Last),
                 camera?.Count ?? 0,
                 camera?.Last,
-                now
+                now,
+                review.Priority,
+                review.Reasons
             );
         });
     }

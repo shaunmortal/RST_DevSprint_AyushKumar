@@ -6,6 +6,8 @@ Postman collection: [`docs/postman/ExamSphere.postman_collection.json`](postman/
 
 All requests and responses use JSON. Enum values are sent as text (`"Student"`, `"Easy"`, `"TabHidden"`).
 All times are ISO 8601 in **UTC** (`...Z`); requests may use any offset (`2026-12-16T10:00:00+05:30`).
+Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`;
+responses under `/api` also carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 
 ## Authentication flow
 
@@ -27,7 +29,7 @@ sequenceDiagram
 1. `POST /api/auth/login` returns a JWT valid for **8 hours**. It carries the user id (`sub`), email, name and role.
 2. Send it on every request: `Authorization: Bearer <token>`.
 3. On every request the API also checks the database, so a deactivated user or a changed role is rejected at once (401).
-4. Login is limited to **10 attempts per minute per IP** (429 Too Many Requests).
+4. Login is limited to **10 attempts per minute per IP** by default (429 Too Many Requests, see [Rate limits](#rate-limits)).
 
 | Status | Meaning                                                             |
 | ------ | ------------------------------------------------------------------- |
@@ -37,7 +39,9 @@ sequenceDiagram
 
 ## Error format
 
-Every error is an RFC 7807 **ProblemDetails** object.
+Every error is an RFC 7807 **ProblemDetails** object, including `401`, `403` and unknown routes. Its `traceId` is also
+written in the API's log line for that request (`HTTP GET /api/... responded 404 in 3.1 ms (user 7, trace 00-...)`), so
+an error a user reports can be found in the server log.
 
 Business rule error:
 
@@ -74,8 +78,61 @@ Validation error (400) lists the invalid fields:
 | 413    | Camera clip larger than 3 MB                                                                   |
 | 415    | Camera clip that is not `video/webm` or `video/mp4`                                            |
 | 422    | Camera clip refused because the attempt reached its recording limit                            |
-| 429    | Too many login attempts or camera clip uploads                                                 |
+| 429    | A rate limit was reached (login, answer saves, activity events, camera clips)                  |
 | 500    | Unexpected error (logged on the server; no internal details are returned)                      |
+
+## Health checks
+
+For a load balancer or container platform. They are outside `/api`, anonymous and never rate limited.
+
+| Method | Path            | Checks                              | Status                      |
+| ------ | --------------- | ----------------------------------- | --------------------------- |
+| GET    | `/health/live`  | Nothing but the process itself      | `200`                       |
+| GET    | `/health/ready` | PostgreSQL accepts a new connection | `200`, `503` when unhealthy |
+
+`GET http://localhost:5080/health/ready` → `200 OK`
+
+```json
+{
+  "status": "Healthy",
+  "totalDurationMs": 4.6,
+  "checks": [{ "name": "database", "status": "Healthy", "durationMs": 4.1 }]
+}
+```
+
+Liveness checks no dependency, so a database outage takes instances out of rotation (readiness `503`) instead of
+getting them restarted. The database check gives up after 3 seconds. The body never contains exception messages or
+connection details.
+
+## Rate limits
+
+Each limit counts requests in a fixed one-minute window. Change them in the `RateLimits` configuration section, e.g. with
+the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to start if a value is not a positive number.
+
+| Endpoint                                   | Counted per | Setting                   | Default |
+| ------------------------------------------ | ----------- | ------------------------- | ------- |
+| `POST /auth/login`                         | Client IP   | `LoginPerMinute`          | 10      |
+| `PUT /student/attempts/{id}/answers`       | Student     | `AnswerSavesPerMinute`    | 120     |
+| `POST /student/attempts/{id}/activity`     | Student     | `ActivityEventsPerMinute` | 60      |
+| `POST /student/attempts/{id}/camera-clips` | Student     | `CameraClipsPerMinute`    | 12      |
+
+The exam page autosaves at most about 75 times a minute even when a student clicks non-stop, and an honest student
+causes only a few activity events in a whole exam, so the student limits only stop scripts and floods. A whole class
+behind one network address (a school lab) shares the login limit: raise `LoginPerMinute` before a large exam.
+
+A refused request gets `429 Too Many Requests` with a `Retry-After` header (seconds) and a ProblemDetails body:
+
+```json
+{
+  "title": "Too Many Requests",
+  "status": 429,
+  "detail": "Too many requests. Please wait a minute and try again.",
+  "traceId": "00-26e374289c0b57e9754a585769c6a782-14b5b9dc233ca0e2-00"
+}
+```
+
+The exam page keeps a refused answer and saves it again a few seconds later. A refused activity event is not retried;
+only a flood reaches that limit, and the events before it are stored.
 
 ---
 
@@ -378,9 +435,23 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
 webcam stopped or could not be started), `ConnectionLost` (the device had no connection; `durationSeconds` is how long
-it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed).
-Only for your own attempt while it is in progress (`404` / `409` otherwise).
-The server stores its own receive time.
+it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark or the paper lock removed),
+and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`, `LookingAway`, `PhoneDetected`
+and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason). Only for your own attempt while
+it is in progress (`404` / `409` otherwise). The server stores its own receive time.
+
+The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
+long the condition had lasted by then. No picture is sent:
+
+```json
+{
+  "eventType": "FaceMissing",
+  "details": "No face was visible on the camera.",
+  "warningShown": "We can't see your face",
+  "durationSeconds": 4,
+  "clientTime": "2026-12-15T08:59:32.820Z"
+}
+```
 
 ### Camera clips
 
@@ -453,7 +524,7 @@ Examiners only see their own exams and the students assigned to them; admins see
 | ------ | ------------------------------------------------ | ------------------------------------------------------------------------------ |
 | GET    | `/dashboard`                                     | Totals, exam status counts, per-exam participation and pass/fail, event counts |
 | GET    | `/monitoring/logs?examId=&studentId=&attemptId=` | Activity log entries, newest first (max 1000)                                  |
-| GET    | `/monitoring/exams/{examId}`                     | Live monitor: each assigned student's attempt, progress and event counts       |
+| GET    | `/monitoring/exams/{examId}`                     | Live monitor: assigned students' attempts, progress, events, review priority   |
 | GET    | `/monitoring/attempts/{attemptId}/camera-clips`  | Camera clips of one attempt in recording order, without the videos             |
 | GET    | `/monitoring/camera-clips/{clipId}`              | Plays one camera clip: the video with its content type                         |
 
@@ -477,7 +548,12 @@ Examiners only see their own exams and the students assigned to them; admins see
     "ContextMenu": 0,
     "CameraOff": 0,
     "ConnectionLost": 0,
-    "PaperTampered": 0
+    "PaperTampered": 0,
+    "FaceMissing": 0,
+    "MultipleFaces": 0,
+    "LookingAway": 0,
+    "PhoneDetected": 0,
+    "FaceCheckOff": 0
   },
   "exams": [
     {
@@ -521,14 +597,27 @@ For examiners `totalExaminers` is `null` and `totalStudents` counts only student
     "ContextMenu": 0,
     "CameraOff": 0,
     "ConnectionLost": 0,
-    "PaperTampered": 0
+    "PaperTampered": 0,
+    "FaceMissing": 0,
+    "MultipleFaces": 0,
+    "LookingAway": 1,
+    "PhoneDetected": 1,
+    "FaceCheckOff": 0
   },
   "lastEventAtUtc": "2026-12-15T06:41:16.574Z",
   "cameraClipCount": 4,
   "lastCameraClipAtUtc": "2026-12-15T06:43:12.5Z",
-  "serverNowUtc": "2026-12-15T06:43:20.1Z"
+  "serverNowUtc": "2026-12-15T06:43:20.1Z",
+  "reviewPriority": "High",
+  "reviewReasons": ["PhoneDetected", "TabHidden", "FullscreenExit"]
 }
 ```
+
+`reviewPriority` (`None`, `Low`, `Medium`, `High`) tells an examiner whose clips and log to check first, and
+`reviewReasons` lists up to 3 event types that weighed most. Each event scores 5 points (`PhoneDetected`,
+`MultipleFaces`, `PaperTampered`), 2 (`FaceMissing`, `TabHidden`, `FullscreenExit`, `CameraOff`, `FaceCheckOff`), 1
+(`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`, `ContextMenu`) or 0 (`ConnectionLost`); `Low` starts at 1 point,
+`Medium` at 5 and `High` at 10. The example scores 12. The priority is a review aid only and never changes marks.
 
 `lastCameraClipAtUtc` is when the latest clip arrived and `serverNowUtc` is when the response was made (the same on
 every row), both by the server clock. The page compares the two, so a camera that stopped uploading is easy to spot and
@@ -552,5 +641,5 @@ seconds shows "No recent video". Whether the exam requires the camera is `exam.r
 `GET /monitoring/camera-clips/12` returns the video file itself with its content type (`video/webm; codecs=vp8`).
 Both return `404` for attempts and clips of exams the examiner does not own.
 
-> Browser monitoring is **best-effort**. Events and camera clips are review signals for the examiner; they never change
-> marks and do not prove or prevent cheating.
+> Browser monitoring and the AI face and phone checks are **best-effort**. Events, the review priority and camera clips
+> are review signals for the examiner; they never change marks and do not prove or prevent cheating.

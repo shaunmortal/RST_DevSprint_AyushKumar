@@ -4,7 +4,11 @@ import { useAuth } from "../../auth/authContext.js";
 import { Modal } from "../../components/ui.jsx";
 import { CAMERA_HELP } from "../../hooks/useCameraRecorder.js";
 import { FULLSCREEN_SUPPORTED, FULLSCREEN_UNSUPPORTED } from "../../hooks/useExamMonitor.js";
+import { FACE_CHECK_TEXT } from "../../hooks/useFaceMonitor.js";
 import { countLabel, formatCountdown } from "../../utils/format.js";
+
+// Badge tones for the face check status; anything the student should fix is a calm warning.
+const FACE_CHECK_TONES = { ok: "success", starting: "muted", off: "muted" };
 
 const AWAY_TEXT = {
   tab: "You switched to another tab or app.",
@@ -120,6 +124,19 @@ export function CameraPreview({ stream }) {
       <video ref={videoRef} autoPlay muted playsInline aria-label="Your camera" />
       <span className="camera-rec">REC</span>
     </div>
+  );
+}
+
+/** The live result of the face and phone checks, next to the camera preview. */
+export function FaceCheckStatus({ status }) {
+  return (
+    <output
+      className={`badge badge-${FACE_CHECK_TONES[status] ?? "warning"}`}
+      aria-live="polite"
+      title="Checked on this device. Anything unusual is noted for your examiner to review; it never changes your marks."
+    >
+      {FACE_CHECK_TEXT[status]}
+    </output>
   );
 }
 
