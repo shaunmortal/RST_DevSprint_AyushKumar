@@ -11,12 +11,13 @@ namespace ExamSphere.Api.Services;
 /// <summary>
 /// The student side of an exam: list assigned exams, start or resume, save answers, submit.
 /// Every time check uses the server clock. Each change locks the attempt row first, so it
-/// cannot overlap with the auto-submit service.
+/// cannot overlap with the auto-submit service. Committed changes are signaled to the live monitor.
 /// </summary>
 public sealed class AttemptService(
     AppDbContext db,
     AttemptFinalizer finalizer,
     ResultService results,
+    MonitorNotifier notifier,
     TimeProvider clock
 )
 {
@@ -116,6 +117,7 @@ public sealed class AttemptService(
         // Two tabs starting at once: the unique (exam, student) index rejects the second with 409.
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        notifier.ExamChanged(examId);
         return await BuildAttemptDtoAsync(attempt.Id, cancellationToken);
     }
 
@@ -162,6 +164,7 @@ public sealed class AttemptService(
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        notifier.AttemptUpdated(attempt.ExaminationId, attemptId);
         return new SaveAnswersResponse(request.Answers.Count, now, attempt.DeadlineUtc);
     }
 
@@ -178,6 +181,7 @@ public sealed class AttemptService(
         var status = Now >= attempt.DeadlineUtc ? AttemptStatus.AutoSubmitted : AttemptStatus.Submitted;
         await finalizer.FinalizeAsync(attempt, status, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        notifier.ExamChanged(attempt.ExaminationId);
 
         var resultsPublished = await db
             .Examinations.Where(e => e.Id == attempt.ExaminationId)
@@ -216,6 +220,7 @@ public sealed class AttemptService(
         {
             await finalizer.FinalizeAsync(attempt, AttemptStatus.AutoSubmitted, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            notifier.ExamChanged(attempt.ExaminationId);
             throw ApiException.Conflict(TimeOverMessage);
         }
         return attempt;

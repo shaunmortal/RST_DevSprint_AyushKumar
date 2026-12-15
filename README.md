@@ -48,7 +48,7 @@ and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to bot
 
 | Layer          | Technology                                                                                    |
 | -------------- | --------------------------------------------------------------------------------------------- |
-| Backend        | C#, ASP.NET Core 10 Web API (controllers), `BackgroundService` for auto-submit                |
+| Backend        | C#, ASP.NET Core 10 Web API (controllers), SignalR, `BackgroundService` for auto-submit       |
 | ORM / Database | Entity Framework Core 10 (code-first migrations), PostgreSQL (Npgsql)                         |
 | Authentication | JWT bearer tokens, PBKDF2 password hashing (`PasswordHasher`), role-based authorization       |
 | Frontend       | React 19, React Router, Vite, plain CSS design system                                         |
@@ -117,6 +117,7 @@ Every request re-checks that the user is still active and has the same role. Log
 | Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`                                                                                                                                 | Student / Examiner, Admin    |
 | Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                                                                      | Student / Examiner, Admin    |
 | Webcam     | `POST /api/student/attempts/{id}/camera-clips`, `GET /api/monitoring/attempts/{id}/camera-clips`, `GET /api/monitoring/camera-clips/{clipId}`                                                           | Student / Examiner, Admin    |
+| Real time  | SignalR hub `/hubs/monitor`: `WatchExam(examId)` for the live monitor                                                                                                                                   | Examiner (own exams), Admin  |
 
 Example – start (or resume) an exam:
 
@@ -244,6 +245,7 @@ optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations
 | Configured marking rules (default: zero marks)            | Per exam `WrongAnswerPenalty` and `UnansweredPenalty` (default 0) applied by `Scoring.Evaluate`; the total never goes below 0                                                      |
 | Results visibility                                        | `ResultService`: students see published results only, examiners their exams, admins all                                                                                            |
 | Browser activity monitoring                               | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                                                              |
+| Real-time live monitor (extra)                            | `MonitorHub` + `MonitorNotifier` push only "exam changed" (throttled per attempt); the page re-reads `GET /monitoring/exams/{id}`, polling every 30 s as a fallback                |
 | Paper lock, compulsory full screen (extra)                | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                              |
 | Webcam recording (extra, per exam)                        | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips → `POST /student/attempts/{id}/camera-clips`; examiners watch them in the live monitor                           |
 | Watermark, tamper guard, no printing (extra)              | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                         |

@@ -13,7 +13,12 @@ namespace ExamSphere.Api.Services;
 /// examiners list and play the clips of their own exams, admins of every exam. Like the activity
 /// log, the video is evidence for the examiner to review and never changes marks.
 /// </summary>
-public sealed class CameraClipService(AppDbContext db, AttemptFinalizer finalizer, TimeProvider clock)
+public sealed class CameraClipService(
+    AppDbContext db,
+    AttemptFinalizer finalizer,
+    MonitorNotifier notifier,
+    TimeProvider clock
+)
 {
     private const int ReadBufferBytes = 81_920;
 
@@ -60,6 +65,7 @@ public sealed class CameraClipService(AppDbContext db, AttemptFinalizer finalize
         db.CameraClips.Add(clip);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        notifier.AttemptUpdated(attempt.ExaminationId, attemptId);
         return new UploadCameraClipResponse(clip.Id, fromUtc, toUtc, clip.SizeBytes);
     }
 

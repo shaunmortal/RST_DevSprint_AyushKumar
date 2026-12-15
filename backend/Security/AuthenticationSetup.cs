@@ -3,9 +3,11 @@ using System.Security.Claims;
 using System.Threading.RateLimiting;
 
 using ExamSphere.Api.Data;
+using ExamSphere.Api.Hubs;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Primitives;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ExamSphere.Api.Security;
@@ -15,11 +17,15 @@ public static class AuthenticationSetup
     public const string LoginRateLimitPolicy = "login";
     public const string CameraClipRateLimitPolicy = "camera-clips";
     private const int LoginAttemptsPerMinute = 10;
+    private const string HubAccessTokenParameter = "access_token";
 
     // A clip ends about every 30 seconds; the headroom lets clips queued while offline catch up.
     private const int CameraClipsPerMinute = 12;
 
-    /// <summary>JWT bearer authentication, role authorization, a brute-force limit on login and an upload limit.</summary>
+    /// <summary>
+    /// JWT bearer authentication (also for the live monitor hub), role authorization, a brute-force limit on login
+    /// and an upload limit.
+    /// </summary>
     public static IServiceCollection AddExamSphereAuthentication(this IServiceCollection services, JwtOptions jwt)
     {
         services.AddSingleton(jwt);
@@ -38,7 +44,11 @@ public static class AuthenticationSetup
                     RoleClaimType = AppClaims.Role,
                     ClockSkew = TimeSpan.FromSeconds(30),
                 };
-                options.Events = new JwtBearerEvents { OnTokenValidated = RejectInactiveOrChangedUsersAsync };
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = ReadHubTokenFromQuery,
+                    OnTokenValidated = RejectInactiveOrChangedUsersAsync,
+                };
             });
         services.AddAuthorization();
 
@@ -72,6 +82,20 @@ public static class AuthenticationSetup
         });
 
         return services;
+    }
+
+    /// <summary>
+    /// Browsers cannot send headers with a WebSocket, so the SignalR client passes the JWT as ?access_token=.
+    /// Accepted on the live monitor hub only: anywhere else a token in a URL would just end up in logs.
+    /// </summary>
+    private static Task ReadHubTokenFromQuery(MessageReceivedContext context)
+    {
+        var token = context.Request.Query[HubAccessTokenParameter];
+        if (!StringValues.IsNullOrEmpty(token) && context.Request.Path.StartsWithSegments(MonitorHub.Path))
+        {
+            context.Token = token;
+        }
+        return Task.CompletedTask;
     }
 
     /// <summary>

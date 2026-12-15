@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Data;
 using ExamSphere.Api.Errors;
+using ExamSphere.Api.Hubs;
 using ExamSphere.Api.Models;
 using ExamSphere.Api.Security;
 using ExamSphere.Api.Services;
@@ -61,6 +62,10 @@ builder.Services.AddScoped<CameraClipService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
 
+// Real-time live monitor
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<MonitorNotifier>();
+
 // API plumbing: centralized errors, JSON enums as text, Swagger
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -92,5 +97,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
+// A connection stays open after its JWT expires unless closed; the page then reconnects with a valid token.
+app.MapHub<MonitorHub>(MonitorHub.Path, options => options.CloseOnAuthenticationExpiration = true);
 
 await app.RunAsync();

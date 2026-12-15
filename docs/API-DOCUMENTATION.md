@@ -28,6 +28,8 @@ sequenceDiagram
 2. Send it on every request: `Authorization: Bearer <token>`.
 3. On every request the API also checks the database, so a deactivated user or a changed role is rejected at once (401).
 4. Login is limited to **10 attempts per minute per IP** (429 Too Many Requests).
+5. The [live monitor hub](#live-monitor-hub-signalr) takes the same token in the `access_token` query string, because a
+   browser cannot send headers on a WebSocket. The API accepts a token from the query string on `/hubs/monitor` only.
 
 | Status | Meaning                                                             |
 | ------ | ------------------------------------------------------------------- |
@@ -539,3 +541,39 @@ Both return `404` for attempts and clips of exams the examiner does not own.
 
 > Browser monitoring is **best-effort**. Events and camera clips are review signals for the examiner; they never change
 > marks and do not prove or prevent cheating.
+
+## Live monitor hub (SignalR)
+
+The live monitor updates as soon as something changes, over a SignalR connection. The hub sends **signals, not data**:
+on `MonitorChanged` the page re-reads `GET /monitoring/exams/{examId}`, so every row still goes through the same
+authorization and query as the REST endpoint.
+
+**URL:** `/hubs/monitor` (WebSockets, with Server-Sent Events and long polling as fallbacks).
+**Authentication:** the JWT in the `access_token` query string (the SignalR client does this with
+`accessTokenFactory`). The connection is closed when the token expires; the client then connects again.
+
+| Hub method          | Caller                | Effect                                                                     |
+| ------------------- | --------------------- | -------------------------------------------------------------------------- |
+| `WatchExam(examId)` | Examiner (own), Admin | Receive `MonitorChanged` for this exam. Another examiner's exam is refused |
+
+| Event                    | Sent to                    | When                                                                                                      |
+| ------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `MonitorChanged(examId)` | Examiners watching an exam | An attempt starts, answers are saved, an event or clip arrives, an attempt is submitted or auto-submitted |
+
+A refused call fails with a `HubException` ("Exam 5 was not found.") and the connection stays open.
+
+**Load:** answer saves, events and clips signal at most once every 3 seconds per attempt (the last change in a window is
+always signaled at its end), and the page re-reads the table at most once a second. The page also re-reads after every
+(re)connect and every 30 seconds as a fallback, so a lost signal only delays an update.
+
+Example with the JavaScript client:
+
+```js
+const connection = new HubConnectionBuilder()
+  .withUrl(`${API_URL}/hubs/monitor`, { accessTokenFactory: () => token })
+  .withAutomaticReconnect()
+  .build();
+connection.on("MonitorChanged", () => reloadMonitor());
+await connection.start();
+await connection.invoke("WatchExam", 1);
+```
