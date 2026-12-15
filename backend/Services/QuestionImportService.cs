@@ -1,9 +1,7 @@
 using System.Globalization;
-using System.Text;
 
 using Invigilo.Api.Data;
 using Invigilo.Api.Dtos;
-using Invigilo.Api.Errors;
 using Invigilo.Api.Models;
 using Invigilo.Api.Security;
 using Invigilo.Api.Services.Csv;
@@ -20,7 +18,6 @@ namespace Invigilo.Api.Services;
 public sealed class QuestionImportService(AppDbContext db, TimeProvider clock)
 {
     private const int MaxQuestionsPerFile = 500;
-    private const int MaxListedProblems = 50;
     private const string OptionLetters = "ABCD";
 
     private static readonly string[] Columns =
@@ -36,39 +33,29 @@ public sealed class QuestionImportService(AppDbContext db, TimeProvider clock)
         "Difficulty",
     ];
 
-    private static readonly string HeaderProblem =
-        $"The first row must be the column headings: {string.Join(", ", Columns)}.";
-
-    // Invalid bytes throw instead of turning into replacement characters. Because this encoding has a
-    // preamble, StreamReader skips a byte order mark at the start of the file and keeps the strict decoder.
-    private static readonly UTF8Encoding StrictUtf8 = new(
-        encoderShouldEmitUTF8Identifier: true,
-        throwOnInvalidBytes: true
-    );
-
     /// <summary>A CSV file with only the column headings, to fill in with a spreadsheet program.</summary>
     public static byte[] Template() => CsvWriter.Write(Columns, []);
 
     /// <summary>Imports all questions of the file in one transaction, or none when any row is invalid.</summary>
-    public async Task<QuestionImportResponse> ImportAsync(
+    public async Task<CsvImportResponse> ImportAsync(
         IFormFile file,
         CurrentUser examiner,
         CancellationToken cancellationToken
     )
     {
-        var text = await ReadTextAsync(file, cancellationToken);
+        var text = await CsvImport.ReadTextAsync(file, cancellationToken);
         var subjects = await db.Subjects.AsNoTracking().ToListAsync(cancellationToken);
         var (questions, problems) = Parse(text, subjects);
         if (problems.Count > 0)
         {
-            throw ImportFailed(problems);
+            throw CsvImport.Failed(problems);
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
         db.Questions.AddRange(questions.Select(question => QuestionService.NewQuestion(question, examiner.Id, now)));
         // One SaveChanges call runs in a single transaction: every question is stored, or none is.
         await db.SaveChangesAsync(cancellationToken);
-        return new QuestionImportResponse(questions.Count);
+        return new CsvImportResponse(questions.Count);
     }
 
     /// <summary>
@@ -80,36 +67,9 @@ public sealed class QuestionImportService(AppDbContext db, TimeProvider clock)
         IReadOnlyList<Subject> subjects
     )
     {
-        List<CsvRow> rows;
-        try
-        {
-            rows = CsvReader.Read(text);
-        }
-        catch (CsvFormatException error)
-        {
-            return ([], [new CsvLineError(error.Line, error.Message)]);
-        }
-
-        if (rows.Count == 0 || !IsHeader(rows[0]))
-        {
-            return ([], [new CsvLineError(rows.FirstOrDefault()?.Line ?? 1, HeaderProblem)]);
-        }
-
-        var dataRows = rows.Skip(1).Where(row => !row.Fields.All(string.IsNullOrWhiteSpace)).ToList();
-        if (dataRows.Count == 0)
-        {
-            throw ApiException.BadRequest("The file has no questions below the column headings.");
-        }
-        if (dataRows.Count > MaxQuestionsPerFile)
-        {
-            throw ApiException.BadRequest(
-                $"A file can contain at most {MaxQuestionsPerFile} questions; this one has {dataRows.Count}."
-            );
-        }
-
+        var (rows, problems) = CsvImport.ReadRows(text, Columns, MaxQuestionsPerFile, "questions");
         var questions = new List<QuestionRequest>();
-        var problems = new List<CsvLineError>();
-        foreach (var row in dataRows)
+        foreach (var row in rows)
         {
             var (question, rowProblems) = ToQuestion(row.Fields, subjects);
             if (question is not null)
@@ -120,9 +80,6 @@ public sealed class QuestionImportService(AppDbContext db, TimeProvider clock)
         }
         return (questions, problems);
     }
-
-    private static bool IsHeader(CsvRow row) =>
-        row.Fields.Select(field => field.Trim()).SequenceEqual(Columns, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Maps one row to a request and checks it. The request is null when the row has problems.</summary>
     private static (QuestionRequest? Question, List<string> Problems) ToQuestion(
@@ -138,7 +95,7 @@ public sealed class QuestionImportService(AppDbContext db, TimeProvider clock)
         var cells = fields.Select(field => field.Trim()).ToArray();
         var subject = FindSubject(subjects, cells[0]);
         var correctIndex = cells[6].Length == 1 ? OptionLetters.IndexOf(char.ToUpperInvariant(cells[6][0])) : -1;
-        var difficulty = ParseDifficulty(cells[8]);
+        var difficulty = CsvImport.ParseName<Difficulty>(cells[8]);
         List<string> problems = [];
         if (subject is null)
         {
@@ -171,52 +128,5 @@ public sealed class QuestionImportService(AppDbContext db, TimeProvider clock)
     {
         var matches = subjects.Where(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
         return matches.Count == 1 ? matches[0] : matches.Find(s => s.Name == name);
-    }
-
-    /// <summary>Easy, Medium or Hard in any letter case. Numbers are not accepted.</summary>
-    private static Difficulty? ParseDifficulty(string text)
-    {
-        foreach (var difficulty in Enum.GetValues<Difficulty>())
-        {
-            if (difficulty.ToString().Equals(text, StringComparison.OrdinalIgnoreCase))
-            {
-                return difficulty;
-            }
-        }
-        return null;
-    }
-
-    private static async Task<string> ReadTextAsync(IFormFile file, CancellationToken cancellationToken)
-    {
-        if (!Path.GetExtension(file.FileName).Equals(".csv", StringComparison.OrdinalIgnoreCase))
-        {
-            throw ApiException.BadRequest("Only .csv files can be imported.");
-        }
-
-        using var reader = new StreamReader(
-            file.OpenReadStream(),
-            StrictUtf8,
-            detectEncodingFromByteOrderMarks: false
-        );
-        try
-        {
-            return await reader.ReadToEndAsync(cancellationToken);
-        }
-        catch (DecoderFallbackException)
-        {
-            throw ApiException.BadRequest("The file is not UTF-8 text. In Excel, save it as \"CSV UTF-8\".");
-        }
-    }
-
-    /// <summary>A 400 whose ProblemDetails lists the problems (at most 50) as rowErrors: [{ line, message }].</summary>
-    private static ApiException ImportFailed(List<CsvLineError> problems)
-    {
-        var listed = problems.Take(MaxListedProblems).ToList();
-        var count = problems.Count == 1 ? "1 problem" : $"{problems.Count} problems";
-        var detail =
-            listed.Count < problems.Count
-                ? $"Nothing was imported because the file has {count}. The first {listed.Count} are listed."
-                : $"Nothing was imported because the file has {count}. Correct the file and upload it again.";
-        return ApiException.BadRequest(detail, new Dictionary<string, object?> { ["rowErrors"] = listed });
     }
 }
