@@ -2,13 +2,13 @@
 
 ## 1. Prerequisites
 
-| Tool       | Version                        | Check              |
-| ---------- | ------------------------------ | ------------------ |
-| .NET SDK   | 10.0 (pinned in `global.json`) | `dotnet --version` |
-| PostgreSQL | 14 or newer (tested on 18)     | `psql --version`   |
-| Node.js    | 22.22 or newer (tested on 24+) | `node --version`   |
-| npm        | 10 or newer                    | `npm --version`    |
-| Git        | any recent version             | `git --version`    |
+| Tool       | Version                                                                 | Check              |
+| ---------- | ----------------------------------------------------------------------- | ------------------ |
+| .NET SDK   | 10.0.405 or a newer 10.0 SDK, set in `global.json` (tested on 10.0.405) | `dotnet --version` |
+| PostgreSQL | 14 or newer (tested on 18.4)                                            | `psql --version`   |
+| Node.js    | 22.22 or newer (tested on 24 and 26)                                    | `node --version`   |
+| npm        | 10 or newer                                                             | `npm --version`    |
+| Git        | any recent version                                                      | `git --version`    |
 
 Optional: Postman (API collection), pgAdmin (database browser).
 
@@ -222,6 +222,7 @@ depends on those keys.
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_CONNECTION_STRING is not set` on start              | Create `backend/.env` (step 4) or set the user secret.                                                            |
 | `JWT_SECRET must be set and at least 32 characters long`      | Use a longer secret, e.g. `openssl rand -base64 48`.                                                              |
+| `role "postgres" does not exist`                              | Set `Username=` in the connection string to your PostgreSQL user (Homebrew: your macOS account name).             |
 | `password authentication failed for user "postgres"`          | Wrong password in the connection string. Test it with `psql -U postgres -h localhost`.                            |
 | `Connection refused` on port 5432                             | PostgreSQL is not running. Start the service (pgAdmin, `brew services start postgresql`, or the Windows service). |
 | Address already in use on 5000                                | macOS AirPlay Receiver uses port 5000; the API uses 5080 by default. Change `API_PORT` if 5080 is also taken.     |
