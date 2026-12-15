@@ -96,18 +96,19 @@ for reading and changing the code. Full guide with troubleshooting: **[docs/HOW-
 
 ### Prerequisites and versions
 
-| Tool       | Needed                                                                      | Tested with                                  | Check                    |
-| ---------- | --------------------------------------------------------------------------- | -------------------------------------------- | ------------------------ |
-| .NET SDK   | 10.0.405 or a newer 10.0 SDK (set in `global.json`)                         | 10.0.405                                     | `dotnet --version`       |
-| PostgreSQL | 14 or newer                                                                 | 18.4                                         | `psql --version`         |
-| Node.js    | 22.22 or newer                                                              | 26.8.1, and 24 in the Docker image           | `node --version`         |
-| npm        | 10 or newer                                                                 | 11.19.0                                      | `npm --version`          |
-| Git        | Any recent version                                                          | 2.55.0                                       | `git --version`          |
-| Docker     | Only for the Docker way: any version with Compose v2 or newer               | Engine 29.5.2, Compose 5.8.1 (Colima 0.10.3) | `docker compose version` |
-| Browser    | A current desktop browser; camera exams also need a webcam and a microphone | Chrome 159                                   |                          |
+| Tool                                                          | Needed                                                                      | Tested with                                  | Check                             |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------- | --------------------------------- |
+| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | 10.0, any version                                                           | 10.0.100 and 10.0.405                        | `dotnet --version`                |
+| [PostgreSQL](https://www.postgresql.org/download/)            | 14 or newer                                                                 | 14.25 and 18.4                               | `psql --version`, or open pgAdmin |
+| [Node.js](https://nodejs.org/en/download)                     | 22.22 or newer                                                              | 22.24, 24 and 26.8.1                         | `node --version`                  |
+| npm                                                           | 10 or newer (comes with Node.js)                                            | 10.9.9 and 11.19.0                           | `npm --version`                   |
+| [Git](https://git-scm.com/downloads)                          | Any recent version                                                          | 2.55.0                                       | `git --version`                   |
+| [Docker](https://docs.docker.com/get-started/get-docker/)     | Only for the Docker way: any version with Compose v2 or newer               | Engine 29.5.2, Compose 5.8.1 (Colima 0.10.3) | `docker compose version`          |
+| Browser                                                       | A current desktop browser; camera exams also need a webcam and a microphone | Chrome 159                                   |                                   |
 
-Tested on macOS 27 (Apple M1). The commands are for a Unix shell: the terminal on macOS or Linux, or Git Bash on
-Windows. The exact package versions are in [`backend/Invigilo.Api.csproj`](backend/Invigilo.Api.csproj) and
+Tested on macOS 27 (Apple M1) and on a clean Linux machine (a container with .NET SDK 10.0.100, PostgreSQL 14 and Node.js
+22). The commands are for the terminal on macOS or Linux, or Git Bash on Windows. In **Windows PowerShell** two of them
+are different, and the PowerShell version is shown below them. The exact package versions are in [`backend/Invigilo.Api.csproj`](backend/Invigilo.Api.csproj) and
 [`frontend/package-lock.json`](frontend/package-lock.json).
 
 ### Run with Docker
@@ -119,11 +120,18 @@ printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(open
 docker compose up --build --wait
 ```
 
+In Windows PowerShell, use this instead of the `printf` line:
+
+```powershell
+"POSTGRES_PASSWORD=$((New-Guid).ToString('N'))", "JWT_SECRET=$((New-Guid).ToString('N'))" | Set-Content .env
+```
+
 The third command writes random secrets to `.env` (git-ignored; the keys are explained in [`.env.example`](.env.example)).
 The last one builds the images, starts PostgreSQL, the API and the web app, and returns once the API is healthy (the
 first build takes a few minutes). Then open **`http://localhost:3000`** and sign in with a [demo account](#2-demo-credentials).
 
-To stop everything, run `docker compose down`; add `-v` to delete the database too.
+If port 3000 or 8080 is already used by another project, add `DOCKER_WEB_PORT=3001` or `DOCKER_API_PORT=8081` to `.env`
+and run the last command again. To stop everything, run `docker compose down`; add `-v` to delete the database too.
 
 This is a **local demo setup, not a production deployment**: the API runs in Development (migrations, demo data,
 Swagger UI, plain HTTP) and both ports only accept connections from this computer. Details:
@@ -154,7 +162,9 @@ Open `backend/.env` and set two values:
 dotnet run --launch-profile http
 ```
 
-On the first start the API creates the database, applies the migrations and adds the demo data.
+On the first start the API creates the database, applies the migrations and adds the demo data. It is ready when the
+terminal shows `Now listening on: http://localhost:5080`; leave this terminal open. One red `fail` line about the database
+`invigilo` before that is normal: the API looks for the database and then creates it.
 
 #### 3. How to run the frontend
 
@@ -168,6 +178,10 @@ npm run dev
 ```
 
 Open **`http://localhost:5173`** and sign in with a [demo account](#2-demo-credentials).
+
+- `Port 5173 is already in use`: stop the `npm run dev` of the other project first. The API accepts only this address.
+- PowerShell says that running scripts is disabled: type `npm.cmd` instead of `npm`.
+- Anything else: [Troubleshooting](docs/HOW-TO-RUN.md#troubleshooting).
 
 ### Addresses
 
@@ -194,8 +208,12 @@ no connections from outside); without one, leave out the `export` line and they 
 ```bash
 export TEST_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>"
 dotnet test tests/Invigilo.Api.Tests
-cd frontend && npm test
+cd frontend
+npm test
 ```
+
+In Windows PowerShell, the first line is
+`$env:TEST_DATABASE_CONNECTION_STRING = "Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>"`.
 
 | Command                                | Expected result                                                                     |
 | -------------------------------------- | ----------------------------------------------------------------------------------- |
