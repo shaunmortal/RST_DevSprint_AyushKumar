@@ -3,8 +3,9 @@
 A full-stack online examination platform built with **ASP.NET Core 10**, **Entity Framework Core**, **PostgreSQL** and
 **React**. Administrators manage users and subjects, examiners build question banks and schedule exams, and students
 take timed MCQ exams that the **server** starts, times, auto-submits and evaluates. Browser activity is recorded during
-the exam as review signals for examiners, and on camera exams in-browser AI face and phone checks flag a missing face,
-a second person or a phone in view.
+the exam as review signals for examiners. On camera exams a pre-exam system check starts the camera and microphone and
+takes three identity photos, and in-browser AI face, phone and voice checks flag a missing face, a second person, a
+phone in view or speech.
 
 Built for **RST DevSprint 2026** (RICR, Raj School of Technology, Bhopal) by **Ayush Kumar**.
 
@@ -19,18 +20,18 @@ Institutions need to run online exams where:
   refreshing the page or closing the browser;
 - answers are saved continuously and evaluated automatically and fairly;
 - examiners get an overview of participation, results and suspicious activity (tab switches, full-screen exits,
-  copy/paste and, on camera exams, a missing face, a second person or a phone in view) without claiming to prevent
-  cheating.
+  copy/paste and, on camera exams, a missing face, a second person, a phone in view or a voice) without claiming to
+  prevent cheating.
 
 ExamSphere solves this with a server-authoritative exam engine and role-specific web interfaces.
 
 ### Features by role
 
-| Role         | What they can do                                                                                                                                                                                                                                                                                                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs (CSV export)                                                                                                                                                                                                    |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty, CSV import) · create and schedule exams (optionally with webcam recording and per-student shuffling) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results and activity logs (CSV export)                                 |
-| **Student**  | See assigned exams · start within the scheduled window · computer-based test (CBT) screen with autosave, question palette and mark for review · server-based countdown · compulsory full screen · AI face and phone check on camera exams · paper blurred while away from the exam · keeps working through internet cuts · exam summary before submit · see published results |
+| Role         | What they can do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs (CSV export)                                                                                                                                                                                                                                                                                                                                                                         |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty, CSV import) · create and schedule exams (optionally with webcam recording and per-student shuffling) · assign students · publish exams and results · live monitor with camera clips (with audio), the three identity photos, AI face/phone/voice check counts and a sortable review priority · results and activity logs (CSV export)                                                                                                                                                        |
+| **Student**  | See assigned exams · start within the scheduled window · pre-exam screen with candidate details, instructions and a declaration; on camera exams an automatic camera and microphone check and three identity photos · computer-based test (CBT) screen with autosave, question palette and mark for review · server-based countdown · compulsory full screen · AI face, phone and voice checks on camera exams · paper blurred while away from the exam · keeps working through internet cuts · exam summary before submit · see published results |
 
 ## 2. Demo credentials
 
@@ -144,6 +145,7 @@ per IP; answer saves, activity events and camera clips have per-student limits. 
 | Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`, `GET /api/results/export?examId=` (CSV)                                                                                        | Student / Examiner, Admin    |
 | Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/logs/export` (CSV), `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                             | Student / Examiner, Admin    |
 | Webcam     | `POST /api/student/attempts/{id}/camera-clips`, `GET /api/monitoring/attempts/{id}/camera-clips`, `GET /api/monitoring/camera-clips/{clipId}`                                                           | Student / Examiner, Admin    |
+| Identity   | `POST /api/student/attempts/{id}/identity-photos`, `GET /api/monitoring/attempts/{id}/identity-photos`, `GET /api/monitoring/attempts/{id}/identity-photos/{pose}`                                      | Student / Examiner, Admin    |
 | Health     | `GET /health/live` (process up), `GET /health/ready` (database reachable, `503` if not)                                                                                                                 | Anonymous                    |
 
 Example – start (or resume) an exam:
@@ -249,11 +251,12 @@ erDiagram
     ExamAttempts ||--o| ExamResults : "evaluated as"
     ExamAttempts ||--o{ ExamActivityLogs : records
     ExamAttempts ||--o{ CameraClips : "webcam clips"
+    ExamAttempts ||--o{ IdentityPhotos : "identity photos"
 ```
 
-12 tables: the 11 from the brief (`Users`, `Subjects`, `Questions`, `QuestionOptions`, `Examinations`, `ExamQuestions`,
-`ExamAssignments`, `ExamAttempts`, `StudentAnswers`, `ExamResults`, `ExamActivityLogs`) plus `CameraClips` for the
-optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations).
+13 tables: the 11 from the brief (`Users`, `Subjects`, `Questions`, `QuestionOptions`, `Examinations`, `ExamQuestions`,
+`ExamAssignments`, `ExamAttempts`, `StudentAnswers`, `ExamResults`, `ExamActivityLogs`) plus `CameraClips` and
+`IdentityPhotos` for the optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations).
 
 ## How the key rules are enforced
 
@@ -276,7 +279,10 @@ optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations
 | Results visibility                                        | `ResultService`: students see published results only, examiners their exams, admins all                                                                                            |
 | Browser activity monitoring                               | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                                                              |
 | Paper lock, compulsory full screen (extra)                | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                              |
-| Webcam recording (extra, per exam)                        | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips → `POST /student/attempts/{id}/camera-clips`; examiners watch them in the live monitor                           |
+| Webcam recording (extra, per exam)                        | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips, with sound if a microphone is on → `POST /student/attempts/{id}/camera-clips`; watched in the live monitor      |
+| Pre-exam system check (extra, camera exams)               | Full-page check: camera and microphone start without a button, three identity photos are taken; the same stream continues into the paper                                           |
+| Identity photos (extra, camera exams)                     | `IdentityPhotoService` + `IdentityPhotoRules` (JPEG signature, 150 KB, three poses, once per attempt); visible to the exam's examiner and admins only                              |
+| Voice detection (extra, camera exams)                     | `frontend/src/proctoring/voiceRules.js`: speech band above the room baseline, one `VoiceDetected` event per episode; never changes marks                                           |
 | AI face and phone checks (extra, camera exams)            | `frontend/src/proctoring/` (MediaPipe in the browser) + `useFaceMonitor.js` → activity events; `IntegrityReview.cs` ranks students for review                                      |
 | Watermark, tamper guard, no printing (extra)              | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                         |
 | CSV question import: same rules, all or nothing           | `QuestionImportService` checks every row with `QuestionService.FindProblems`; one `SaveChanges`; tested in `QuestionImportTests.cs`                                                |
@@ -300,9 +306,28 @@ browser** with [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe
 | `LookingAway`   | The head stays turned sideways or down for about 4 seconds, compared with the student's own starting pose | "Please look at your screen"   |
 | `PhoneDetected` | A phone is seen with at least 50% confidence in 2 of the last 3 phone checks                              | "Phone in view"                |
 | `FaceCheckOff`  | The checks cannot run on the device (files blocked, no WebAssembly); recorded once with the reason        | "Face check unavailable"       |
+| `VoiceDetected` | Speech-level sound lasts about 2 seconds within 4 seconds; the episode ends after 5 seconds of quiet      | "Talking is not permitted"     |
+| `MicrophoneOff` | The microphone track ends or is muted during the exam                                                     | Microphone status off          |
 
-The status is a small chip next to the camera preview ("Face check on" while all is well), and the start dialog tells
-the student about the checks before they consent.
+The status is a small chip next to the camera preview ("Face check on" while all is well), with a "Microphone: on"
+status and a level bar under it. The pre-exam screen tells the student about the checks, and the student ticks a
+declaration before the exam can start.
+
+**Pre-exam system check.** "Start exam" or "Resume" opens a full-page screen, like a computer-based test centre:
+candidate details (name, email, exam, subject, duration, window and marking rules), the instructions and the declaration
+"I have read the instructions. I understand that my camera, microphone and activity are monitored and recorded during
+this examination." On camera exams the camera and microphone start as soon as the screen opens; the browser's own
+permission prompt is the only prompt. Checklist rows for the camera, the microphone and the face show passed or failed
+with recovery text (permission denied, no device, device in use). The student then takes three identity photos: looking
+straight at the camera, head turned slightly left and head turned slightly right. A photo is taken automatically when
+exactly one face holds the pose for about a second (head yaw from the BlazeFace eye and nose keypoints, rules in
+`frontend/src/proctoring/poseRules.js`), with a manual "Capture" button after about 10 seconds if the pose cannot be
+confirmed; if no face or more than one face is visible, nothing is taken. Each photo is a JPEG of about 320x240, under
+150 KB, and can be retaken. A microphone check shows a level meter and measures the room's noise during 3 seconds of
+silence; the voice check during the exam uses that baseline. "Start exam" is enabled only when the declaration is ticked
+and, on camera exams, the camera, the microphone and the three photos are done. The attempt then starts, the photos are
+uploaded, full screen is requested and the same camera stream continues into the paper, so the camera is never switched
+off in between. On a resume with the photos already stored, only the camera and microphone check runs again.
 
 - **On the device.** BlazeFace (short range) looks for faces about once a second and EfficientDet-Lite0, limited to the
   "cell phone" class, looks for a phone every 2 seconds. Frames are analysed in the browser; only the event (type, a
@@ -324,14 +349,15 @@ the student about the checks before they consent.
 
 **Review priority.** With many students in the live monitor, `backend/Services/IntegrityReview.cs` ranks each attempt
 by its events: 5 points for a phone, a second person or a tampered page; 2 for a missing face, a tab switch, a
-full-screen exit, camera off or face check off; 1 for looking away, focus loss, copy/cut/paste or right-click; 0 for a
+full-screen exit, camera off, face check off, a voice or the microphone off; 1 for looking away, focus loss, copy/cut/paste or right-click; 0 for a
 lost connection. **Low** starts at 1 point, **Medium** at 5 and **High** at 10, and the tooltip names the three event
 types that weighed most. Examiners can sort the live monitor by it to see whose clips to check first. It is computed
 when the monitor is read, never stored, and it **never changes marks**.
 
 **Limits.** These are heuristics, not proof. Poor light, a face at the edge of the frame or an object that looks like a
 phone (a remote, a calculator) can cause a false event; a phone kept out of the camera's view is not seen; and the
-checks pause while the camera is off. Every event is a signal for a person to review, together with the camera clips.
+checks pause while the camera is off. The voice check measures sound in the speech band, so it cannot tell the student
+from a second person or a television in the next room, and a whisper below the room's noise is not heard. Every event is a signal for a person to review, together with the camera clips.
 
 ## Project structure
 
@@ -423,5 +449,8 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
   several API instances), cache dashboards, add pagination to all list endpoints, and move activity logs to a
   time-partitioned table.
 - End-to-end tests with Playwright.
-- Webcam clips: move the videos from PostgreSQL to object storage (S3 or Azure Blob) with a retention policy. They
-  are kept in the database for the hackathon so that one backup covers everything; a student-hour is about 54 MB.
+- Identity checks: compare the face in the camera clips with the identity photos on the server, and an examiner
+  approval step before the paper opens.
+- Voice detection that tells one speaker from two (speaker diarization), instead of measuring speech-band energy.
+- Webcam clips: move the videos and identity photos from PostgreSQL to object storage (S3 or Azure Blob) with a retention policy. They
+  are kept in the database for the hackathon so that one backup covers everything; a student-hour is about 65 MB with audio (54 MB without).

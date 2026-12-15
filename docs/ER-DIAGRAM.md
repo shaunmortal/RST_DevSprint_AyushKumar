@@ -1,7 +1,8 @@
 # ER Diagram
 
 ExamSphere uses **PostgreSQL** through **Entity Framework Core** (code-first). The schema is created by the migration
-`backend/Migrations/20261215061204_InitialSchema.cs` and is applied automatically when the API starts in Development.
+`backend/Migrations/20261215061204_InitialSchema.cs` and the later migrations in `backend/Migrations` (the latest,
+`AddIdentityPhotos`, adds the `IdentityPhotos` table), and is applied automatically when the API starts in Development.
 
 ## Entity relationships
 
@@ -22,6 +23,7 @@ erDiagram
     ExamAttempts ||--o| ExamResults : "evaluated as"
     ExamAttempts ||--o{ ExamActivityLogs : "records"
     ExamAttempts ||--o{ CameraClips : "recorded in"
+    ExamAttempts ||--o{ IdentityPhotos : "identified by"
     Questions ||--o{ StudentAnswers : "answered"
     QuestionOptions ||--o{ StudentAnswers : "selected"
 
@@ -120,7 +122,7 @@ erDiagram
     ExamActivityLogs {
         bigint Id PK
         int AttemptId FK
-        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu | CameraOff | ConnectionLost | PaperTampered | FaceMissing | MultipleFaces | LookingAway | PhoneDetected | FaceCheckOff"
+        varchar(30) EventType "TabHidden | WindowBlur | FullscreenExit | Copy | Cut | Paste | ContextMenu | CameraOff | ConnectionLost | PaperTampered | FaceMissing | MultipleFaces | LookingAway | PhoneDetected | FaceCheckOff | VoiceDetected | MicrophoneOff"
         varchar(500) Details "nullable"
         varchar(300) WarningShown "nullable"
         int DurationSeconds "nullable"
@@ -133,9 +135,18 @@ erDiagram
         timestamptz RecordedFromUtc "kept inside the attempt by the server"
         timestamptz RecordedToUtc
         timestamptz ReceivedAtUtc "server receive time"
-        varchar(100) ContentType "video/webm or video/mp4"
+        varchar(100) ContentType "video/webm or video/mp4, with or without audio"
         int SizeBytes "at most 3 MB"
         bytea Data "the video clip"
+    }
+    IdentityPhotos {
+        bigint Id PK
+        int AttemptId FK "UK with Pose"
+        varchar(30) Pose "Centre | Left | Right"
+        varchar(100) ContentType "image/jpeg"
+        bytea Data "the JPEG photo"
+        int SizeBytes "at most 150 KB"
+        timestamptz CapturedAtUtc "server receive time"
     }
 ```
 
@@ -158,6 +169,7 @@ browser's local time zone. Enums are stored as readable text (`varchar(30)`), no
 | `ExamResults`      | Evaluation of a finalized attempt                       | Unique `AttemptId`, so a result can only be created once                                                                                 |
 | `ExamActivityLogs` | Browser and face check events (review signals only)     | Index (`AttemptId`, `RecordedAtUtc`)                                                                                                     |
 | `CameraClips`      | Webcam clips of about 30 seconds (review evidence only) | Index (`AttemptId`, `RecordedFromUtc`); at most 4 clips per planned minute + 40, and 400 MB, per attempt; list queries never read `Data` |
+| `IdentityPhotos`   | Photos taken before a camera exam (review evidence)     | Unique (`AttemptId`, `Pose`); one JPEG of at most 150 KB per pose; exam staff only; list queries never read `Data`                       |
 
 ## Foreign keys and delete behaviour
 
@@ -180,6 +192,7 @@ browser's local time zone. Enums are stored as readable text (`varchar(30)`), no
 | `ExamResults.AttemptId → ExamAttempts.Id`              | Cascade   | One-to-one with the attempt                                           |
 | `ExamActivityLogs.AttemptId → ExamAttempts.Id`         | Cascade   | Logs belong to their attempt                                          |
 | `CameraClips.AttemptId → ExamAttempts.Id`              | Cascade   | Clips belong to their attempt                                         |
+| `IdentityPhotos.AttemptId → ExamAttempts.Id`           | Cascade   | Photos belong to their attempt                                        |
 
 ## Indexes
 
@@ -193,4 +206,5 @@ browser's local time zone. Enums are stored as readable text (`varchar(30)`), no
 | `ExamResults`      | `AttemptId`                      | Yes    |
 | `ExamActivityLogs` | (`AttemptId`, `RecordedAtUtc`)   | No     |
 | `CameraClips`      | (`AttemptId`, `RecordedFromUtc`) | No     |
+| `IdentityPhotos`   | (`AttemptId`, `Pose`)            | Yes    |
 | Every foreign key  | Single-column index (EF Core)    | No     |
