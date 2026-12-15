@@ -362,7 +362,8 @@ Users, questions, results and the activity log take the same optional `page` and
   auto-submitted at the end of an exam share their submit time. SQL gives such rows no fixed order, so without the id a
   row could be on two pages and another on none.
 - **In the browser**, `usePagedApi` goes back to page 1 when a filter changes and to the page before when the last row of
-  the last page was deleted. The rows stay on screen while the next page loads.
+  the last page was deleted. The rows stay on screen while the next page loads. If it cannot be loaded, the error is
+  shown and the page buttons stay, so the user can try again.
 - **Limit.** The database still reads the rows it skips, which is fine for the sizes of one school. A log with millions
   of entries would need keyset paging (continue after the last time and id seen).
 
