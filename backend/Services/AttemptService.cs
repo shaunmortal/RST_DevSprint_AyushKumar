@@ -6,6 +6,8 @@ using ExamSphere.Api.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
+using Npgsql;
+
 namespace ExamSphere.Api.Services;
 
 /// <summary>
@@ -72,6 +74,26 @@ public sealed class AttemptService(
     /// <summary>Starts the attempt, or resumes it after a refresh. Only one attempt per student per exam.</summary>
     public async Task<AttemptDto> StartOrResumeAsync(int examId, int studentId, CancellationToken cancellationToken)
     {
+        try
+        {
+            return await StartOrResumeOnceAsync(examId, studentId, cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Two tabs started at once and the unique (exam, student) index refused the second insert. The
+            // other start has committed its attempt by then, so a second pass finds it and resumes it.
+            db.ChangeTracker.Clear();
+            return await StartOrResumeOnceAsync(examId, studentId, cancellationToken);
+        }
+    }
+
+    private async Task<AttemptDto> StartOrResumeOnceAsync(
+        int examId,
+        int studentId,
+        CancellationToken cancellationToken
+    )
+    {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // Shared lock on the exam row from the window check to the insert. Starts do not block each
         // other; an examiner edit (FOR UPDATE, see ExamService.EnsureNoAttemptsAsync) waits for it.
@@ -117,7 +139,6 @@ public sealed class AttemptService(
             ShuffleSeed = AttemptShuffle.NewSeed(),
         };
         db.ExamAttempts.Add(attempt);
-        // Two tabs starting at once: the unique (exam, student) index rejects the second with 409.
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         notifier.ExamChanged(examId);

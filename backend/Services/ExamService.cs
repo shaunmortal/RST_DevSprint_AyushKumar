@@ -10,7 +10,8 @@ namespace ExamSphere.Api.Services;
 
 /// <summary>
 /// Exam creation, scheduling, student assignment and publishing. Examiners manage their own exams;
-/// admins can see and manage every exam. Once a student has started, the exam can no longer be edited.
+/// admins can see and manage every exam, and create exams for an examiner. Once a student has started,
+/// the exam can no longer be edited.
 /// </summary>
 public sealed class ExamService(AppDbContext db, TimeProvider clock)
 {
@@ -48,23 +49,20 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         return new ExamDetailDto(row.ToDto(Now), row.Exam.Description, row.Exam.SubjectId, questions, students);
     }
 
-    public async Task<ExamDetailDto> CreateAsync(
-        ExamRequest request,
-        CurrentUser examiner,
-        CancellationToken cancellationToken
-    )
+    /// <summary>An examiner creates their own exam; an admin creates one for the examiner named in the request.</summary>
+    public async Task<ExamDetailDto> CreateAsync(ExamRequest request, CurrentUser user, CancellationToken cancellationToken)
     {
         var exam = new Examination
         {
             Title = request.Title,
-            CreatedById = examiner.Id,
+            CreatedById = await OwnerOfNewExamAsync(request.ExaminerId, user, cancellationToken),
             CreatedAtUtc = Now,
         };
         await ApplyRequestAsync(exam, request, cancellationToken);
 
         db.Examinations.Add(exam);
         await db.SaveChangesAsync(cancellationToken);
-        return await GetAsync(exam.Id, examiner, cancellationToken);
+        return await GetAsync(exam.Id, user, cancellationToken);
     }
 
     public async Task<ExamDetailDto> UpdateAsync(
@@ -76,6 +74,10 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var exam = await FindTrackedAsync(id, user, cancellationToken);
+        if (request.ExaminerId is int examinerId && examinerId != exam.CreatedById)
+        {
+            throw ApiException.BadRequest("The examiner of an existing exam cannot be changed.");
+        }
         await EnsureNoAttemptsAsync(id, "edited", cancellationToken);
         await ApplyRequestAsync(exam, request, cancellationToken);
 
@@ -153,6 +155,32 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
             .OrderBy(u => u.FullName)
             .Select(u => new StudentSummaryDto(u.Id, u.FullName, u.Email))
             .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// Every exam belongs to an examiner, because its questions come from that examiner's question bank.
+    /// Examiners own the exams they create; an admin must name the active examiner the exam is for.
+    /// </summary>
+    private async Task<int> OwnerOfNewExamAsync(int? examinerId, CurrentUser user, CancellationToken cancellationToken)
+    {
+        if (user.Role != UserRole.Admin)
+        {
+            return examinerId is null || examinerId == user.Id
+                ? user.Id
+                : throw ApiException.Forbidden("Examiners can only create exams for themselves.");
+        }
+        if (examinerId is null)
+        {
+            throw ApiException.BadRequest("Choose the examiner who will own this exam.");
+        }
+
+        var isActiveExaminer = await db.Users.AnyAsync(
+            u => u.Id == examinerId && u.Role == UserRole.Examiner && u.IsActive,
+            cancellationToken
+        );
+        return isActiveExaminer
+            ? examinerId.Value
+            : throw ApiException.BadRequest($"User {examinerId} is not an active examiner.");
+    }
 
     private async Task<Examination> FindTrackedAsync(int id, CurrentUser user, CancellationToken cancellationToken) =>
         await db
@@ -377,6 +405,7 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
                 QuestionCount,
                 AssignedCount,
                 AttemptCount,
+                Exam.CreatedById,
                 CreatedByName
             );
     }

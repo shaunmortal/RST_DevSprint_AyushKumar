@@ -63,11 +63,15 @@ limiter runs after authentication so it can count requests per logged-in user.
 
 - **Authentication**: JWT bearer tokens (HMAC-SHA256, 8-hour lifetime, issuer and audience checked). On every request
   the token is also checked against the database, so a **deactivated user or a changed role is rejected immediately**,
-  even with a token that has not expired yet.
+  even with a token that has not expired yet. A login with an unknown email still verifies a password hash, so it
+  takes as long as a wrong password and response times do not reveal which emails have an account.
 - **Authorization**: role-based (`Admin`, `Examiner`, `Student`) on every controller, plus **ownership checks in the
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
-  Objects owned by someone else return **404**, so their existence is not revealed.
+  Objects owned by someone else return **404**, so their existence is not revealed. Every exam belongs to an examiner,
+  because its questions come from that examiner's bank: an admin creating an exam names the examiner it is for.
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
+  Enums are accepted only as the names they define (`Configuration/EnumSetup.cs`): a number or a combined name such as
+  `"Cut, Paste"` is a 400, so a value without a name can never be stored.
   The CSV question import checks every row with the same rules (`QuestionService.FindProblems`, which applies the
   `QuestionRequest` attributes through `RequestValidation`).
 - **Errors**: one handler maps `ApiException` (400/401/403/404/409/422), concurrency conflicts and PostgreSQL unique or
@@ -119,7 +123,9 @@ nets, `ExamAttempts` has a row-version (`xmin`) concurrency token, `ExamResults.
 Each answer is written to `localStorage` first and then sent to the API in small batches. After a refresh or a network
 drop, the exam page loads the server copy and re-sends anything still pending, so no answer is lost. Marks for review
 follow the same rule: a mark the server has not confirmed is kept on the device and sent again when the paper opens.
-Starting an exam that is already in progress simply resumes it.
+Starting an exam that is already in progress simply resumes it. When two tabs start it at the same moment, the unique
+index refuses the second insert and that request resumes the attempt the first one created, so both tabs get the same
+attempt.
 
 **When the internet drops**, the student keeps answering. A banner shows how long the connection has been down and how
 many answers are waiting on the device, and says plainly that the timer keeps running and only answers that reach the

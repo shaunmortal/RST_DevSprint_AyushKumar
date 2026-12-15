@@ -21,13 +21,18 @@ public sealed class QuestionsController(QuestionService questionService, Questio
 {
     private const long MaxImportBytes = 1024 * 1024;
 
+    /// <summary>
+    /// Questions visible to the caller. examinerId keeps one examiner's questions, so an admin creating an
+    /// exam for that examiner sees only their bank; examiners only ever see their own questions.
+    /// </summary>
     [HttpGet]
     public Task<List<QuestionDto>> List(
         [FromQuery] int? subjectId,
         [FromQuery] Difficulty? difficulty,
         [FromQuery] string? search,
+        [FromQuery] int? examinerId,
         CancellationToken cancellationToken
-    ) => questionService.ListAsync(User.GetCurrentUser(), subjectId, difficulty, search, cancellationToken);
+    ) => questionService.ListAsync(User.GetCurrentUser(), subjectId, difficulty, search, examinerId, cancellationToken);
 
     [HttpGet("{id:int}")]
     public Task<QuestionDto> Get(int id, CancellationToken cancellationToken) =>

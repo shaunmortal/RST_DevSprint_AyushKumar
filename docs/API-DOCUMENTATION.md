@@ -4,7 +4,9 @@ Base URL (development): `http://localhost:5080/api`, or `http://localhost:8080/a
 Interactive documentation: **Swagger UI** at `http://localhost:5080/swagger` (Development only).
 Postman collection: [`docs/postman/ExamSphere.postman_collection.json`](postman/ExamSphere.postman_collection.json).
 
-All requests and responses use JSON. Enum values are sent as text (`"Student"`, `"Easy"`, `"TabHidden"`).
+All requests and responses use JSON. Enum values are sent as text (`"Student"`, `"Easy"`, `"TabHidden"`). Only the
+defined names are accepted: a number (`"eventType": 999`) or an unknown or combined name (`"Cut, Paste"`) is rejected
+with `400`.
 All times are ISO 8601 in **UTC** (`...Z`); requests may use any offset (`2026-12-16T10:00:00+05:30`).
 Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`;
 responses under `/api` also carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
@@ -171,6 +173,8 @@ only a flood reaches that limit, and the events before it are stored.
 ```
 
 Errors: `400` invalid email format / missing password, `401` "Invalid email or password.", `403` deactivated account, `429`.
+An unknown email and a wrong password get the same `401` and take the same time (the password is checked against a
+stand-in hash), so neither the message nor the response time reveals which emails have an account.
 
 ## Users (Admin only)
 
@@ -210,15 +214,15 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
 
 ## Questions (question bank)
 
-| Method | Path                                        | Role                        | Description                              |
-| ------ | ------------------------------------------- | --------------------------- | ---------------------------------------- |
-| GET    | `/questions?subjectId=&difficulty=&search=` | Admin (all), Examiner (own) | List with options and the correct answer |
-| GET    | `/questions/{id}`                           | Admin, Examiner (owner)     | One question                             |
-| POST   | `/questions`                                | Examiner                    | Create (`201`)                           |
-| PUT    | `/questions/{id}`                           | Examiner (owner)            | Update                                   |
-| DELETE | `/questions/{id}`                           | Examiner (owner)            | Delete (`204`)                           |
-| POST   | `/questions/import`                         | Examiner                    | Import a CSV file of questions (`201`)   |
-| GET    | `/questions/import/template`                | Examiner                    | CSV file with only the column headings   |
+| Method | Path                                                    | Role                        | Description                              |
+| ------ | ------------------------------------------------------- | --------------------------- | ---------------------------------------- |
+| GET    | `/questions?subjectId=&difficulty=&search=&examinerId=` | Admin (all), Examiner (own) | List with options and the correct answer |
+| GET    | `/questions/{id}`                                       | Admin, Examiner (owner)     | One question                             |
+| POST   | `/questions`                                            | Examiner                    | Create (`201`)                           |
+| PUT    | `/questions/{id}`                                       | Examiner (owner)            | Update                                   |
+| DELETE | `/questions/{id}`                                       | Examiner (owner)            | Delete (`204`)                           |
+| POST   | `/questions/import`                                     | Examiner                    | Import a CSV file of questions (`201`)   |
+| GET    | `/questions/import/template`                            | Examiner                    | CSV file with only the column headings   |
 
 `POST /questions`
 
@@ -252,6 +256,9 @@ Response item: `{ "id": 1, "name": "Computer Science", "description": "...", "qu
   "createdAtUtc": "2026-12-15T06:20:11.5Z"
 }
 ```
+
+`examinerId` keeps one examiner's questions: an admin uses it to pick the questions of an exam created for that
+examiner. It is applied on top of the visibility rule, so examiners still only ever get their own questions.
 
 Rules: exactly 4 different, non-empty options (≤ 500 characters); `correctOptionIndex` 0-3; marks 1-100; text 5-2000 characters.
 Editing keeps the option ids. `409` when deleting a question used in an exam, changing the marks of a question in an exam,
@@ -305,14 +312,14 @@ headings, more than 500 questions, or a request body over 1 MB.
 
 ## Examinations (Admin, Examiner)
 
-Examiners manage their own exams; admins can see and manage all exams.
+Examiners manage their own exams; admins can see and manage all exams, and create an exam for an examiner.
 
 | Method | Path                          | Role            | Description                                                   |
 | ------ | ----------------------------- | --------------- | ------------------------------------------------------------- |
 | GET    | `/exams`                      | Admin, Examiner | List with status (`Upcoming`/`Active`/`Completed`) and counts |
 | GET    | `/exams/{id}`                 | Admin, Examiner | Details with ordered questions and assigned students          |
 | GET    | `/exams/assignable-students`  | Admin, Examiner | Active students                                               |
-| POST   | `/exams`                      | Examiner        | Create (`201`)                                                |
+| POST   | `/exams`                      | Admin, Examiner | Create (`201`); an admin names the examiner (`examinerId`)    |
 | PUT    | `/exams/{id}`                 | Admin, Examiner | Update (only before the first attempt)                        |
 | PUT    | `/exams/{id}/students`        | Admin, Examiner | Replace assigned students `{ studentIds: [..] }`              |
 | PATCH  | `/exams/{id}/publish`         | Admin, Examiner | `{ "isPublished": true }`                                     |
@@ -364,15 +371,21 @@ Examiners manage their own exams; admins can see and manage all exams.
   "questionCount": 3,
   "assignedCount": 2,
   "attemptCount": 0,
+  "createdById": 2,
   "createdByName": "Priya Sharma"
 }
 ```
 
 Rules (`400` with a clear message): end after start and in the future; duration 1-1440 minutes and not longer than the
-window; at least one question, no duplicates, all from the owner's bank and the exam's subject; passing marks ≤ total
-marks (total is calculated from the questions); only active students can be assigned; publishing needs at least one
-student. After the first attempt the exam cannot be edited, unpublished or deleted, and a started student cannot be
-removed (`409`).
+window; at least one and at most 200 questions, no duplicates, all from the owner's bank and the exam's subject; passing
+marks ≤ total marks (total is calculated from the questions); at most 500 students, all active, can be assigned (also
+with `PUT /exams/{id}/students`); publishing needs at least one student. After the first attempt the exam cannot be
+edited, unpublished or deleted, and a started student cannot be removed (`409`).
+
+`examinerId`: the examiner who owns the exam; its questions must come from that examiner's bank. **Required when an
+admin creates an exam** and must be an active examiner (`400` otherwise). Examiners leave it out (they always own the
+exams they create; another examiner's id is refused with `403`). The owner never changes: an update may leave it out,
+and a different id returns `400`.
 
 `requireCamera` (optional, default `false`): students must keep their webcam on during the exam; the exam page records
 it in short clips for the examiner (see [Camera clips](#camera-clips)).
@@ -412,7 +425,7 @@ results work as before, and staff views keep the examiner's order.
   "startedAtUtc": "2026-12-15T06:35:33.758Z",
   "deadlineUtc": "2026-12-15T07:05:33.758Z",
   "serverNowUtc": "2026-12-15T06:35:33.811Z",
-  "requireCamera": true,
+  "requireCamera": false,
   "wrongAnswerPenalty": 1,
   "unansweredPenalty": 0,
   "questions": [
@@ -444,6 +457,8 @@ results work as before, and staff views keep the examiner's order.
   order.
 - `requireCamera`: the exam page records the webcam (also on every `/student/exams` item, so the browser can ask for the
   camera before the attempt starts).
+- Calling it again resumes the same attempt, also when two calls arrive at the same moment (two tabs): both get `200`
+  with the same `attemptId`.
 - Errors: `403` "This exam has not started yet." / "This exam has ended. It can no longer be started.",
   `404` not assigned or not published, `409` "You have already submitted this exam." or "Time is over. Your exam was submitted automatically."
 
@@ -469,8 +484,9 @@ results work as before, and staff views keep the examiner's order.
   keeps the saved mark. A question can be marked without an answer. The mark never changes the score: an answered
   question is evaluated with or without it, and a question with only a mark counts as unanswered.
 
-Errors: `400` question not in the exam / option of another question / same question twice / empty list / an item with
-neither `selectedOptionId` nor `markedForReview`, `404` another student's attempt, `409` already submitted or time over
+Errors: `400` question not in the exam / option of another question / same question twice / empty list / more than 200
+answers (an exam has at most 200 questions, so one request can always carry every answer) / an item with neither
+`selectedOptionId` nor `markedForReview`, `404` another student's attempt, `409` already submitted or time over
 (the attempt is finalized at that moment).
 If the examiner ended the exam, the `409` says so with the reason: "Your examiner ended this exam. Reason: …".
 
@@ -517,8 +533,8 @@ it lasted), `PaperTampered` (the exam page was changed outside the app, e.g. the
 and from the AI face and phone checks of camera exams: `FaceMissing`, `MultipleFaces`, `LookingAway`, `PhoneDetected`
 and `FaceCheckOff` (the checks could not run on the device; `details` gives the reason). Only for your own attempt while
 it is in progress (`404` / `409` otherwise). The server stores its own receive time. `ExaminerWarning` and
-`ExaminerEndedAttempt` are written by the server for the examiner's actions; posting them, or a value that is not an
-event type (such as `99` or `"Cut, Paste"`), returns `400`.
+`ExaminerEndedAttempt` are written by the server for the examiner's actions; posting them returns `400`, as does any
+value that is not an event type name (a number such as `99`, or a list of names such as `"Cut, Paste"`).
 
 The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
 long the condition had lasted by then. No picture is sent:
