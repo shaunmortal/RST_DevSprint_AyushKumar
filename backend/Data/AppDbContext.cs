@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ExamResult> ExamResults => Set<ExamResult>();
     public DbSet<ExamActivityLog> ExamActivityLogs => Set<ExamActivityLog>();
     public DbSet<CameraClip> CameraClips => Set<CameraClip>();
+    public DbSet<IdentityPhoto> IdentityPhotos => Set<IdentityPhoto>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -135,6 +136,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Cascade);
             // Clips are listed per attempt in recording order.
             entity.HasIndex(c => new { c.AttemptId, c.RecordedFromUtc });
+        });
+
+        modelBuilder.Entity<IdentityPhoto>(entity =>
+        {
+            entity
+                .HasOne(p => p.Attempt)
+                .WithMany()
+                .HasForeignKey(p => p.AttemptId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // One photo per pose per attempt: the database itself blocks a second set.
+            entity.HasIndex(p => new { p.AttemptId, p.Pose }).IsUnique();
         });
     }
 }

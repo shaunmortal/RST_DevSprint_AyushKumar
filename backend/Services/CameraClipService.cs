@@ -71,12 +71,7 @@ public sealed class CameraClipService(AppDbContext db, AttemptFinalizer finalize
         CancellationToken cancellationToken
     )
     {
-        var visibleExamIds = db.Examinations.VisibleTo(user).Select(e => e.Id);
-        var isVisible = await db.ExamAttempts.AnyAsync(
-            a => a.Id == attemptId && visibleExamIds.Contains(a.ExaminationId),
-            cancellationToken
-        );
-        if (!isVisible)
+        if (!await db.IsAttemptVisibleAsync(attemptId, user, cancellationToken))
         {
             throw ApiException.NotFound($"Attempt {attemptId} was not found.");
         }

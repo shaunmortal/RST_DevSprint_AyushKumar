@@ -1,4 +1,5 @@
 using ExamSphere.Api.Dtos;
+using ExamSphere.Api.Models;
 using ExamSphere.Api.Security;
 using ExamSphere.Api.Services;
 using ExamSphere.Api.Services.Csv;
@@ -9,7 +10,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace ExamSphere.Api.Controllers;
 
 /// <summary>
-/// Activity logs, live exam monitor, camera clips and dashboard for admins (all exams) and examiners (own exams).
+/// Activity logs, live exam monitor, camera clips, identity photos and dashboard for admins (all exams) and
+/// examiners (own exams).
 /// </summary>
 [ApiController]
 [Route("api")]
@@ -17,7 +19,8 @@ namespace ExamSphere.Api.Controllers;
 public sealed class MonitoringController(
     MonitoringService monitoringService,
     DashboardService dashboardService,
-    CameraClipService cameraClipService
+    CameraClipService cameraClipService,
+    IdentityPhotoService identityPhotoService
 ) : ControllerBase
 {
     [HttpGet("dashboard")]
@@ -70,5 +73,27 @@ public sealed class MonitoringController(
             cancellationToken
         );
         return File(data, contentType);
+    }
+
+    /// <summary>The identity photos of one attempt (pose, size, capture time), without the images.</summary>
+    [HttpGet("monitoring/attempts/{attemptId:int}/identity-photos")]
+    public Task<List<IdentityPhotoDto>> IdentityPhotos(int attemptId, CancellationToken cancellationToken) =>
+        identityPhotoService.ListAsync(attemptId, User.GetCurrentUser(), cancellationToken);
+
+    /// <summary>One identity photo as image/jpeg. The pose is centre, left or right, in any case.</summary>
+    [HttpGet("monitoring/attempts/{attemptId:int}/identity-photos/{pose:alpha}")]
+    public async Task<IActionResult> IdentityPhoto(
+        int attemptId,
+        IdentityPose pose,
+        CancellationToken cancellationToken
+    )
+    {
+        var image = await identityPhotoService.GetImageAsync(
+            attemptId,
+            pose,
+            User.GetCurrentUser(),
+            cancellationToken
+        );
+        return File(image, IdentityPhotoRules.ContentType);
     }
 }

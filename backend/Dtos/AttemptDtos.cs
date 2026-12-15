@@ -46,6 +46,7 @@ public sealed record AttemptQuestionDto(
 /// Everything the exam screen needs, including saved answers so the page can be refreshed.
 /// ServerNowUtc lets the browser correct its countdown for a wrong device clock.
 /// Questions and options are in this student's order, which is shuffled when the exam asks for it.
+/// IdentityPhotosTaken tells a resumed camera exam to skip the photo step of the pre-exam check.
 /// </summary>
 public sealed record AttemptDto(
     int AttemptId,
@@ -57,6 +58,7 @@ public sealed record AttemptDto(
     DateTime DeadlineUtc,
     DateTime ServerNowUtc,
     bool RequireCamera,
+    bool IdentityPhotosTaken,
     int WrongAnswerPenalty,
     int UnansweredPenalty,
     IReadOnlyList<AttemptQuestionDto> Questions

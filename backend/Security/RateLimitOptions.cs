@@ -18,7 +18,10 @@ public sealed class RateLimitOptions
     [Range(1, int.MaxValue, ErrorMessage = PositiveNumberMessage)]
     public int LoginPerMinute { get; set; } = 10;
 
-    /// <summary>Webcam clips per student. A clip ends about every 30 seconds; the headroom lets offline clips catch up.</summary>
+    /// <summary>
+    /// Webcam clips per student. A clip ends about every 30 seconds; the headroom lets offline clips catch up.
+    /// The one identity photo upload of the pre-exam check counts against the same limit.
+    /// </summary>
     [Range(1, int.MaxValue, ErrorMessage = PositiveNumberMessage)]
     public int CameraClipsPerMinute { get; set; } = 12;
 

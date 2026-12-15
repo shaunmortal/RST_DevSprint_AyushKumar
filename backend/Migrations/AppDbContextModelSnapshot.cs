@@ -306,6 +306,45 @@ namespace ExamSphere.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ExamSphere.Api.Models.IdentityPhoto", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AttemptId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CapturedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Pose")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AttemptId", "Pose")
+                        .IsUnique();
+
+                    b.ToTable("IdentityPhotos");
+                });
+
             modelBuilder.Entity("ExamSphere.Api.Models.Question", b =>
                 {
                     b.Property<int>("Id")
@@ -588,6 +627,17 @@ namespace ExamSphere.Api.Migrations
                     b.Navigation("CreatedBy");
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("ExamSphere.Api.Models.IdentityPhoto", b =>
+                {
+                    b.HasOne("ExamSphere.Api.Models.ExamAttempt", "Attempt")
+                        .WithMany()
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Attempt");
                 });
 
             modelBuilder.Entity("ExamSphere.Api.Models.Question", b =>

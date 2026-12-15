@@ -276,6 +276,7 @@ public sealed class AttemptService(
             .ToListAsync(cancellationToken);
         // Staff views keep the examiner's order; only this student's copy is reordered.
         var exam = attempt.Examination;
+        var identityPhotosTaken = await db.IdentityPhotos.AnyAsync(p => p.AttemptId == attemptId, cancellationToken);
         var paper = exam.ShuffleQuestions ? AttemptShuffle.Questions(questions, attempt.ShuffleSeed) : questions;
 
         return new AttemptDto(
@@ -288,6 +289,7 @@ public sealed class AttemptService(
             attempt.DeadlineUtc,
             Now,
             exam.RequireCamera,
+            identityPhotosTaken,
             exam.WrongAnswerPenalty,
             exam.UnansweredPenalty,
             paper

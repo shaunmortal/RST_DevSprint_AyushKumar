@@ -45,7 +45,8 @@ public abstract class IntegrationTest(ApiFactory api)
         IReadOnlyList<LoggedInUser> students,
         int? durationMinutes = null,
         int wrongAnswerPenalty = 0,
-        int unansweredPenalty = 0
+        int unansweredPenalty = 0,
+        bool requireCamera = false
     )
     {
         var examiner = (await ExaminerAsync()).Client;
@@ -69,7 +70,7 @@ public abstract class IntegrationTest(ApiFactory api)
             DurationMinutes: durationMinutes,
             StudentIds: [.. students.Select(student => student.Id)],
             IsPublished: true,
-            RequireCamera: false,
+            RequireCamera: requireCamera,
             WrongAnswerPenalty: wrongAnswerPenalty,
             UnansweredPenalty: unansweredPenalty,
             ShuffleQuestions: false,

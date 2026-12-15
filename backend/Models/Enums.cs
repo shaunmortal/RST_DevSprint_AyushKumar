@@ -21,6 +21,14 @@ public enum AttemptStatus
     AutoSubmitted,
 }
 
+/// <summary>The head position of an identity photo taken in the pre-exam check.</summary>
+public enum IdentityPose
+{
+    Centre,
+    Left,
+    Right,
+}
+
 /// <summary>Browser activity recorded during an attempt. Review signals only, never proof of cheating.</summary>
 public enum ActivityType
 {
