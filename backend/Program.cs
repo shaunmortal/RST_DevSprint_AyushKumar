@@ -63,6 +63,7 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<SubjectService>();
 builder.Services.AddScoped<QuestionService>();
 builder.Services.AddScoped<QuestionImportService>();
+builder.Services.AddScoped<UserImportService>();
 builder.Services.AddScoped<ExamService>();
 builder.Services.AddScoped<ResultService>();
 builder.Services.AddScoped<AttemptFinalizer>();

@@ -38,15 +38,7 @@ public sealed class UserService(AppDbContext db, IPasswordHasher<User> passwordH
         var email = NormalizeEmail(request.Email);
         await EnsureEmailIsFreeAsync(email, exceptUserId: null, cancellationToken);
 
-        var user = new User
-        {
-            FullName = request.FullName.Trim(),
-            Email = email,
-            Role = request.Role!.Value,
-            CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
-        };
-        user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
-
+        var user = NewUser(request, passwordHasher, clock.GetUtcNow().UtcDateTime);
         db.Users.Add(user);
         await db.SaveChangesAsync(cancellationToken);
         return UserDto.From(user);
@@ -96,6 +88,20 @@ public sealed class UserService(AppDbContext db, IPasswordHasher<User> passwordH
         user.IsActive = isActive;
         await db.SaveChangesAsync(cancellationToken);
         return UserDto.From(user);
+    }
+
+    /// <summary>The account for a valid request, with its password hashed. Saving it is up to the caller.</summary>
+    public static User NewUser(CreateUserRequest request, IPasswordHasher<User> passwordHasher, DateTime createdAtUtc)
+    {
+        var user = new User
+        {
+            FullName = request.FullName.Trim(),
+            Email = NormalizeEmail(request.Email),
+            Role = request.Role!.Value,
+            CreatedAtUtc = createdAtUtc,
+        };
+        user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
+        return user;
     }
 
     private async Task<User> FindAsync(int id, CancellationToken cancellationToken) =>

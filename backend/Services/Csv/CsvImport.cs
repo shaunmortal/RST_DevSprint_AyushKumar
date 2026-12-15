@@ -105,7 +105,9 @@ public static class CsvImport
         return null;
     }
 
-    /// <summary>A 400 whose ProblemDetails lists the first 50 problems by line as rowErrors: [{ line, message }].</summary>
+    /// <summary>
+    /// A 400 whose ProblemDetails lists the problems (at most 50, by line) as rowErrors: [{ line, message }].
+    /// </summary>
     public static ApiException Failed(IReadOnlyCollection<CsvLineError> problems)
     {
         var listed = problems.OrderBy(problem => problem.Line).Take(MaxListedProblems).ToList();
