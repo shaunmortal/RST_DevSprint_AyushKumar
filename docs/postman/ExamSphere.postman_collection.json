@@ -1447,7 +1447,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Postman Active Exam {{runId}}\",\n  \"description\": \"Created by the Postman collection\",\n  \"subjectId\": {{subjectId}},\n  \"questionIds\": [{{questionId}}, {{questionId2}}],\n  \"passingMarks\": 2,\n  \"startAt\": \"{{activeStart}}\",\n  \"endAt\": \"{{activeEnd}}\",\n  \"durationMinutes\": 30,\n  \"studentIds\": [{{studentId}}],\n  \"isPublished\": true,\n  \"requireCamera\": true\n}"
+              "raw": "{\n  \"title\": \"Postman Active Exam {{runId}}\",\n  \"description\": \"Created by the Postman collection\",\n  \"subjectId\": {{subjectId}},\n  \"questionIds\": [{{questionId}}, {{questionId2}}],\n  \"passingMarks\": 2,\n  \"startAt\": \"{{activeStart}}\",\n  \"endAt\": \"{{activeEnd}}\",\n  \"durationMinutes\": 30,\n  \"studentIds\": [{{studentId}}],\n  \"isPublished\": true,\n  \"requireCamera\": true,\n  \"shuffleQuestions\": true,\n  \"shuffleOptions\": true\n}"
             }
           },
           "event": [
@@ -1472,7 +1472,8 @@
                   "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set(\"examId\", pm.response.json().exam.id);",
                   "pm.test(\"Active, total marks calculated\", () => { const e = pm.response.json().exam; pm.expect(e.status).to.eql(\"Active\"); pm.expect(e.totalMarks).to.eql(4); });",
-                  "pm.test(\"Webcam recording required\", () => pm.expect(pm.response.json().exam.requireCamera).to.eql(true));"
+                  "pm.test(\"Webcam recording required\", () => pm.expect(pm.response.json().exam.requireCamera).to.eql(true));",
+                  "pm.test(\"Questions and options shuffled per student\", () => { const e = pm.response.json().exam; pm.expect(e.shuffleQuestions).to.eql(true); pm.expect(e.shuffleOptions).to.eql(true); });"
                 ]
               }
             }
@@ -1861,7 +1862,14 @@
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
                   "pm.collectionVariables.set(\"attemptId\", pm.response.json().attemptId);",
                   "pm.test(\"Correct answers are not sent to students\", () => pm.response.json().questions.forEach(q => q.options.forEach(o => pm.expect(o).to.not.have.property(\"isCorrect\"))));",
-                  "pm.test(\"Deadline is 30 minutes after start\", () => { const b = pm.response.json(); pm.expect(Date.parse(b.deadlineUtc) - Date.parse(b.startedAtUtc)).to.be.closeTo(30 * 60 * 1000, 2000); });"
+                  "pm.test(\"Deadline is 30 minutes after start\", () => { const b = pm.response.json(); pm.expect(Date.parse(b.deadlineUtc) - Date.parse(b.startedAtUtc)).to.be.closeTo(30 * 60 * 1000, 2000); });",
+                  "pm.test(\"Both questions with all four options, in this student's order\", () => {",
+                  "  const questions = pm.response.json().questions;",
+                  "  const ids = [pm.collectionVariables.get(\"questionId\"), pm.collectionVariables.get(\"questionId2\")].map(Number);",
+                  "  pm.expect(questions.map(q => q.questionId)).to.have.members(ids);",
+                  "  questions.forEach(q => pm.expect(q.options.length).to.eql(4));",
+                  "});",
+                  "pm.collectionVariables.set(\"paperOrder\", JSON.stringify(pm.response.json().questions.map(q => [q.questionId, q.options.map(o => o.id)])));"
                 ]
               }
             }
@@ -1902,7 +1910,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Same attempt\", () => pm.expect(pm.response.json().attemptId).to.eql(Number(pm.collectionVariables.get(\"attemptId\"))));"
+                  "pm.test(\"Same attempt\", () => pm.expect(pm.response.json().attemptId).to.eql(Number(pm.collectionVariables.get(\"attemptId\"))));",
+                  "pm.test(\"Same question and option order as at the start\", () => pm.expect(JSON.stringify(pm.response.json().questions.map(q => [q.questionId, q.options.map(o => o.id)]))).to.eql(pm.collectionVariables.get(\"paperOrder\")));"
                 ]
               }
             }
@@ -1942,7 +1951,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"answers\": [\n    { \"questionId\": {{questionId}}, \"selectedOptionId\": {{correctOptionId}} },\n    { \"questionId\": {{questionId2}}, \"selectedOptionId\": null }\n  ]\n}"
+              "raw": "{\n  \"answers\": [\n    { \"questionId\": {{questionId}}, \"selectedOptionId\": {{correctOptionId}}, \"markedForReview\": true },\n    { \"questionId\": {{questionId2}}, \"selectedOptionId\": null, \"markedForReview\": true }\n  ]\n}"
             }
           },
           "event": [
@@ -1953,6 +1962,105 @@
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"Two answers saved\", () => pm.expect(pm.response.json().savedCount).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove a review mark, keep the answer",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/student/attempts/{{attemptId}}/answers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "student",
+                "attempts",
+                "{{attemptId}}",
+                "answers"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": [ { \"questionId\": {{questionId}}, \"markedForReview\": false } ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"One item saved\", () => pm.expect(pm.response.json().savedCount).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resume keeps answers and review marks",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/student/exams/{{examId}}/attempt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "student",
+                "exams",
+                "{{examId}}",
+                "attempt"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Answers and review marks kept\", () => {",
+                  "  const byId = Object.fromEntries(pm.response.json().questions.map(q => [q.questionId, q]));",
+                  "  const answered = byId[pm.collectionVariables.get(\"questionId\")];",
+                  "  const markedOnly = byId[pm.collectionVariables.get(\"questionId2\")];",
+                  "  pm.expect(answered.selectedOptionId).to.eql(Number(pm.collectionVariables.get(\"correctOptionId\")));",
+                  "  pm.expect(answered.markedForReview).to.eql(false);",
+                  "  pm.expect(markedOnly.selectedOptionId).to.eql(null);",
+                  "  pm.expect(markedOnly.markedForReview).to.eql(true);",
+                  "});"
                 ]
               }
             }
@@ -2997,6 +3105,10 @@
     },
     {
       "key": "attemptId",
+      "value": ""
+    },
+    {
+      "key": "paperOrder",
       "value": ""
     },
     {

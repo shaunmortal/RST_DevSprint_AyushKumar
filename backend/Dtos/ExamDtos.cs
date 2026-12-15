@@ -19,7 +19,9 @@ public sealed record ExamRequest(
     bool IsPublished,
     bool RequireCamera,
     [Range(0, MarkingLimits.MaxPenalty)] int WrongAnswerPenalty,
-    [Range(0, MarkingLimits.MaxPenalty)] int UnansweredPenalty
+    [Range(0, MarkingLimits.MaxPenalty)] int UnansweredPenalty,
+    bool ShuffleQuestions,
+    bool ShuffleOptions
 );
 
 public static class MarkingLimits
@@ -43,6 +45,8 @@ public sealed record ExamSummaryDto(
     DateTime EndAtUtc,
     int? DurationMinutes,
     bool RequireCamera,
+    bool ShuffleQuestions,
+    bool ShuffleOptions,
     int TotalMarks,
     int PassingMarks,
     int WrongAnswerPenalty,

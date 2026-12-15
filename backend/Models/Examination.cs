@@ -46,6 +46,12 @@ public class Examination
     /// <summary>Students must keep their webcam on; the browser uploads short clips for the examiner.</summary>
     public bool RequireCamera { get; set; }
 
+    /// <summary>Each student gets the questions in their own random order.</summary>
+    public bool ShuffleQuestions { get; set; }
+
+    /// <summary>Each student gets the options of every question in their own random order.</summary>
+    public bool ShuffleOptions { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public List<ExamQuestion> Questions { get; set; } = [];

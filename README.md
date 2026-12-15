@@ -26,11 +26,11 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 
 ### Features by role
 
-| Role         | What they can do                                                                                                                                                                                                                                                                                                           |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs (CSV export)                                                                                                                                                 |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty, CSV import) · create and schedule exams (optionally with webcam recording) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results and activity logs (CSV export)        |
-| **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · compulsory full screen · AI face and phone check on camera exams · paper blurred while away from the exam · keeps working through internet cuts · submit with confirmation · see published results |
+| Role         | What they can do                                                                                                                                                                                                                                                                                                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs (CSV export)                                                                                                                                                                                                    |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty, CSV import) · create and schedule exams (optionally with webcam recording and per-student shuffling) · assign students · publish exams and results · live monitor with camera clips, AI face/phone check counts and a sortable review priority · results and activity logs (CSV export)                                 |
+| **Student**  | See assigned exams · start within the scheduled window · computer-based test (CBT) screen with autosave, question palette and mark for review · server-based countdown · compulsory full screen · AI face and phone check on camera exams · paper blurred while away from the exam · keeps working through internet cuts · exam summary before submit · see published results |
 
 ## 2. Demo credentials
 
@@ -167,7 +167,8 @@ Authorization: Bearer <student token>
       "text": "Which C# keyword stops a class from being inherited?",
       "marks": 2,
       "options": [{ "id": 2, "text": "sealed" }],
-      "selectedOptionId": null
+      "selectedOptionId": null,
+      "markedForReview": false
     }
   ]
 }
@@ -219,7 +220,7 @@ Taken from the running app with the seeded demo data. The files are in [`docs/sc
 
 ![Student exam list](docs/screenshots/08-student-my-exams.png)
 
-**Exam screen (student).** Server-based timer, question navigator, autosave status and a monitoring warning.
+**Exam screen (student).** Laid out like a computer-based test: time left from the server, the marking scheme of each question, a question palette with the five CBT states and mark for review.
 
 ![Student exam screen](docs/screenshots/09-student-exam-screen.png)
 
@@ -270,6 +271,8 @@ optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations
 | No duplicate submissions or results                       | Row lock (`AttemptFinalizer.LockAsync`), `xmin` concurrency token, unique indexes on attempts and results                                                                          |
 | Automatic evaluation                                      | `backend/Services/Scoring.cs` (marks, percentage, pass/fail); unit tested in `ScoringTests.cs`                                                                                     |
 | Configured marking rules (default: zero marks)            | Per exam `WrongAnswerPenalty` and `UnansweredPenalty` (default 0) applied by `Scoring.Evaluate`; the total never goes below 0                                                      |
+| Per-student question and option order (extra)             | `AttemptShuffle.cs`: random seed per attempt, Fisher-Yates with SplitMix64; same order on resume, ids unchanged so scoring is unaffected; `AttemptShuffleTests.cs`                 |
+| Mark for review (extra)                                   | `StudentAnswers.MarkedForReview`, saved on the server and shown in the question palette; a mark never changes the score (`Scoring.SelectedOptions`, `ScoringTests.cs`)             |
 | Results visibility                                        | `ResultService`: students see published results only, examiners their exams, admins all                                                                                            |
 | Browser activity monitoring                               | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                                                              |
 | Paper lock, compulsory full screen (extra)                | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                              |
@@ -377,12 +380,13 @@ checked locally with the same commands:
 - Backend: `dotnet build --warnaserror` with .NET analyzers, `dotnet format --verify-no-changes`, `dotnet test` (unit
   and integration tests, with a PostgreSQL service container); the load test is built and format-checked the same
   way (not run)
-- Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face check rules), `vite build`
+- Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face check rules, question palette), `vite build`
 
-`dotnet test` runs **156 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
-camera clip rules, review priority, activity event validation, CSV reading, writing and question import, rate limits,
-security headers, request logging, `.env` parsing) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). `npm test` in `frontend/` runs
-**24 tests** for the face check rules.
+`dotnet test` runs **168 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
+camera clip rules, review priority, activity event validation, answer items and per-student shuffling, CSV reading,
+writing and question import, rate limits, security headers, request logging, `.env` parsing) and **17 integration
+tests** (`tests/ExamSphere.Api.Tests/Integration`). `npm test` in `frontend/` runs **29 tests** for the face check rules
+and the question palette states.
 
 The integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
 clock in place of the server clock, on an exam open from 10:00 to 11:00:
@@ -409,7 +413,7 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
 ## 8. Future Improvements
 
 - Question types beyond single-answer MCQ (multiple answers, numeric, descriptive with manual grading).
-- Question shuffling per student and random question pools.
+- Random question pools, so each student gets a different subset of the questions.
 - Student groups/batches for bulk assignment; CSV import of users.
 - Real-time live monitor with SignalR instead of polling.
 - AI proctoring: run the detectors in a Web Worker, serve the model files from the app's own server, and recalibrate

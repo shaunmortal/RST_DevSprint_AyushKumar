@@ -331,7 +331,9 @@ Examiners manage their own exams; admins can see and manage all exams.
   "isPublished": true,
   "requireCamera": true,
   "wrongAnswerPenalty": 1,
-  "unansweredPenalty": 0
+  "unansweredPenalty": 0,
+  "shuffleQuestions": true,
+  "shuffleOptions": true
 }
 ```
 
@@ -349,6 +351,8 @@ Examiners manage their own exams; admins can see and manage all exams.
   "endAtUtc": "2026-12-16T06:30:00Z",
   "durationMinutes": 30,
   "requireCamera": true,
+  "shuffleQuestions": true,
+  "shuffleOptions": true,
   "totalMarks": 6,
   "passingMarks": 3,
   "wrongAnswerPenalty": 1,
@@ -372,6 +376,11 @@ it in short clips for the examiner (see [Camera clips](#camera-clips)).
 `wrongAnswerPenalty` and `unansweredPenalty` (optional, 0-100, default `0`): the marking rules. Each wrong answer and each
 unanswered question loses that many marks; with the default `0` they get zero marks. The total never goes below 0. Both
 are also on every `/student/exams` item, so students see the rules before they start.
+
+`shuffleQuestions` and `shuffleOptions` (optional, default `false`): each student gets the questions, and the options of
+every question, in their own random order. The order comes from a random seed stored on the attempt when it starts, so
+a resume shows the same paper. Only the order changes: question and option ids stay the same, so answers, scoring and
+results work as before, and staff views keep the examiner's order.
 
 ## Attempts and answers (Student)
 
@@ -400,6 +409,7 @@ are also on every `/student/exams` item, so students see the rules before they s
   "deadlineUtc": "2026-12-15T07:05:33.758Z",
   "serverNowUtc": "2026-12-15T06:35:33.811Z",
   "requireCamera": true,
+  "wrongAnswerPenalty": 1,
   "unansweredPenalty": 0,
   "questions": [
     {
@@ -413,7 +423,8 @@ are also on every `/student/exams` item, so students see the rules before they s
         { "id": 3, "text": "abstract" },
         { "id": 4, "text": "readonly" }
       ],
-      "selectedOptionId": null
+      "selectedOptionId": null,
+      "markedForReview": false
     }
   ]
 }
@@ -422,6 +433,11 @@ are also on every `/student/exams` item, so students see the rules before they s
 - Options never include the correct answer.
 - `deadlineUtc` = earlier of (start + duration) and the exam's end time, calculated by the server.
 - `serverNowUtc` lets the browser correct its countdown for a wrong device clock.
+- `wrongAnswerPenalty` and `unansweredPenalty` let the exam screen show the negative marking next to each question.
+- `selectedOptionId` and `markedForReview` are the student's saved answer and review mark, so a refresh shows them again.
+- Questions and options come in this student's order (shuffled when the exam has `shuffleQuestions` or
+  `shuffleOptions`); `displayOrder` is the question's position on the student's paper. Every resume returns the same
+  order.
 - `requireCamera`: the exam page records the webcam (also on every `/student/exams` item, so the browser can ask for the
   camera before the attempt starts).
 - Errors: `403` "This exam has not started yet." / "This exam has ended. It can no longer be started.",
@@ -435,14 +451,23 @@ are also on every `/student/exams` item, so students see the rules before they s
 {
   "answers": [
     { "questionId": 1, "selectedOptionId": 2 },
-    { "questionId": 2, "selectedOptionId": null }
+    { "questionId": 2, "selectedOptionId": null },
+    { "questionId": 3, "markedForReview": true }
   ]
 }
 ```
 
-`200 OK` → `{ "savedCount": 2, "serverNowUtc": "...", "deadlineUtc": "..." }`. `null` clears an answer.
-Errors: `400` question not in the exam / option of another question / same question twice / empty list,
-`404` another student's attempt, `409` already submitted or time over (the attempt is finalized at that moment).
+`200 OK` → `{ "savedCount": 3, "serverNowUtc": "...", "deadlineUtc": "..." }`.
+
+- `selectedOptionId`: the chosen option; `null` clears the answer. Leave it out to keep the saved answer, e.g. when only
+  marking the question.
+- `markedForReview` (optional): `true` marks the question for review and `false` removes the mark; left out or `null`
+  keeps the saved mark. A question can be marked without an answer. The mark never changes the score: an answered
+  question is evaluated with or without it, and a question with only a mark counts as unanswered.
+
+Errors: `400` question not in the exam / option of another question / same question twice / empty list / an item with
+neither `selectedOptionId` nor `markedForReview`, `404` another student's attempt, `409` already submitted or time over
+(the attempt is finalized at that moment).
 
 ### Submit
 
@@ -464,7 +489,7 @@ every 5 seconds), even if the browser is closed. `submittedAtUtc` is then the de
 
 ### Evaluation
 
-Correct answer = the question's marks; a wrong answer and an unanswered question lose the exam's `wrongAnswerPenalty` and `unansweredPenalty` (both 0 by default, so they get zero marks). The total never goes below 0.
+Correct answer = the question's marks; a wrong answer and an unanswered question lose the exam's `wrongAnswerPenalty` and `unansweredPenalty` (both 0 by default, so they get zero marks). The total never goes below 0. Review marks are ignored.
 Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ passing marks.
 
 ### Activity event
