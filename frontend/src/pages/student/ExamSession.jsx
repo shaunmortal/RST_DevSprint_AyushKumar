@@ -3,15 +3,14 @@ import { useRef, useState } from "react";
 import { api } from "../../api/client.js";
 import { ErrorAlert, Modal } from "../../components/ui.jsx";
 import { isAnswered, useAnswerSync } from "../../hooks/useAnswerSync.js";
-import {
-  enterFullscreen,
-  FULLSCREEN_SUPPORTED,
-  useExamMonitor,
-  useIsFullscreen,
-} from "../../hooks/useExamMonitor.js";
+import { useCameraRecorder } from "../../hooks/useCameraRecorder.js";
+import { useExamMonitor } from "../../hooks/useExamMonitor.js";
 import { usePaperLock } from "../../hooks/usePaperLock.js";
 import { useServerCountdown } from "../../hooks/useServerCountdown.js";
+import { useTamperGuard } from "../../hooks/useTamperGuard.js";
 import { countLabel, formatCountdown } from "../../utils/format.js";
+import { ConnectionBanner } from "./ConnectionBanner.jsx";
+import { CameraPreview, PaperLock, TamperedPaper, Watermark } from "./Proctoring.jsx";
 import { QuestionNavigator, QuestionView } from "./QuestionPanel.jsx";
 
 const WARNING_REMAINING_MS = 5 * 60 * 1000;
@@ -28,6 +27,13 @@ const SAVE_STATUS_TEXT = {
 const NOT_SAVED_MESSAGE =
   "Some answers are not saved on the server yet. Check your connection and submit again.";
 
+/** Answers chosen offline that never reached the server do not count; say so instead of hiding it. */
+function withUnsentAnswers(message, unsentCount) {
+  return unsentCount > 0
+    ? `${message} ${countLabel(unsentCount, "answer")} chosen while offline did not reach the server in time and could not be counted.`
+    : message;
+}
+
 /** At the deadline the server finalizes the attempt itself, so the student never needs to act. */
 function timeOverMessage(error) {
   return error.status === 409
@@ -42,7 +48,7 @@ function timerTone(remainingMs) {
   return remainingMs <= WARNING_REMAINING_MS ? "warning" : "";
 }
 
-function MonitorWarning({ warning, isFullscreen, onDismiss }) {
+function MonitorWarning({ warning, onDismiss }) {
   const { counts } = warning;
   const blocked = counts.Copy + counts.Cut + counts.Paste + counts.ContextMenu;
   return (
@@ -57,49 +63,10 @@ function MonitorWarning({ warning, isFullscreen, onDismiss }) {
           examiner.
         </div>
       </div>
-      <div className="actions">
-        {FULLSCREEN_SUPPORTED && !isFullscreen && (
-          <button type="button" className="btn btn-sm" onClick={enterFullscreen}>
-            Return to full screen
-          </button>
-        )}
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onDismiss}>
-          Dismiss
-        </button>
-      </div>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={onDismiss}>
+        Dismiss
+      </button>
     </div>
-  );
-}
-
-const LOCK_REASONS = {
-  tab: "You switched to another tab or app.",
-  focus: "The exam window lost focus.",
-  fullscreen: "You left full screen.",
-};
-
-/** Blurs the whole exam behind a dialog until the student chooses to return to the paper. */
-function PaperLock({ lock, remainingMs }) {
-  return (
-    <Modal
-      open={lock.reason !== null}
-      title="Paper locked"
-      onClose={lock.unlock}
-      className="paper-lock"
-      footer={
-        <button type="button" className="btn btn-primary" onClick={lock.unlock}>
-          Return to the exam
-        </button>
-      }
-    >
-      <p>
-        {LOCK_REASONS[lock.reason]} The questions stay hidden until you return. The timer keeps
-        running: <strong>{formatCountdown(remainingMs / 1000)}</strong> left.
-      </p>
-      <p className="small muted">
-        Leaving the exam for more than 2 seconds is recorded for your examiner. Paper locked{" "}
-        {countLabel(lock.count, "time")} so far.
-      </p>
-    </Modal>
   );
 }
 
@@ -153,7 +120,8 @@ export function ExamSession({ attempt, onFinished }) {
   const submittingRef = useRef(false);
   const finishedRef = useRef(false);
   const timeUpRef = useRef(false);
-  const isFullscreen = useIsFullscreen();
+  const rootRef = useRef(null);
+  const [tamperReason, setTamperReason] = useState(null);
 
   const { remainingMs, syncClock } = useServerCountdown(
     attempt.deadlineUtc,
@@ -166,12 +134,23 @@ export function ExamSession({ attempt, onFinished }) {
     onSaved: handleSaved,
     onClosed: handleClosed,
   });
-  useExamMonitor({ attemptId, enabled: !submitting && !timeUp, onWarning: setWarning });
-  const paperLock = usePaperLock(!submitting && !timeUp);
+  const active = !submitting && !timeUp;
+  useExamMonitor({ attemptId, enabled: active, onWarning: setWarning });
+  const paperLock = usePaperLock(active);
+  const camera = useCameraRecorder({ attemptId, enabled: active && attempt.requireCamera });
+  const cameraOff = attempt.requireCamera && camera.status !== "on";
+  const paperLocked =
+    active && (paperLock.awayReason !== null || paperLock.fullscreenMissing || cameraOff);
+  useTamperGuard({
+    rootRef,
+    enabled: active && tamperReason === null,
+    locked: paperLocked,
+    onTamper: handleTamper,
+  });
 
   const answeredCount = questions.filter((q) => isAnswered(sync.answers[q.questionId])).length;
   const question = questions[currentIndex];
-  const locked = submitting || timeUp;
+  const locked = !active;
 
   function finish(outcome) {
     if (finishedRef.current) {
@@ -187,7 +166,15 @@ export function ExamSession({ attempt, onFinished }) {
   }
 
   function handleClosed(error) {
-    finish({ kind: "closed", message: error.message });
+    finish({ kind: "closed", message: withUnsentAnswers(error.message, sync.countPending()) });
+  }
+
+  function handleTamper(reason) {
+    setTamperReason(reason);
+    api(`/student/attempts/${attemptId}/activity`, {
+      method: "POST",
+      body: { eventType: "PaperTampered", details: reason, clientTime: new Date().toISOString() },
+    }).catch(() => {}); // best effort: the reload below shows the original paper either way
   }
 
   function handleTimeUp() {
@@ -210,7 +197,7 @@ export function ExamSession({ attempt, onFinished }) {
     if (finishedRef.current) {
       return; // the server closed the attempt while the answers were being saved
     }
-    if (!timeUpRef.current && sync.hasPending()) {
+    if (!timeUpRef.current && sync.countPending() > 0) {
       submittingRef.current = false;
       setSubmitting(false);
       setSubmitError(NOT_SAVED_MESSAGE);
@@ -223,7 +210,7 @@ export function ExamSession({ attempt, onFinished }) {
       // 409: the server has already finalized the attempt (deadline passed or already submitted).
       if (error.status === 409 || timeUpRef.current) {
         const message = timeUpRef.current ? timeOverMessage(error) : error.message;
-        finish({ kind: "closed", message });
+        finish({ kind: "closed", message: withUnsentAnswers(message, sync.countPending()) });
         return;
       }
       submittingRef.current = false;
@@ -232,8 +219,17 @@ export function ExamSession({ attempt, onFinished }) {
     }
   }
 
+  if (tamperReason !== null) {
+    return (
+      <div className="exam-page">
+        <TamperedPaper reason={tamperReason} />
+      </div>
+    );
+  }
+
   return (
-    <div className="exam-page">
+    <div className="exam-page" ref={rootRef}>
+      <p className="print-notice">Printing is disabled during the exam.</p>
       <header className="exam-header">
         <div className="exam-header-inner">
           <div className="exam-title">
@@ -245,27 +241,28 @@ export function ExamSession({ attempt, onFinished }) {
               </output>
             </div>
           </div>
+          {camera.stream && <CameraPreview stream={camera.stream} />}
           <div className={`exam-timer ${timerTone(remainingMs)}`}>
             <span className="small">Time left</span>
             <strong>{formatCountdown(remainingMs / 1000)}</strong>
           </div>
-          <div className="actions">
-            {FULLSCREEN_SUPPORTED && !isFullscreen && (
-              <button type="button" className="btn" onClick={enterFullscreen}>
-                Enter full screen
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setConfirmOpen(true)}
-              disabled={locked}
-            >
-              Submit exam
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setConfirmOpen(true)}
+            disabled={locked}
+          >
+            Submit exam
+          </button>
         </div>
       </header>
+
+      <ConnectionBanner
+        saveStatus={sync.status}
+        pendingCount={sync.pendingCount}
+        deadlineUtc={attempt.deadlineUtc}
+        remainingMs={remainingMs}
+      />
 
       {(timeUp || warning) && (
         <div className="exam-alerts">
@@ -274,16 +271,13 @@ export function ExamSession({ attempt, onFinished }) {
               Time is over. Submitting your answers...
             </div>
           ) : (
-            <MonitorWarning
-              warning={warning}
-              isFullscreen={isFullscreen}
-              onDismiss={() => setWarning(null)}
-            />
+            <MonitorWarning warning={warning} onDismiss={() => setWarning(null)} />
           )}
         </div>
       )}
 
       <main className="exam-body">
+        <Watermark attemptId={attemptId} />
         <aside className="card exam-sidebar">
           <QuestionNavigator
             questions={questions}
@@ -299,7 +293,9 @@ export function ExamSession({ attempt, onFinished }) {
           )}
           <p className="small muted">
             Leaving the exam window blurs the paper until you return. Tab switches, focus loss,
-            full-screen exits and copy/paste attempts are recorded for your examiner to review.
+            full-screen exits and copy/paste attempts are recorded for your examiner to review. If
+            the internet drops, keep this tab open: your answers wait on this device and are sent
+            when the connection returns.
           </p>
         </aside>
         <QuestionView
@@ -323,7 +319,13 @@ export function ExamSession({ attempt, onFinished }) {
         onCancel={() => setConfirmOpen(false)}
         onConfirm={submitExam}
       />
-      <PaperLock lock={paperLock} remainingMs={remainingMs} />
+      <PaperLock
+        open={paperLocked}
+        lock={paperLock}
+        camera={attempt.requireCamera ? camera : null}
+        remainingMs={remainingMs}
+        onSubmit={() => setConfirmOpen(true)}
+      />
     </div>
   );
 }

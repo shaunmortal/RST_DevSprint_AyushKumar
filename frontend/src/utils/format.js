@@ -1,12 +1,24 @@
-// The API sends and receives UTC. Everything is shown in the browser's local time zone.
+// The API sends and receives UTC. Everything is shown in the browser's local time zone, and
+// dates name that zone (e.g. "GMT+5:30") so nobody has to guess which clock a time is on.
 
 const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
 });
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 export function formatDateTime(utc) {
   return utc ? dateTimeFormat.format(new Date(utc)) : "—";
+}
+
+/** Local clock time only, e.g. "11:00 AM". */
+export function formatTime(utc) {
+  return utc ? timeFormat.format(new Date(utc)) : "—";
 }
 
 /** UTC string → value for <input type="datetime-local"> in local time. */

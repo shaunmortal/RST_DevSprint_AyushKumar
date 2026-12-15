@@ -68,7 +68,19 @@ export function Badge({ children, tone }) {
 }
 
 /** Accessible modal built on the native <dialog> element (focus handling and Esc for free). */
-export function Modal({ open, title, onClose, children, footer, className = "" }) {
+/**
+ * A modal <dialog>. A `blocking` modal has no close button and cannot be dismissed with Esc: if the
+ * browser closes it anyway, it is shown again while `open` is still true.
+ */
+export function Modal({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+  className = "",
+  blocking = false,
+}) {
   const dialogRef = useRef(null);
   const titleId = useId();
 
@@ -81,18 +93,34 @@ export function Modal({ open, title, onClose, children, footer, className = "" }
     }
   }, [open]);
 
+  function handleClose() {
+    if (blocking && open) {
+      dialogRef.current.showModal();
+      return;
+    }
+    onClose?.();
+  }
+
   return (
     <dialog
       ref={dialogRef}
       className={`modal ${className}`.trim()}
-      onClose={onClose}
+      onClose={handleClose}
+      onCancel={blocking ? (event) => event.preventDefault() : undefined}
       aria-labelledby={titleId}
     >
       <div className="modal-header">
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">
-          ✕
-        </button>
+        {!blocking && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        )}
       </div>
       <div className="modal-body">{children}</div>
       {footer && <div className="modal-footer">{footer}</div>}

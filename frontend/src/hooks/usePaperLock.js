@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { enterFullscreen } from "./useExamMonitor.js";
+import { enterFullscreen, useIsFullscreen } from "./useExamMonitor.js";
 
 // Focus can flicker for a moment (a system pop-up, the full-screen animation), so the paper is
 // locked only when the student stays away for longer than this.
 const GRACE_MS = 700;
 
 /**
- * Locks ("blurs") the exam paper when the student leaves it: another tab or app, the window
- * losing focus, or leaving full screen. The paper stays hidden until the student chooses to
- * return, so the questions cannot be read from behind another window.
- * Returns { reason: "tab" | "focus" | "fullscreen" | null, count, unlock }.
+ * Locks ("blurs") the exam paper while the student is not taking it properly:
+ * - away: another tab or app, or the window lost focus. Stays locked until the student returns.
+ * - fullscreen: full screen is compulsory, so the paper is locked whenever it is off, including
+ *   right after a page refresh and in browsers that cannot show full screen at all.
+ * Returns { awayReason: "tab" | "focus" | null, fullscreenMissing, count, unlock }. `count` is how
+ * many times the student left the paper (switching away or leaving full screen).
  */
 export function usePaperLock(enabled) {
-  const [lock, setLock] = useState({ reason: null, count: 0 });
+  const [away, setAway] = useState({ reason: null, count: 0 });
+  const isFullscreen = useIsFullscreen();
 
   useEffect(() => {
     if (!enabled) {
@@ -22,7 +25,7 @@ export function usePaperLock(enabled) {
     let timer;
     const lockNow = (reason) => {
       clearTimeout(timer);
-      setLock((current) => (current.reason ? current : { reason, count: current.count + 1 }));
+      setAway((current) => (current.reason ? current : { reason, count: current.count + 1 }));
     };
     const lockAfterGrace = (reason) => {
       clearTimeout(timer);
@@ -33,9 +36,10 @@ export function usePaperLock(enabled) {
     const handleVisibilityChange = () =>
       document.visibilityState === "hidden" ? lockAfterGrace("tab") : cancel();
     const handleBlur = () => lockAfterGrace("focus");
+    // Leaving full screen needs no lock of its own: the paper stays locked while it is off.
     const handleFullscreenChange = () => {
       if (!document.fullscreenElement) {
-        lockNow("fullscreen");
+        setAway((current) => ({ ...current, count: current.count + 1 }));
       }
     };
 
@@ -56,11 +60,16 @@ export function usePaperLock(enabled) {
     };
   }, [enabled]);
 
-  /** Call from a click: it also returns to full screen, which browsers allow only after a click. */
+  /** Call from a click: browsers allow entering full screen only right after a user action. */
   const unlock = useCallback(() => {
     enterFullscreen();
-    setLock((current) => ({ ...current, reason: null }));
+    setAway((current) => ({ ...current, reason: null }));
   }, []);
 
-  return { reason: enabled ? lock.reason : null, count: lock.count, unlock };
+  return {
+    awayReason: enabled ? away.reason : null,
+    fullscreenMissing: enabled && !isFullscreen,
+    count: away.count,
+    unlock,
+  };
 }
