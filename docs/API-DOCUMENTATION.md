@@ -377,7 +377,7 @@ Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ pass
 
 `eventType`: `TabHidden`, `WindowBlur`, `FullscreenExit`, `Copy`, `Cut`, `Paste`, `ContextMenu`, `CameraOff` (the
 webcam stopped or could not be started). Only for your own attempt while it is in progress (`404` / `409` otherwise).
-The server stores its own receive time.
+The server stores its own receive time. A number that is not an event type returns `400`.
 
 ### Camera clips
 

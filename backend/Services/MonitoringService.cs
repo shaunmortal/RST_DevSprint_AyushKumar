@@ -24,6 +24,12 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
         CancellationToken cancellationToken
     )
     {
+        var eventType = request.EventType!.Value;
+        if (!Enum.IsDefined(eventType))
+        {
+            throw ApiException.BadRequest($"'{eventType}' is not a browser event that can be recorded.");
+        }
+
         var attempt =
             await db
                 .ExamAttempts.AsNoTracking()
@@ -42,7 +48,7 @@ public sealed class MonitoringService(AppDbContext db, TimeProvider clock)
             new ExamActivityLog
             {
                 AttemptId = attemptId,
-                EventType = request.EventType!.Value,
+                EventType = eventType,
                 Details = request.Details?.Trim(),
                 WarningShown = request.WarningShown?.Trim(),
                 DurationSeconds = request.DurationSeconds,
