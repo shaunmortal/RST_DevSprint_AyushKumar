@@ -93,6 +93,8 @@ export default function UsersPage() {
   }
 
   function handleSaved() {
+    // A new user can be on another page of the list, so say that the save worked.
+    setNotice(dialog.user ? "User saved." : "User created.");
     setDialog(null);
     reload();
   }
