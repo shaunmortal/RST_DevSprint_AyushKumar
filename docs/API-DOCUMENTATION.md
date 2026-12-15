@@ -117,7 +117,7 @@ the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to sta
 
 | Endpoint                                          | Counted per       | Setting                                | Default |
 | ------------------------------------------------- | ----------------- | -------------------------------------- | ------- |
-| `POST /auth/login`                                | Client IP         | `LoginPerMinute`                       | 10      |
+| `POST /auth/login`, `/auth/change-password`       | Client IP         | `LoginPerMinute`                       | 10      |
 | `PUT /student/attempts/{id}/answers`              | Student           | `AnswerSavesPerMinute`                 | 120     |
 | `POST /student/attempts/{id}/activity`            | Student           | `ActivityEventsPerMinute`              | 60      |
 | `POST /student/attempts/{id}/camera-clips`        | Student           | `CameraClipsPerMinute`                 | 12      |
@@ -151,10 +151,11 @@ only a flood reaches that limit, and the events before it are stored.
 
 ## Auth
 
-| Method | Path          | Role      | Description                    |
-| ------ | ------------- | --------- | ------------------------------ |
-| POST   | `/auth/login` | Anonymous | Log in and receive a JWT       |
-| GET    | `/auth/me`    | Any       | Current user (session restore) |
+| Method | Path                    | Role      | Description                    |
+| ------ | ----------------------- | --------- | ------------------------------ |
+| POST   | `/auth/login`           | Anonymous | Log in and receive a JWT       |
+| GET    | `/auth/me`              | Any       | Current user (session restore) |
+| POST   | `/auth/change-password` | Any       | Change your own password       |
 
 `POST /auth/login`
 
@@ -182,6 +183,19 @@ only a flood reaches that limit, and the events before it are stored.
 Errors: `400` invalid email format / missing password, `401` "Invalid email or password.", `403` deactivated account, `429`.
 An unknown email and a wrong password get the same `401` and take the same time (the password is checked against a
 stand-in hash), so neither the message nor the response time reveals which emails have an account.
+
+`POST /auth/change-password`
+
+```json
+{ "currentPassword": "Student@123", "newPassword": "Changed@123" }
+```
+
+`200 OK` with the same body as a login. Tokens carry a stamp of the password, so every session of the account ends at
+once, and the caller goes on with the new token from the response.
+
+Errors: `400` wrong current password, the same password again, or a new password that is not 8-128 characters; `401`
+no valid token; `409` the password was changed by someone else while this request ran; `429`. A wrong current password
+is a `400` and not a `401`, because a client takes a `401` as the end of its session.
 
 ## Users (Admin only)
 
