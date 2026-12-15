@@ -53,6 +53,10 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<SubjectService>();
 builder.Services.AddScoped<QuestionService>();
 builder.Services.AddScoped<ExamService>();
+builder.Services.AddScoped<ResultService>();
+builder.Services.AddScoped<AttemptFinalizer>();
+builder.Services.AddScoped<AttemptService>();
+builder.Services.AddHostedService<AutoSubmitService>();
 
 // API plumbing: centralized errors, JSON enums as text, Swagger
 builder.Services.AddProblemDetails();
