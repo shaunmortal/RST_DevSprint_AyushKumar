@@ -62,7 +62,7 @@ function ClipPlayer({ video, onEnded }) {
   if (!video.url) {
     return <Loading label="Loading clip..." />;
   }
-  // Clips are recorded without sound: muted needs no captions and is always allowed to autoplay.
+  // Starts muted, so the browser allows autoplay; the examiner can turn the sound on.
   return (
     <video
       className="clip-video"
@@ -73,6 +73,98 @@ function ClipPlayer({ video, onEnded }) {
       playsInline
       onEnded={onEnded}
     />
+  );
+}
+
+/** Shown left to right as the candidate faced the camera. */
+const PHOTO_ORDER = ["Left", "Centre", "Right"];
+
+/**
+ * Downloads the attempt's identity photos and returns { photos: { Centre: url, ... }, error }.
+ * The object URLs are revoked when the dialog closes.
+ */
+function useIdentityPhotoUrls(attemptId, list) {
+  const [state, setState] = useState({ photos: {}, error: null });
+  const poses = list.map((photo) => photo.pose).join(",");
+
+  useEffect(() => {
+    if (!poses) {
+      return undefined;
+    }
+    const controller = new AbortController();
+    const urls = [];
+    Promise.all(
+      poses.split(",").map((pose) =>
+        api(`/monitoring/attempts/${attemptId}/identity-photos/${pose}`, {
+          signal: controller.signal,
+          responseType: "blob",
+        }).then((blob) => [pose, blob]),
+      ),
+    )
+      .then((blobs) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        const photos = Object.fromEntries(
+          blobs.map(([pose, blob]) => {
+            const url = URL.createObjectURL(blob);
+            urls.push(url);
+            return [pose, url];
+          }),
+        );
+        setState({ photos, error: null });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setState({ photos: {}, error });
+        }
+      });
+    return () => {
+      controller.abort();
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [attemptId, poses]);
+
+  return state;
+}
+
+/** The three photos the candidate took in the pre-exam check, with their capture times. */
+function IdentityPhotoStrip({ attemptId }) {
+  const list = useApi(`/monitoring/attempts/${attemptId}/identity-photos`);
+  const photos = list.data ?? [];
+  const images = useIdentityPhotoUrls(attemptId, photos);
+
+  if (list.loading) {
+    return <Loading label="Loading identity photos..." />;
+  }
+  if (list.error || images.error) {
+    return <ErrorAlert error={list.error ?? images.error} />;
+  }
+  if (photos.length === 0) {
+    return <p className="muted">No identity photos were taken for this attempt.</p>;
+  }
+  return (
+    <section aria-labelledby="identity-photos-title">
+      <h3 id="identity-photos-title">Identity photos</h3>
+      <ul className="identity-photos">
+        {PHOTO_ORDER.map((pose) => {
+          const photo = photos.find((item) => item.pose === pose);
+          return (
+            <li key={pose}>
+              {images.photos[pose] ? (
+                <img src={images.photos[pose]} alt={`${pose} view of the candidate`} />
+              ) : (
+                <div className="identity-photo-missing">{photo ? "Loading..." : "Not taken"}</div>
+              )}
+              <span className="small">
+                {pose}
+                {photo && ` · ${TIME_FORMAT.format(new Date(photo.capturedAtUtc))}`}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -104,6 +196,7 @@ export default function CameraClipsModal({ attemptId, studentName, onClose }) {
     }
     return (
       <div className="stack">
+        <h3>Camera clips</h3>
         <div className="field">
           <label htmlFor="camera-clip">Clip ({list.length} recorded)</label>
           <select
@@ -125,7 +218,10 @@ export default function CameraClipsModal({ attemptId, studentName, onClose }) {
 
   return (
     <Modal open title={`Camera clips · ${studentName}`} onClose={onClose}>
-      {renderBody()}
+      <div className="stack">
+        <IdentityPhotoStrip attemptId={attemptId} />
+        {renderBody()}
+      </div>
     </Modal>
   );
 }

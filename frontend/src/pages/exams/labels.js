@@ -16,12 +16,15 @@ export const EVENT_LABELS = {
   LookingAway: "Looking away",
   PhoneDetected: "Phone in view",
   FaceCheckOff: "Face check off",
+  VoiceDetected: "Voice heard",
+  MicrophoneOff: "Microphone off",
 };
 
-/** Events from the in-browser face and phone checks, listed together in the live monitor. */
+/** Events from the in-browser face, phone and voice checks, listed together in the live monitor. */
 export const FACE_EVENT_TYPES = [
   "PhoneDetected",
   "MultipleFaces",
+  "VoiceDetected",
   "FaceMissing",
   "LookingAway",
   "FaceCheckOff",
@@ -37,7 +40,8 @@ export const EVENT_GROUPS = [
   { key: "fullscreen", label: "Fullscreen exits", types: ["FullscreenExit"] },
   { key: "clipboard", label: "Copy / cut / paste", types: ["Copy", "Cut", "Paste"] },
   { key: "menu", label: "Right-click", types: ["ContextMenu"] },
-  { key: "camera", label: "Camera off", types: ["CameraOff"] },
+  { key: "camera", label: "Camera / mic off", types: ["CameraOff", "MicrophoneOff"] },
+  { key: "voice", label: "Voice heard", types: ["VoiceDetected"] },
   { key: "connection", label: "Connection lost", types: ["ConnectionLost"] },
   { key: "tamper", label: "Paper tampered", types: ["PaperTampered"] },
 ];
@@ -50,7 +54,7 @@ export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "dan
 export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
 
 export const REVIEW_NOTE =
-  "Monitoring is best-effort. Browser events, face and phone checks and the review priority are review signals only: they never change marks and do not prove cheating.";
+  "Monitoring is best-effort. Browser events, face, phone and voice checks and the review priority are review signals only: they never change marks and do not prove cheating.";
 
 /** { TabHidden: 2, Copy: 1, ... } from a list of activity logs. */
 export function countByType(logs) {
