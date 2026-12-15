@@ -268,6 +268,12 @@ row version, unique indexes and `timestamptz`. The server's `TimeProvider` is re
 tokens are still issued on the real clock because JwtBearer checks their lifetime against it. Each test creates its
 own subject, questions and exam through the API, and the tests run one at a time because they share the clock.
 
+`frontend/e2e` tests the app from the other end. Playwright starts the API and the web app on their own ports, with a
+database that is dropped before every run, and plays the student and the examiner in two separate Chrome sessions. These
+tests cover what only a browser can show: full screen, a reload in the middle of an exam, an answer kept while the
+network is off, and events that reach the examiner's live monitor. Leaving the tab is the one signal given by hand,
+because Playwright keeps every page visible.
+
 ### 10. CSV import is all or nothing
 
 `POST /api/questions/import` and `POST /api/users/import` read the whole file first, check every row with the rules of a
@@ -472,6 +478,7 @@ Users, questions, results and the activity log take the same optional `page` and
 | `src/pages/`            | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                                                                        |
 | `src/utils/timeZone.js` | Configured time zone; UTC ↔ exam form date-time inputs, unit tested in `timeZone.test.js`                                                                   |
 | `src/utils/format.js`   | Date, time and number formatting in the configured time zone                                                                                                |
+| `e2e/`                  | Playwright tests of the whole app in Chrome (`npm run test:e2e`)                                                                                            |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.
@@ -488,4 +495,5 @@ endpoint checks the role and ownership itself.
 | Oxlint + Prettier, .NET analyzers + `dotnet format` | Enforced in CI on every pull request                                            |
 | MediaPipe Tasks Vision, pinned to `0.10.35`         | Runs in the browser: no server GPU, no extra uploads, no usage metrics          |
 | Node's built-in test runner                         | Tests the pure face check rules with no extra dependency                        |
+| Playwright with the installed Chrome                | Tests whole user journeys in a real browser; no browser download                |
 | Anthropic C# SDK, Claude Opus 5.5 by default        | Official client: typed requests, structured output, retries; model is a setting |
