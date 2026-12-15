@@ -27,7 +27,7 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 | Role         | What they can do                                                                                                                                                                                                                                                                 |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · view all questions, exams, results and activity logs                                                                                                                    |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams (optionally with webcam recording) · assign students · publish exams and results · live monitor with camera clips · results · activity logs                                                    |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty) · create and schedule exams (optionally with webcam recording) · assign students · publish exams and results · real-time live monitor with camera clips · results · activity logs                                          |
 | **Student**  | See assigned exams · start within the scheduled window · answer with autosave and navigation · server-based countdown · compulsory full screen · paper blurred while away from the exam · keeps working through internet cuts · submit with confirmation · see published results |
 
 ## 2. Demo credentials
@@ -51,7 +51,7 @@ and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to bot
 | Backend        | C#, ASP.NET Core 10 Web API (controllers), SignalR, `BackgroundService` for auto-submit       |
 | ORM / Database | Entity Framework Core 10 (code-first migrations), PostgreSQL (Npgsql)                         |
 | Authentication | JWT bearer tokens, PBKDF2 password hashing (`PasswordHasher`), role-based authorization       |
-| Frontend       | React 19, React Router, Vite, plain CSS design system                                         |
+| Frontend       | React 19, React Router, Vite, plain CSS design system, SignalR client                         |
 | API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                      |
 | Testing        | xUnit unit tests                                                                              |
 | Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI |
@@ -181,7 +181,7 @@ Taken from the running app with the seeded demo data. The files are in [`docs/sc
 
 ![Exam results](docs/screenshots/05-exam-results.png)
 
-**Live monitor (examiner).** Progress and browser-activity counts per student, refreshed every 10 seconds.
+**Live monitor (examiner).** Progress and browser-activity counts per student, updated as soon as something changes.
 
 ![Live monitor](docs/screenshots/06-live-monitor.png)
 
@@ -291,7 +291,6 @@ Development used feature branches (`feature/auth`, `feature/question-bank`, `fea
 - Question types beyond single-answer MCQ (multiple answers, numeric, descriptive with manual grading).
 - Question shuffling per student and random question pools.
 - Student groups/batches for bulk assignment; CSV import of users and questions.
-- Real-time live monitor with SignalR instead of polling.
 - Refresh tokens and password reset by email.
 - Scalability: run the auto-submit worker as a separate service (or use PostgreSQL `SKIP LOCKED` batches across
   several API instances), cache dashboards, add pagination to all list endpoints, and move activity logs to a

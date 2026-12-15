@@ -1,15 +1,38 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { api } from "../../api/client.js";
 import { Badge, EmptyState, ErrorAlert, Loading } from "../../components/ui.jsx";
+import { useLiveMonitor } from "../../hooks/useLiveMonitor.js";
 import { countLabel, formatDateTime, humanize } from "../../utils/format.js";
 import CameraClipsModal from "./CameraClipsModal.jsx";
 import { ATTEMPT_TONES, EVENT_GROUPS, groupTotal, REVIEW_NOTE, TIME_FORMAT } from "./labels.js";
 
-const REFRESH_MS = 10_000;
 // Clips are about 30 seconds long and uploaded as each one ends, so 90 seconds without a new one
 // means the video is missing (camera off, upload failing or the student offline).
 const NO_VIDEO_AFTER_MS = 90_000;
+
+const CHANNEL_BADGES = {
+  connecting: ["Connecting...", "muted", "Refreshing every 30 seconds"],
+  live: ["Live", "success", "Updates as students work"],
+  reconnecting: [
+    "Reconnecting...",
+    "warning",
+    "Refreshing every 30 seconds until the connection is back",
+  ],
+  unavailable: ["Live updates off", "muted", "Refreshing every 30 seconds"],
+};
+
+function MonitorStatus({ channel, updatedAt }) {
+  const [label, tone, detail] = CHANNEL_BADGES[channel];
+  return (
+    <p className="row muted small">
+      <output>
+        <Badge tone={tone}>{label}</Badge>
+      </output>
+      {detail}
+      {updatedAt && ` · Last updated ${TIME_FORMAT.format(updatedAt)}`}
+    </p>
+  );
+}
 
 function EventCount({ value }) {
   return value > 0 ? <Badge tone="warning">{value}</Badge> : <span className="muted">0</span>;
@@ -110,42 +133,19 @@ function MonitorTable({ rows, requireCamera, checkedAt, onWatch }) {
 }
 
 /**
- * Every assigned student's progress, event counts and webcam clips, refreshed every 10 seconds
- * while open.
+ * Every assigned student's progress, event counts and webcam clips. Re-read as soon as the live
+ * connection signals a change, and every 30 seconds as a fallback.
  */
 export default function LiveMonitorTab({ examId, requireCamera }) {
-  const [state, setState] = useState({ rows: null, error: null, updatedAt: null });
+  const { channel, ...state } = useLiveMonitor(examId);
   const [watching, setWatching] = useState(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    function load() {
-      api(`/monitoring/exams/${examId}`, { signal: controller.signal })
-        .then((rows) => setState({ rows, error: null, updatedAt: new Date() }))
-        .catch((error) => {
-          if (error.name !== "AbortError") {
-            // Keep the last rows on screen; the next refresh may succeed.
-            setState((previous) => ({ ...previous, error }));
-          }
-        });
-    }
-    load();
-    const timer = setInterval(load, REFRESH_MS);
-    return () => {
-      clearInterval(timer);
-      controller.abort();
-    };
-  }, [examId]);
 
   if (!state.rows && !state.error) {
     return <Loading />;
   }
   return (
     <>
-      <p className="muted small">
-        Refreshes every 10 seconds
-        {state.updatedAt && ` · Last updated ${TIME_FORMAT.format(state.updatedAt)}`}
-      </p>
+      <MonitorStatus channel={channel} updatedAt={state.updatedAt} />
       <ErrorAlert error={state.error} />
       <p className="alert alert-info">{REVIEW_NOTE}</p>
       {state.rows &&
