@@ -58,7 +58,7 @@ All services are registered with **dependency injection** in `Program.cs` (scope
   services** (an examiner only sees and edits their own questions and exams; a student only their own attempts).
   Objects owned by someone else return **404**, so their existence is not revealed.
 - **Validation**: data annotations on DTOs (automatic 400 with field errors) plus business validation in services.
-- **Errors**: one handler maps `ApiException` (400/401/403/404/409), concurrency conflicts and PostgreSQL unique or
+- **Errors**: one handler maps `ApiException` (400/401/403/404/409/422), concurrency conflicts and PostgreSQL unique or
   foreign-key violations (409) to ProblemDetails. Unexpected errors are logged and return a generic 500 without internals.
 - **Rate limiting**: the login endpoint allows 10 attempts per minute per IP address (429 after that).
 
@@ -73,7 +73,9 @@ The browser's clock can be wrong or changed by the student, so it is never trust
 - Every save and submit checks the deadline again on the server.
 - The React countdown uses `serverNowUtc` from the API to correct for a wrong device clock. Time since the last server
   timestamp is the larger of the monotonic clock (`performance.now()`) and the device clock, so setting the device
-  clock back mid-exam cannot add time, and a laptop sleep still counts. It is **display only**.
+  clock back mid-exam cannot add time, and a laptop sleep still counts. It is **display only**: when it reaches zero the
+  page first asks the server for its time (resuming the attempt), so a device clock set forward cannot end an attempt
+  early; with time left the countdown is corrected and carries on.
 - An examiner edit, unpublish or delete locks the exam row (`FOR UPDATE`), and a student start holds a shared lock
   (`FOR SHARE`) from its window check to its insert. An edit made at the same moment as a start therefore waits for it
   and then sees the attempt (the exam is frozen), or the start waits and reads the new window. No student can keep a
@@ -105,7 +107,7 @@ many answers are waiting on the device, and says plainly that the timer keeps ru
 server before the end time count. While answers are unsent, the browser asks before the tab is closed or refreshed. When
 the connection returns the waiting answers are sent and a "connection restored" message appears; the outage is
 recorded as a `ConnectionLost` review signal with its length. If time runs out first, the student is told how many
-offline answers could not be counted. The timer is **never paused** for an outage: a pause would let a student gain
+answers that had not reached the server could not be counted. The timer is **never paused** for an outage: a pause would let a student gain
 time by pulling the network cable, and answers that arrive after the deadline cannot be proven to have been chosen
 before it. This keeps the rule that nobody gets time past the exam end.
 
@@ -135,13 +137,17 @@ starts (so no time is lost) and consent to the recording. During the exam `useCa
 only, about 320x240 at 120 kbit/s) with `MediaRecorder` in back-to-back clips of about 30 seconds. Each clip is a
 complete playable file uploaded as soon as it ends to `POST /api/student/attempts/{id}/camera-clips`, so a lost
 connection or a closed tab costs at most one clip; clips recorded offline wait in memory (bounded) and are sent later.
-The server checks the owner, the content type, the size and per-attempt caps, and stores clips in PostgreSQL. Examiners
-watch them from the live monitor, which also flags students with no recent video. If the camera stops, the paper locks
+The server checks the owner, the content type, the size and per-attempt caps, and stores clips in PostgreSQL. Clips
+are accepted only for exams that require the camera; a full attempt gets 422 (the attempt may still be running) while
+409 means the attempt is closed. Examiners watch clips from the live monitor, which also flags students with no recent
+video by comparing the server's receive time of the last clip with the server time of the response, so neither
+device clock matters. If the camera stops, the paper locks
 until it is back and a `CameraOff` event is recorded. Clips are review evidence only and never change marks.
 
 **Watermark, tamper guard and printing.** A faint watermark with the student's name, email and attempt number covers
 the paper, so a phone photo of the screen shows whose paper it was. `useTamperGuard` watches the page with a
-`MutationObserver`: if the watermark is removed or hidden, or the paper lock is removed or hidden in DevTools while the
+`MutationObserver` plus a check every 2 seconds that also verifies the lock's blurred backdrop and the watermark text:
+if the watermark is removed or hidden, or the paper lock is removed or hidden in DevTools while the
 paper should be locked, the exam is replaced by a "Paper tampered" screen, a `PaperTampered` event is recorded and the
 student reloads the original paper. Text selection is disabled on the paper, and printing shows only a notice. None of
 this can stop a determined student with a second device; it raises the effort and leaves evidence.
