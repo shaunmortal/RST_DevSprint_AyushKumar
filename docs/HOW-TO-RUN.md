@@ -10,7 +10,7 @@
 | npm        | 10 or newer                                                             | `npm --version`    |
 | Git        | any recent version                                                      | `git --version`    |
 
-Optional: Postman (API collection), pgAdmin (database browser).
+Optional: Postman (API collection), pgAdmin (database browser), Google Chrome (end-to-end tests).
 
 To only try the app, Docker is enough and none of the tools above are needed: see
 [11. Run with Docker](#11-run-with-docker).
@@ -150,6 +150,31 @@ Each run creates a new database named `invigilo_it_<random>`, applies the migrat
 the database when the run ends. Your `invigilo` database is never used. A test clock replaces the server clock, so
 the timed scenarios (an exam open from 10:00 to 11:00) run in seconds; the auto-submit test waits for one tick of the
 5-second background service. CI runs the same tests against a `postgres:18` service container.
+
+### End-to-end tests
+
+`frontend/e2e` uses the whole app in the installed Google Chrome with Playwright: sign-in and page access, a quiz from
+the first answer to the published marks, an answer given while offline, the activity an examiner sees, and a new exam
+that reaches its student. These tests run on your computer, not in CI.
+
+The run starts its own API on port 5134 and its own web app on port 5234, so the app of steps 5 and 6 can stay open. It
+needs PostgreSQL, the packages of step 6 (`npm ci`) and a connection string in `E2E_DATABASE_CONNECTION_STRING`.
+**Every run first drops that database**, then the API creates it again with the demo data. To protect your data, the
+run refuses to start unless the database name ends with `_e2e`.
+
+```bash
+export E2E_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Database=invigilo_e2e;Username=postgres;Password=<your-postgres-password>"
+# or reuse the connection string saved in user secrets (step 4) with another database name, without printing it:
+export E2E_DATABASE_CONNECTION_STRING="$(cd backend && dotnet user-secrets list | sed -n 's/^DATABASE_CONNECTION_STRING = //p' | sed -E 's/Database=[^;]*/Database=invigilo_e2e/')"
+
+cd frontend
+npm run test:e2e                    # every test, without a visible browser window
+npm run test:e2e -- exam.spec.js    # one file
+```
+
+The tests run one at a time and are never retried. For a failed test, `npx playwright show-trace <path>` opens the
+recorded steps; the output names the file, in the git-ignored `frontend/test-results`. The database stays after a run;
+remove it with `dropdb -h localhost -U postgres invigilo_e2e`.
 
 ## 8. Postman
 
