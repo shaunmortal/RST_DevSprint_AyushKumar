@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client.js";
+import { failureStatus, openMedia } from "./mediaDevices.js";
 
 // Webcam recording for exams that require it. The camera is recorded in back-to-back clips of
 // about 30 seconds. Each clip is a complete, playable file that is uploaded as soon as it ends,
@@ -16,11 +17,6 @@ const RETRY_DELAY_MS = 5000;
 const START_TIMEOUT_MS = 15_000;
 const MAX_QUEUED_CLIPS = 20; // about 10 minutes of video; the oldest clips are dropped first
 const BITS_PER_SECOND = 120_000; // about 450 KB per clip, light enough for a weak connection
-const VIDEO_CONSTRAINTS = {
-  width: { ideal: 320 },
-  height: { ideal: 240 },
-  frameRate: { ideal: 12, max: 15 },
-};
 const MIME_TYPES = ["video/webm;codecs=vp8", "video/webm", "video/mp4"];
 
 const CAMERA_SUPPORTED =
@@ -40,39 +36,6 @@ export const CAMERA_HELP = {
     "The camera has not started yet. Allow it if the browser asks (camera icon in the address bar), then try again.",
   unsupported: "This browser cannot record video. Use a recent Chrome, Edge or Firefox.",
 };
-
-/** "blocked" (permission refused), "missing" (no camera) or "failed" (e.g. in use elsewhere). */
-function failureStatus(error) {
-  switch (error?.name) {
-    case "NotAllowedError":
-    case "SecurityError":
-      return "blocked";
-    case "NotFoundError":
-    case "OverconstrainedError":
-      return "missing";
-    default:
-      return "failed";
-  }
-}
-
-/** Opens the camera. Resolves to { stream } or { error }; never rejects. */
-async function openCamera() {
-  try {
-    return { stream: await navigator.mediaDevices.getUserMedia({ video: VIDEO_CONSTRAINTS }) };
-  } catch (error) {
-    return { error };
-  }
-}
-
-/** Shows the browser's camera prompt now (e.g. before an exam starts). Resolves to the status. */
-export async function requestCameraPermission() {
-  if (!MIME_TYPE) {
-    return "unsupported";
-  }
-  const { stream, error } = await openCamera();
-  stream?.getTracks().forEach((track) => track.stop());
-  return error ? failureStatus(error) : "on";
-}
 
 /** Uploads clips one at a time, oldest first. Network failures are retried. */
 function createClipUploader(attemptId) {
@@ -129,6 +92,7 @@ function createClipUploader(attemptId) {
  * time-stamped with `serverNow()`, not the device clock. Returns stop().
  */
 function recordClips(stream, mimeType, serverNow, onClip) {
+  const recorded = new MediaStream(stream.getVideoTracks());
   let stopped = false;
   let timer = null;
   let recorder = null;
@@ -137,7 +101,7 @@ function recordClips(stream, mimeType, serverNow, onClip) {
     let chunks = [];
     const startedAt = new Date(serverNow()).toISOString();
     const startedMs = performance.now();
-    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: BITS_PER_SECOND });
+    recorder = new MediaRecorder(recorded, { mimeType, videoBitsPerSecond: BITS_PER_SECOND });
     recorder.ondataavailable = (event) => {
       chunks = event.data.size > 0 ? [...chunks, event.data] : chunks;
     };
@@ -180,33 +144,40 @@ const UNSUPPORTED = { status: "unsupported", stream: null };
 
 /**
  * Records the webcam while `enabled` (the exam requires it and is in progress). `serverNow`
- * returns the server time in ms (useServerCountdown) and must be a stable function.
+ * returns the server time in ms (useServerCountdown) and must be a stable function. `initialStream`
+ * is the camera and microphone stream of the pre-exam check, recorded as it is when still live.
  * Returns { status, stream, start }. status: "off" | "starting" | "on" | "blocked" | "missing" |
  * "failed" | "prompt" (no answer from the browser yet) | "unsupported". `stream` feeds the
  * self-view. `start` retries after a failure; call it from a click so the browser can show its
  * permission prompt.
  */
-export function useCameraRecorder({ attemptId, enabled, serverNow }) {
+export function useCameraRecorder({ attemptId, enabled, serverNow, initialStream = null }) {
   const [camera, setCamera] = useState(STARTING);
   const sessionRef = useRef(null); // { stream, stopRecording } while recording
   const enabledRef = useRef(enabled);
   const uploaderRef = useRef(null);
 
+  // A stream this hook opened itself is turned off here; the pre-exam check's stream belongs to
+  // the page that opened it.
   const stop = useCallback(() => {
     const session = sessionRef.current;
     sessionRef.current = null;
     if (session) {
       session.stopRecording();
-      session.stream.getTracks().forEach((track) => track.stop());
+      if (session.owned) {
+        session.stream.getTracks().forEach((track) => track.stop());
+      }
     }
   }, []);
 
-  /** Handles the browser's answer to openCamera(): starts recording or reports the failure. */
+  /** Handles the browser's answer to openMedia(): starts recording or reports the failure. */
   const handleOpened = useCallback(
-    ({ stream, error }) => {
+    ({ stream, error }, owned = true) => {
       if (!enabledRef.current || sessionRef.current) {
         // Ended meanwhile, or another open already won: a late answer changes nothing.
-        stream?.getTracks().forEach((track) => track.stop());
+        if (owned) {
+          stream?.getTracks().forEach((track) => track.stop());
+        }
         return;
       }
       if (error) {
@@ -224,11 +195,12 @@ export function useCameraRecorder({ attemptId, enabled, serverNow }) {
         setCamera({ status: "failed", stream: null });
         return;
       }
-      sessionRef.current = { stream, stopRecording };
+      sessionRef.current = { stream, stopRecording, owned };
       // The camera was unplugged, turned off by the system or its permission was revoked.
       stream.getVideoTracks()[0].addEventListener("ended", () => {
         if (sessionRef.current?.stream === stream) {
           stop();
+          stream.getTracks().forEach((track) => track.stop()); // the microphone too: a restart opens both
           setCamera(OFF);
           reportCameraOff(attemptId, "The camera stopped during the exam.");
         }
@@ -245,7 +217,7 @@ export function useCameraRecorder({ attemptId, enabled, serverNow }) {
       START_TIMEOUT_MS,
     );
     // A late answer is still used: an Allow after the timeout starts recording.
-    openCamera().then((result) => {
+    openMedia().then((result) => {
       clearTimeout(timer);
       handleOpened(result);
     });
@@ -263,7 +235,12 @@ export function useCameraRecorder({ attemptId, enabled, serverNow }) {
     if (!enabled || !MIME_TYPE) {
       return undefined;
     }
-    open();
+    if (initialStream?.getVideoTracks()[0]?.readyState === "live") {
+      // Handled like a browser answer, after this render, so the late-answer checks apply.
+      Promise.resolve({ stream: initialStream }).then((result) => handleOpened(result, false));
+    } else {
+      open();
+    }
     const retryUploads = () => uploaderRef.current?.retry();
     window.addEventListener("online", retryUploads);
     return () => {
@@ -271,7 +248,7 @@ export function useCameraRecorder({ attemptId, enabled, serverNow }) {
       enabledRef.current = false; // a camera that opens after this (e.g. after unmount) is closed
       stop(); // also turns the camera light off after submitting
     };
-  }, [enabled, open, stop]);
+  }, [enabled, open, stop, handleOpened, initialStream]);
 
   if (!enabled) {
     return { ...OFF, start };

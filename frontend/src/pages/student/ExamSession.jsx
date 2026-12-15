@@ -110,8 +110,11 @@ function SubmitModal({
   );
 }
 
-/** The exam in progress: server timer, autosaved answers, navigation, monitoring and submit. */
-export function ExamSession({ attempt, onFinished }) {
+/**
+ * The exam in progress: server timer, autosaved answers, navigation, monitoring and submit.
+ * `initialStream` is the camera and microphone of the pre-exam check.
+ */
+export function ExamSession({ attempt, initialStream, onFinished }) {
   const { attemptId, questions } = attempt;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [warning, setWarning] = useState(null);
@@ -147,6 +150,7 @@ export function ExamSession({ attempt, onFinished }) {
     attemptId,
     enabled: active && attempt.requireCamera,
     serverNow,
+    initialStream,
   });
   const faceCheck = useFaceMonitor({
     attemptId,
