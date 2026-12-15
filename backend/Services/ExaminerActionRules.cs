@@ -35,11 +35,11 @@ public static class ExaminerActionRules
         type is ActivityType.ExaminerWarning or ActivityType.ExaminerEndedAttempt;
 
     /// <summary>
-    /// What a student's browser may report: any browser event, never an examiner action, which only the server
-    /// records so a student cannot forge one. Undefined numbers are refused earlier, by the validation of
-    /// <see cref="Dtos.ActivityRequest"/>.
+    /// What a student's browser may report: any browser event, never an examiner action or an AI review flag, which
+    /// only the server records so a student cannot forge one. Undefined numbers are refused earlier, by the
+    /// validation of <see cref="Dtos.ActivityRequest"/>.
     /// </summary>
-    public static bool StudentCanReport(ActivityType type) => !IsExaminerAction(type);
+    public static bool StudentCanReport(ActivityType type) => !IsExaminerAction(type) && type != ActivityType.AiFlag;
 
     /// <summary>What the student is told after the examiner ended the exam, with the reason when it is known.</summary>
     public static string EndedMessage(string? reason) =>

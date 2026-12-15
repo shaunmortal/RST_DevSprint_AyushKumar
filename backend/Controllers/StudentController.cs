@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
+using ExamSphere.Api.AiProctoring;
 using ExamSphere.Api.Dtos;
 using ExamSphere.Api.Security;
 using ExamSphere.Api.Services;
@@ -18,9 +19,13 @@ public sealed class StudentController(
     AttemptService attemptService,
     ResultService resultService,
     MonitoringService monitoringService,
-    CameraClipService cameraClipService
+    CameraClipService cameraClipService,
+    AiSnapshotService aiSnapshotService
 ) : ControllerBase
 {
+    // The queue drains at the pace of the AI service; the next snapshot comes one interval later anyway.
+    private const string QueueFullRetryAfterSeconds = "30";
+
     [HttpGet("exams")]
     public Task<List<StudentExamDto>> Exams(CancellationToken cancellationToken) =>
         attemptService.ListAsync(User.GetUserId(), cancellationToken);
@@ -87,6 +92,31 @@ public sealed class StudentController(
             cancellationToken
         );
         return StatusCode(StatusCodes.Status201Created, clip);
+    }
+
+    /// <summary>
+    /// Queues one webcam snapshot for the optional AI review: a multipart form with a JPEG file field named
+    /// "snapshot" (at most 150 KB). 202 when queued; 503 with Retry-After when the review queue is full.
+    /// 404 when AI review is off. The snapshot is never stored.
+    /// </summary>
+    [HttpPost("attempts/{attemptId:int}/ai-snapshots")]
+    [RequestSizeLimit(SnapshotRules.MaxRequestBytes)]
+    [EnableRateLimiting(RateLimitSetup.AiSnapshotsPolicy)]
+    public async Task<IActionResult> UploadAiSnapshot(
+        int attemptId,
+        IFormFile snapshot,
+        CancellationToken cancellationToken
+    )
+    {
+        if (await aiSnapshotService.QueueAsync(attemptId, User.GetUserId(), snapshot, cancellationToken))
+        {
+            return Accepted();
+        }
+        Response.Headers.RetryAfter = QueueFullRetryAfterSeconds;
+        return Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            detail: "The AI review queue is full. This snapshot was skipped; send the next one later."
+        );
     }
 
     /// <summary>The student's own results, for exams whose results are published.</summary>

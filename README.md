@@ -4,7 +4,7 @@ A full-stack online examination platform built with **ASP.NET Core 10**, **Entit
 **React**. Administrators manage users and subjects, examiners build question banks and schedule exams, and students
 take timed MCQ exams that the **server** starts, times, auto-submits and evaluates. Browser activity is recorded during
 the exam as review signals for examiners, and on camera exams in-browser AI face and phone checks flag a missing face,
-a second person or a phone in view.
+a second person or a phone in view. Optionally, the server also has Claude review a webcam snapshot every 30 seconds.
 
 Built for **RST DevSprint 2026** (RICR, Raj School of Technology, Bhopal) by **Ayush Kumar**.
 
@@ -26,11 +26,11 @@ ExamSphere solves this with a server-authoritative exam engine and role-specific
 
 ### Features by role
 
-| Role         | What they can do                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · create exams for an examiner (from that examiner's question bank) and manage every exam · view all questions, results and activity logs (CSV export)                                                                                                                              |
-| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty, CSV import) · create and schedule exams (optionally with webcam recording and per-student shuffling) · assign students · publish exams and results · real-time live monitor with camera clips, AI face/phone check counts and a sortable review priority · warn a student or end their exam · results and activity logs (CSV export) |
-| **Student**  | See assigned exams · start within the scheduled window · computer-based test (CBT) screen with autosave, question palette and mark for review · server-based countdown · compulsory full screen · AI face and phone check on camera exams · paper blurred while away from the exam · keeps working through internet cuts · exam summary before submit · see published results              |
+| Role         | What they can do                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Admin**    | Dashboard of the whole system · create/edit users, change roles, activate/deactivate · manage subjects · create exams for an examiner (from that examiner's question bank) and manage every exam · view all questions, results and activity logs (CSV export)                                                                                                                                                      |
+| **Examiner** | Own question bank (MCQ, 4 options, marks, difficulty, CSV import) · create and schedule exams (optionally with webcam recording and per-student shuffling) · assign students · publish exams and results · real-time live monitor with camera clips, AI face/phone check counts, AI review flags and a sortable review priority · warn a student or end their exam · results and activity logs (CSV export)        |
+| **Student**  | See assigned exams · start within the scheduled window · computer-based test (CBT) screen with autosave, question palette and mark for review · server-based countdown · compulsory full screen · AI face and phone check on camera exams (plus the optional AI webcam review) · paper blurred while away from the exam · keeps working through internet cuts · exam summary before submit · see published results |
 
 ## 2. Demo credentials
 
@@ -54,17 +54,17 @@ The seed also creates two subjects, 15 questions and four exams, all assigned to
 
 ## 3. Tech Stack
 
-| Layer          | Technology                                                                                    |
-| -------------- | --------------------------------------------------------------------------------------------- |
-| Backend        | C#, ASP.NET Core 10 Web API (controllers), SignalR, `BackgroundService` for auto-submit       |
-| ORM / Database | Entity Framework Core 10 (code-first migrations), PostgreSQL (Npgsql)                         |
-| Authentication | JWT bearer tokens, PBKDF2 password hashing (`PasswordHasher`), role-based authorization       |
-| Frontend       | React 19, React Router, Vite, plain CSS design system, SignalR client                         |
-| API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                      |
-| AI proctoring  | MediaPipe Tasks Vision in the browser: BlazeFace and EfficientDet-Lite0 detectors             |
-| Testing        | xUnit unit tests, API integration tests on PostgreSQL, `node --test` for the frontend rules   |
-| Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI |
-| Containers     | Multi-stage Docker images running as non-root users, Docker Compose for the local demo        |
+| Layer          | Technology                                                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Backend        | C#, ASP.NET Core 10 Web API (controllers), SignalR, `BackgroundService` for auto-submit and AI review                               |
+| ORM / Database | Entity Framework Core 10 (code-first migrations), PostgreSQL (Npgsql)                                                               |
+| Authentication | JWT bearer tokens, PBKDF2 password hashing (`PasswordHasher`), role-based authorization                                             |
+| Frontend       | React 19, React Router, Vite, plain CSS design system, SignalR client                                                               |
+| API docs       | Swagger / OpenAPI (Swashbuckle) and a Postman collection                                                                            |
+| AI proctoring  | MediaPipe Tasks Vision in the browser: BlazeFace and EfficientDet-Lite0 detectors; optional Claude review with the Anthropic C# SDK |
+| Testing        | xUnit unit tests, API integration tests on PostgreSQL, `node --test` for the frontend rules                                         |
+| Code quality   | .NET analyzers (`latest-recommended`) + `dotnet format`, Oxlint + Prettier, GitHub Actions CI                                       |
+| Containers     | Multi-stage Docker images running as non-root users, Docker Compose for the local demo                                              |
 
 ## 4. Installation
 
@@ -120,10 +120,10 @@ Open `http://localhost:5173`.
 
 ### Environment variables
 
-| File                                             | Variables                                                                 |
-| ------------------------------------------------ | ------------------------------------------------------------------------- |
-| [`backend/.env.example`](backend/.env.example)   | `DATABASE_CONNECTION_STRING`, `JWT_SECRET`, `API_PORT`, `FRONTEND_ORIGIN` |
-| [`frontend/.env.example`](frontend/.env.example) | `REACT_APP_API_URL`, `REACT_APP_ENV`, `REACT_APP_TIME_ZONE`               |
+| File                                             | Variables                                                                                                 |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| [`backend/.env.example`](backend/.env.example)   | `DATABASE_CONNECTION_STRING`, `JWT_SECRET`, `API_PORT`, `FRONTEND_ORIGIN`, `ANTHROPIC_API_KEY` (optional) |
+| [`frontend/.env.example`](frontend/.env.example) | `REACT_APP_API_URL`, `REACT_APP_ENV`, `REACT_APP_TIME_ZONE`                                               |
 
 Copies are in [`docs/backend-env-example.env`](docs/backend-env-example.env) and
 [`docs/frontend-env-example.env`](docs/frontend-env-example.env). Real `.env` files are git-ignored.
@@ -131,28 +131,28 @@ Copies are in [`docs/backend-env-example.env`](docs/backend-env-example.env) and
 ## 5. API Endpoints
 
 Complete reference with request/response examples and error handling: **[docs/API-DOCUMENTATION.md](docs/API-DOCUMENTATION.md)**.
-Postman collection (90 requests, each with tests): **[docs/postman/ExamSphere.postman_collection.json](docs/postman/ExamSphere.postman_collection.json)**.
+Postman collection (91 requests, each with tests): **[docs/postman/ExamSphere.postman_collection.json](docs/postman/ExamSphere.postman_collection.json)**.
 
 **Authentication:** `POST /api/auth/login` returns a JWT (8 hours). Send it as `Authorization: Bearer <token>`.
 Every request re-checks that the user is still active and has the same role. Login is limited to 10 attempts per minute
-per IP; answer saves, activity events and camera clips have per-student limits. All limits are configurable
-([rate limits](docs/API-DOCUMENTATION.md#rate-limits)).
+per IP; answer saves, activity events, camera clips and AI review snapshots have per-student limits. All limits are
+configurable ([rate limits](docs/API-DOCUMENTATION.md#rate-limits)).
 
-| Area       | Endpoints                                                                                                                                                                                               | Roles                        |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Auth       | `POST /api/auth/login`, `GET /api/auth/me`                                                                                                                                                              | Anonymous / any              |
-| Users      | `GET/POST /api/users`, `GET/PUT /api/users/{id}`, `PATCH /api/users/{id}/status`                                                                                                                        | Admin                        |
-| Subjects   | `GET/POST /api/subjects`, `PUT /api/subjects/{id}`, `DELETE /api/subjects/{id}` (admin)                                                                                                                 | Admin, Examiner              |
-| Questions  | `GET/POST /api/questions` (`?examinerId=` for one examiner's bank), `GET/PUT/DELETE /api/questions/{id}`, `POST /api/questions/import` (CSV), `GET /api/questions/import/template`                      | Examiner (own), Admin (view) |
-| Exams      | `GET/POST /api/exams`, `GET/PUT/DELETE /api/exams/{id}`, `PUT /api/exams/{id}/students`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/results-publish`, `GET /api/exams/assignable-students` | Examiner (own), Admin (all)  |
-| Attempts   | `GET /api/student/exams`, `POST /api/student/exams/{examId}/attempt` (start or resume), `POST /api/student/attempts/{id}/submit`                                                                        | Student                      |
-| Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                | Student                      |
-| Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`, `GET /api/results/export?examId=` (CSV)                                                                                        | Student / Examiner, Admin    |
-| Monitoring | `POST /api/student/attempts/{id}/activity`, `GET /api/monitoring/logs`, `GET /api/monitoring/logs/export` (CSV), `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard`                             | Student / Examiner, Admin    |
-| Webcam     | `POST /api/student/attempts/{id}/camera-clips`, `GET /api/monitoring/attempts/{id}/camera-clips`, `GET /api/monitoring/camera-clips/{clipId}`                                                           | Student / Examiner, Admin    |
-| Actions    | `POST /api/monitoring/attempts/{id}/warnings`, `POST /api/monitoring/attempts/{id}/end` (20 per minute per examiner)                                                                                    | Examiner (own exams), Admin  |
-| Real time  | SignalR hub `/hubs/monitor`: `WatchExam(examId)` (live monitor), `JoinAttempt(attemptId)` (student's exam page)                                                                                         | Examiner, Admin / Student    |
-| Health     | `GET /health/live` (process up), `GET /health/ready` (database reachable, `503` if not)                                                                                                                 | Anonymous                    |
+| Area       | Endpoints                                                                                                                                                                                                                                        | Roles                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| Auth       | `POST /api/auth/login`, `GET /api/auth/me`                                                                                                                                                                                                       | Anonymous / any              |
+| Users      | `GET/POST /api/users`, `GET/PUT /api/users/{id}`, `PATCH /api/users/{id}/status`                                                                                                                                                                 | Admin                        |
+| Subjects   | `GET/POST /api/subjects`, `PUT /api/subjects/{id}`, `DELETE /api/subjects/{id}` (admin)                                                                                                                                                          | Admin, Examiner              |
+| Questions  | `GET/POST /api/questions` (`?examinerId=` for one examiner's bank), `GET/PUT/DELETE /api/questions/{id}`, `POST /api/questions/import` (CSV), `GET /api/questions/import/template`                                                               | Examiner (own), Admin (view) |
+| Exams      | `GET/POST /api/exams`, `GET/PUT/DELETE /api/exams/{id}`, `PUT /api/exams/{id}/students`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/results-publish`, `GET /api/exams/assignable-students`                                          | Examiner (own), Admin (all)  |
+| Attempts   | `GET /api/student/exams`, `POST /api/student/exams/{examId}/attempt` (start or resume), `POST /api/student/attempts/{id}/submit`                                                                                                                 | Student                      |
+| Answers    | `PUT /api/student/attempts/{id}/answers`                                                                                                                                                                                                         | Student                      |
+| Results    | `GET /api/student/results` (own, published), `GET /api/results?examId=`, `GET /api/results/export?examId=` (CSV)                                                                                                                                 | Student / Examiner, Admin    |
+| Monitoring | `POST /api/student/attempts/{id}/activity`, `POST /api/student/attempts/{id}/ai-snapshots` (optional AI review), `GET /api/monitoring/logs`, `GET /api/monitoring/logs/export` (CSV), `GET /api/monitoring/exams/{examId}`, `GET /api/dashboard` | Student / Examiner, Admin    |
+| Webcam     | `POST /api/student/attempts/{id}/camera-clips`, `GET /api/monitoring/attempts/{id}/camera-clips`, `GET /api/monitoring/camera-clips/{clipId}`                                                                                                    | Student / Examiner, Admin    |
+| Actions    | `POST /api/monitoring/attempts/{id}/warnings`, `POST /api/monitoring/attempts/{id}/end` (20 per minute per examiner)                                                                                                                             | Examiner (own exams), Admin  |
+| Real time  | SignalR hub `/hubs/monitor`: `WatchExam(examId)` (live monitor), `JoinAttempt(attemptId)` (student's exam page)                                                                                                                                  | Examiner, Admin / Student    |
+| Health     | `GET /health/live` (process up), `GET /health/ready` (database reachable, `503` if not)                                                                                                                                                          | Anonymous                    |
 
 Example – start (or resume) an exam:
 
@@ -267,36 +267,37 @@ optional webcam recording. Migrations: [`backend/Migrations`](backend/Migrations
 
 Pages refer to the problem statement PDF; — marks additions beyond it.
 
-| Requirement                                                         | Problem statement     | Implementation                                                                                                                                                                     |
-| ------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Role-based access on the backend                                    | p. 3, p. 6            | `[Authorize(Roles = ...)]` on every controller + ownership checks in services (`ExamAccess.VisibleTo`, `QuestionService`, `AttemptService`)                                        |
-| Not available before start, opens by itself, cannot start after end | p. 4 rules 1–3, p. 13 | `AttemptService.StartOrResumeAsync` with `ExamSchedule.StatusAt` on the server clock                                                                                               |
-| Duration = earliest of (start + duration) and exam end              | p. 4 rule 5           | `ExamSchedule.AttemptDeadline`, stored on the attempt; unit tested in `tests/ExamSphere.Api.Tests/ExamScheduleTests.cs`                                                            |
-| Auto-finalize at the deadline, even if the browser closed           | p. 4 rule 4, p. 13    | `backend/Services/AutoSubmitService.cs` (background service, every 5 s) + finalize-on-request after the deadline                                                                   |
-| Server time is authoritative                                        | p. 4 rule 6, p. 13    | Deadlines and event times use `TimeProvider` on the server; the React countdown is corrected with `serverNowUtc`, cannot gain time from a changed device clock and is display only |
-| An edit cannot change a running attempt's window                    | —                     | Exam row lock: edits take `FOR UPDATE`, starts take `FOR SHARE` (`ExamService.EnsureNoAttemptsAsync`, `AttemptService.StartOrResumeAsync`)                                         |
-| UTC storage, display in the configured time zone                    | p. 4 rule 7           | `timestamptz` columns in UTC; `frontend/src/utils/timeZone.js` shows and reads times in `REACT_APP_TIME_ZONE` (e.g. `Asia/Kolkata`), or the browser's zone if unset                |
-| Save/update answers, state kept after refresh                       | p. 5                  | `PUT /student/attempts/{id}/answers` (upsert) + local backup and re-sync on the exam page; the start endpoint resumes the attempt                                                  |
-| Network interruption                                                | p. 5                  | `ConnectionBanner.jsx`: offline time, answers waiting on the device, leave-page warning; answers sent on reconnect; the timer never pauses                                         |
-| No duplicate submissions or results                                 | p. 5                  | Row lock (`AttemptFinalizer.LockAsync`), `xmin` concurrency token, unique indexes on attempts and results                                                                          |
-| Automatic evaluation                                                | p. 5                  | `backend/Services/Scoring.cs` (marks, percentage, pass/fail); unit tested in `ScoringTests.cs`                                                                                     |
-| Configured marking rules (default: zero marks)                      | p. 5                  | Per exam `WrongAnswerPenalty` and `UnansweredPenalty` (default 0) applied by `Scoring.Evaluate`; the total never goes below 0                                                      |
-| Per-student question and option order (extra)                       | —                     | `AttemptShuffle.cs`: random seed per attempt, Fisher-Yates with SplitMix64; same order on resume, ids unchanged so scoring is unaffected; `AttemptShuffleTests.cs`                 |
-| Mark for review (extra)                                             | —                     | `StudentAnswers.MarkedForReview`, saved on the server and shown in the question palette; a mark never changes the score (`Scoring.SelectedOptions`, `ScoringTests.cs`)             |
-| Results visibility                                                  | p. 5                  | `ResultService`: students see published results only, examiners their exams, admins all                                                                                            |
-| Browser activity monitoring                                         | p. 3, p. 5            | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                                                              |
-| Real-time live monitor (extra)                                      | —                     | `MonitorHub` + `MonitorNotifier` push only "exam changed" (throttled per attempt); the page re-reads `GET /monitoring/exams/{id}`, polling every 30 s as a fallback                |
-| Examiner warning and early end (extra)                              | —                     | `ExaminerActionService`: own exams only, attempt row lock, `AttemptFinalizer` marks saved answers; who and why go to the activity log and the student's page                       |
-| Paper lock, compulsory full screen (extra)                          | —                     | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                              |
-| Webcam recording (extra, per exam)                                  | —                     | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips → `POST /student/attempts/{id}/camera-clips`; examiners watch them in the live monitor                           |
-| AI face and phone checks (extra, camera exams)                      | —                     | `frontend/src/proctoring/` (MediaPipe in the browser) + `useFaceMonitor.js` → activity events; `IntegrityReview.cs` ranks students for review                                      |
-| Watermark, tamper guard, no printing (extra)                        | —                     | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                         |
-| CSV question import: same rules, all or nothing                     | —                     | `QuestionImportService` checks every row with `QuestionService.FindProblems`; one `SaveChanges`; tested in `QuestionImportTests.cs`                                                |
-| CSV exports that open safely in Excel                               | —                     | `backend/Services/Csv`: RFC 4180 quoting, UTF-8 BOM, `'` before cells starting with `=` `+` `-` `@`; tested in `CsvWriterTests.cs`                                                 |
-| Centralized errors and validation                                   | p. 6, p. 12           | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                                                       |
-| Passwords and secrets                                               | p. 3, p. 12           | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                                                           |
-| Security headers                                                    | —                     | `backend/Security/SecurityHeaders.cs`: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` on every response, strict CSP on `/api`                                  |
-| Request log and error tracing                                       | —                     | `RequestLoggingMiddleware`: one structured line per request (method, path, status, ms, user, trace id); the same `traceId` is in every error body                                  |
+| Requirement                                                         | Problem statement     | Implementation                                                                                                                                                                                 |
+| ------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Role-based access on the backend                                    | p. 3, p. 6            | `[Authorize(Roles = ...)]` on every controller + ownership checks in services (`ExamAccess.VisibleTo`, `QuestionService`, `AttemptService`)                                                    |
+| Not available before start, opens by itself, cannot start after end | p. 4 rules 1–3, p. 13 | `AttemptService.StartOrResumeAsync` with `ExamSchedule.StatusAt` on the server clock                                                                                                           |
+| Duration = earliest of (start + duration) and exam end              | p. 4 rule 5           | `ExamSchedule.AttemptDeadline`, stored on the attempt; unit tested in `tests/ExamSphere.Api.Tests/ExamScheduleTests.cs`                                                                        |
+| Auto-finalize at the deadline, even if the browser closed           | p. 4 rule 4, p. 13    | `backend/Services/AutoSubmitService.cs` (background service, every 5 s) + finalize-on-request after the deadline                                                                               |
+| Server time is authoritative                                        | p. 4 rule 6, p. 13    | Deadlines and event times use `TimeProvider` on the server; the React countdown is corrected with `serverNowUtc`, cannot gain time from a changed device clock and is display only             |
+| An edit cannot change a running attempt's window                    | —                     | Exam row lock: edits take `FOR UPDATE`, starts take `FOR SHARE` (`ExamService.EnsureNoAttemptsAsync`, `AttemptService.StartOrResumeAsync`)                                                     |
+| UTC storage, display in the configured time zone                    | p. 4 rule 7           | `timestamptz` columns in UTC; `frontend/src/utils/timeZone.js` shows and reads times in `REACT_APP_TIME_ZONE` (e.g. `Asia/Kolkata`), or the browser's zone if unset                            |
+| Save/update answers, state kept after refresh                       | p. 5                  | `PUT /student/attempts/{id}/answers` (upsert) + local backup and re-sync on the exam page; the start endpoint resumes the attempt                                                              |
+| Network interruption                                                | p. 5                  | `ConnectionBanner.jsx`: offline time, answers waiting on the device, leave-page warning; answers sent on reconnect; the timer never pauses                                                     |
+| No duplicate submissions or results                                 | p. 5                  | Row lock (`AttemptFinalizer.LockAsync`), `xmin` concurrency token, unique indexes on attempts and results                                                                                      |
+| Automatic evaluation                                                | p. 5                  | `backend/Services/Scoring.cs` (marks, percentage, pass/fail); unit tested in `ScoringTests.cs`                                                                                                 |
+| Configured marking rules (default: zero marks)                      | p. 5                  | Per exam `WrongAnswerPenalty` and `UnansweredPenalty` (default 0) applied by `Scoring.Evaluate`; the total never goes below 0                                                                  |
+| Per-student question and option order (extra)                       | —                     | `AttemptShuffle.cs`: random seed per attempt, Fisher-Yates with SplitMix64; same order on resume, ids unchanged so scoring is unaffected; `AttemptShuffleTests.cs`                             |
+| Mark for review (extra)                                             | —                     | `StudentAnswers.MarkedForReview`, saved on the server and shown in the question palette; a mark never changes the score (`Scoring.SelectedOptions`, `ScoringTests.cs`)                         |
+| Results visibility                                                  | p. 5                  | `ResultService`: students see published results only, examiners their exams, admins all                                                                                                        |
+| Browser activity monitoring                                         | p. 3, p. 5            | `frontend/src/hooks/useExamMonitor.js` → `MonitoringService`; logs, live monitor and dashboard counts                                                                                          |
+| Real-time live monitor (extra)                                      | —                     | `MonitorHub` + `MonitorNotifier` push only "exam changed" (throttled per attempt); the page re-reads `GET /monitoring/exams/{id}`, polling every 30 s as a fallback                            |
+| Examiner warning and early end (extra)                              | —                     | `ExaminerActionService`: own exams only, attempt row lock, `AttemptFinalizer` marks saved answers; who and why go to the activity log and the student's page                                   |
+| Paper lock, compulsory full screen (extra)                          | —                     | `frontend/src/hooks/usePaperLock.js`: the paper is blurred behind a blocking dialog while the student is in another tab or app, or out of full screen                                          |
+| Webcam recording (extra, per exam)                                  | —                     | `frontend/src/hooks/useCameraRecorder.js` records 30-second clips → `POST /student/attempts/{id}/camera-clips`; examiners watch them in the live monitor                                       |
+| AI face and phone checks (extra, camera exams)                      | —                     | `frontend/src/proctoring/` (MediaPipe in the browser) + `useFaceMonitor.js` → activity events; `IntegrityReview.cs` ranks students for review                                                  |
+| AI webcam review (extra, optional, camera exams)                    | —                     | `useAiSnapshots.js` → `POST /student/attempts/{id}/ai-snapshots` → bounded in-memory queue → `backend/AiProctoring/AiSnapshotWorker.cs` → Claude → `AiFlag` events, pushed to the live monitor |
+| Watermark, tamper guard, no printing (extra)                        | —                     | `Proctoring.jsx` watermark with name, email and attempt; `useTamperGuard.js` reloads the original paper if the page is changed in DevTools                                                     |
+| CSV question import: same rules, all or nothing                     | —                     | `QuestionImportService` checks every row with `QuestionService.FindProblems`; one `SaveChanges`; tested in `QuestionImportTests.cs`                                                            |
+| CSV exports that open safely in Excel                               | —                     | `backend/Services/Csv`: RFC 4180 quoting, UTF-8 BOM, `'` before cells starting with `=` `+` `-` `@`; tested in `CsvWriterTests.cs`                                                             |
+| Centralized errors and validation                                   | p. 6, p. 12           | DTO validation attributes + `backend/Errors/ApiExceptionHandler.cs` (ProblemDetails); matching validation in the React forms                                                                   |
+| Passwords and secrets                                               | p. 3, p. 12           | PBKDF2 hashes; secrets only in `.env` / user secrets (git-ignored); JWT secret length checked at startup                                                                                       |
+| Security headers                                                    | —                     | `backend/Security/SecurityHeaders.cs`: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` on every response, strict CSP on `/api`                                              |
+| Request log and error tracing                                       | —                     | `RequestLoggingMiddleware`: one structured line per request (method, path, status, ms, user, trace id); the same `traceId` is in every error body                                              |
 
 Architecture, design patterns and decisions: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
@@ -366,20 +367,70 @@ the student about the checks before they consent.
   with the reason, the chip says "Face check unavailable" and the exam goes on.
 
 **Review priority.** With many students in the live monitor, `backend/Services/IntegrityReview.cs` ranks each attempt
-by its events: 5 points for a phone, a second person or a tampered page; 2 for a missing face, a tab switch, a
-full-screen exit, camera off or face check off; 1 for looking away, focus loss, copy/cut/paste or right-click; 0 for a
-lost connection. **Low** starts at 1 point, **Medium** at 5 and **High** at 10, and the tooltip names the three event
-types that weighed most. Examiners can sort the live monitor by it to see whose clips to check first. It is computed
-when the monitor is read, never stored, and it **never changes marks**.
+by its events: 5 points for a phone, a second person, a tampered page or an AI review flag; 2 for a missing face, a
+tab switch, a full-screen exit, camera off or face check off; 1 for looking away, focus loss, copy/cut/paste or
+right-click; 0 for a lost connection. **Low** starts at 1 point, **Medium** at 5 and **High** at 10, and the tooltip
+names the three event types that weighed most. Examiners can sort the live monitor by it to see whose clips to check
+first. It is computed when the monitor is read, never stored, and it **never changes marks**.
 
 **Limits.** These are heuristics, not proof. Poor light, a face at the edge of the frame or an object that looks like a
 phone (a remote, a calculator) can cause a false event; a phone kept out of the camera's view is not seen; and the
 checks pause while the camera is off. Every event is a signal for a person to review, together with the camera clips.
 
+## AI webcam review (optional)
+
+On top of the in-browser checks, the server can have **Claude** review webcam snapshots of camera exams through the
+[Anthropic API](https://docs.anthropic.com). It is off until a key is configured:
+
+1. Add `ANTHROPIC_API_KEY=<your key>` to `backend/.env`, or with Docker to `.env` in the repository root (create a
+   key in the [Claude Console](https://console.anthropic.com)).
+2. Restart the API. On exams with `requireCamera`, the start dialog now tells the student about the review before they
+   consent, and a short notice next to the camera preview says that the AI review is on.
+
+How it works:
+
+- **Snapshot.** Every 30 seconds `frontend/src/hooks/useAiSnapshots.js` draws one 320 × 240 frame of the camera on a
+  canvas and posts it as a JPEG (about 15 KB) to `POST /api/student/attempts/{id}/ai-snapshots`. The API checks it
+  (the student's own attempt, in progress, a camera exam, at most 150 KB, really a JPEG, at most 4 a minute), puts it
+  on a bounded in-memory queue and answers `202 Accepted` at once.
+- **Review.** `backend/AiProctoring/AiSnapshotWorker.cs` sends queued snapshots to the Anthropic Messages API, at most 4
+  at a time. Claude answers in a fixed JSON schema: phone visible, another person, no person, looking away, notes or
+  book, headphones, another screen, image unclear, a confidence (low, medium or high) and a one-line summary. Text in
+  the picture is treated as part of the scene, never as an instruction.
+- **Flag.** A flag with medium or high confidence becomes an `AiFlag` activity event at the time the snapshot arrived,
+  e.g. `AI review (claude-opus-5-5, high confidence): phone visible - A phone is on the desk.` Examiners see it in the
+  live monitor's "Face / phone" column as soon as it is saved (the worker signals the live monitor over SignalR,
+  like any other event) and in the activity logs, and it weighs like a phone in the review priority. Clear
+  answers and low-confidence flags record nothing. Only the server records `AiFlag`; the activity endpoint refuses it.
+- **Snapshots are not stored.** Each one is sent to the Anthropic API (again only when the SDK retries a failed call)
+  and then dropped from memory. Only the text of a flag is kept.
+- **Never blocks the exam.** A full queue answers `503` with `Retry-After` and the page sends the next snapshot later;
+  a timeout, an unavailable API or a declined request skips that snapshot. If the API rejects the key, one error is
+  logged and the review stops calling the API until the API restarts.
+- **Token usage is logged.** Every call logs the model that answered and its input and output tokens at Information
+  level, as `AI review by {Model} used {InputTokens} input and {OutputTokens} output tokens`.
+
+Settings are optional and checked at startup (a bad value stops the API with a clear message). Set them like any other
+configuration, e.g. `AiProctoring__Model=claude-haiku-5-5` in `backend/.env`:
+
+| Setting                                | Default                            | Notes                                                               |
+| -------------------------------------- | ---------------------------------- | ------------------------------------------------------------------- |
+| `AiProctoring:Enabled`                 | on when `ANTHROPIC_API_KEY` is set | `false` keeps the key but turns the review off                      |
+| `AiProctoring:Model`                   | `claude-opus-5-5`                  | Or `claude-sonnet-5-5`, or `claude-haiku-5-5` (the cheapest)        |
+| `AiProctoring:SnapshotIntervalSeconds` | `30`                               | 10 to 300; the upload limit per student follows it                  |
+| `AiProctoring:MaxConcurrentRequests`   | `4`                                | Calls in flight at once, 1 to 32                                    |
+| `AiProctoring:QueueCapacity`           | `100`                              | Snapshots waiting for a call, 1 to 1000; when full, uploads get 503 |
+| `AiProctoring:RequestTimeoutSeconds`   | `30`                               | Per call, 5 to 300                                                  |
+
+Each call uses low effort, and a request declined by Anthropic's safety classifiers is answered by the server-side
+refusal fallback (`fallbacks: "default"`); the event names the model that answered. Like every other signal, an AI flag
+is a reason for a person to check the camera clips, not proof, and it **never changes marks**.
+
 ## Project structure
 
 ```text
 ├── backend/                      ASP.NET Core Web API (ExamSphere.Api)
+│   ├── AiProctoring/             Optional AI webcam review: snapshot queue, worker, Claude client
 │   ├── Controllers/              Thin HTTP layer
 │   ├── Services/                 Business rules, scoring, auto-submit
 │   ├── Dtos/                     Request/response records with validation
@@ -426,12 +477,13 @@ checked locally with the same commands:
 - Frontend: `oxlint --deny-warnings`, `prettier --check`, `node --test` (face check rules, question palette, review mark
   backup, time zone conversion), `vite build`
 
-`dotnet test` runs **212 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
+`dotnet test` runs **281 unit tests** for the pure rules (scoring and marking rules, exam window and deadlines,
 camera clip rules, review priority, activity event validation, enum names in requests, examiner warnings and early
 ends, live monitor signal throttling, answer items and per-student shuffling, CSV reading, writing and question import,
-rate limits, security headers, request logging, `.env` parsing) and **17 integration tests**
-(`tests/ExamSphere.Api.Tests/Integration`). `npm test` in `frontend/` runs **43 tests** for the face check rules, the
-question palette states, the offline backup of review marks and the time zone conversion.
+rate limits, security headers, request logging, `.env` parsing, and the AI webcam review's settings, snapshot checks,
+Claude answers, flags and worker) and **17 integration tests** (`tests/ExamSphere.Api.Tests/Integration`). `npm test`
+in `frontend/` runs **43 tests** for the face check rules, the question palette states, the offline backup of review
+marks and the time zone conversion.
 
 The integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
 clock in place of the server clock, on an exam open from 10:00 to 11:00:

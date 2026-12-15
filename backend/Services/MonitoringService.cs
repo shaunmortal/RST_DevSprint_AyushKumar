@@ -29,19 +29,8 @@ public sealed class MonitoringService(AppDbContext db, MonitorNotifier notifier,
             throw ApiException.BadRequest($"'{eventType}' is not a browser event that can be recorded.");
         }
 
-        var attempt =
-            await db
-                .ExamAttempts.AsNoTracking()
-                .Where(a => a.Id == attemptId && a.StudentId == studentId)
-                .Select(a => new { a.ExaminationId, a.Status, a.DeadlineUtc })
-                .FirstOrDefaultAsync(cancellationToken)
-            ?? throw ApiException.NotFound($"Attempt {attemptId} was not found.");
         var now = clock.GetUtcNow().UtcDateTime;
-        // After the deadline the attempt is closed even if the auto-submit tick has not run yet.
-        if (attempt.Status != AttemptStatus.InProgress || now >= attempt.DeadlineUtc)
-        {
-            throw ApiException.Conflict("Activity can only be recorded while the exam is in progress.");
-        }
+        var attempt = await db.ExamAttempts.FindInProgressAsync(attemptId, studentId, now, cancellationToken);
 
         db.ExamActivityLogs.Add(
             new ExamActivityLog

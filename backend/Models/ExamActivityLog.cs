@@ -4,7 +4,8 @@ namespace ExamSphere.Api.Models;
 
 /// <summary>
 /// One entry of an attempt's timeline: a browser event (tab switch, fullscreen exit, copy/paste...), which is a
-/// best-effort review signal that never changes marks, or an examiner's action (a warning, ending the exam early).
+/// best-effort review signal that never changes marks, a flag from the server's AI webcam review, or an examiner's
+/// action (a warning, ending the exam early).
 /// </summary>
 public class ExamActivityLog
 {

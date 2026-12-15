@@ -3073,6 +3073,58 @@
           ]
         },
         {
+          "name": "Send AI review snapshot without a JPEG file (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/student/attempts/{{attemptId}}/ai-snapshots",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "student",
+                "attempts",
+                "{{attemptId}}",
+                "ai-snapshots"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "snapshot",
+                  "value": "Stand-in for the webcam JPEG",
+                  "type": "text"
+                }
+              ]
+            },
+            "description": "The exam page sends one webcam JPEG here every aiSnapshotIntervalSeconds seconds when the server has an ANTHROPIC_API_KEY (optional AI webcam review). A text field is not a file, so this request is refused. To send a real snapshot, change the snapshot field to File and choose a JPEG of at most 150 KB: 202 Accepted while the AI review is on, 404 while it is off."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"The snapshot file is required\", () => pm.expect(pm.response.json().errors).to.have.property(\"snapshot\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Submit exam",
           "request": {
             "method": "POST",

@@ -140,6 +140,16 @@ export function FaceCheckStatus({ status }) {
   );
 }
 
+/** Says that webcam snapshots go to an AI service while the server's AI review is on. */
+export function AiReviewNotice({ seconds }) {
+  return (
+    <p className="small muted ai-review-notice">
+      AI review: a webcam snapshot is checked by an AI service every {seconds} seconds and noted for
+      your examiner. ExamSphere does not keep the snapshots.
+    </p>
+  );
+}
+
 const WATERMARK_REPEATS = 12;
 
 /**

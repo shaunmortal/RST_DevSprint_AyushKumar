@@ -1,4 +1,4 @@
-import { CameraPreview, FaceCheckStatus } from "./Proctoring.jsx";
+import { AiReviewNotice, CameraPreview, FaceCheckStatus } from "./Proctoring.jsx";
 import {
   countStates,
   paletteLabel,
@@ -78,8 +78,9 @@ function ExamHelp({ instructions }) {
 }
 
 /**
- * The candidate's camera (on camera exams, in place of a photo), the legend with counts, the
- * numbered palette, the instructions and the Submit button. `states[i]` belongs to `questions[i]`.
+ * The candidate's camera (on camera exams, in place of a photo, with the AI review notice when
+ * `aiReviewSeconds` is set), the legend with counts, the numbered palette, the instructions and the
+ * Submit button. `states[i]` belongs to `questions[i]`.
  */
 export function QuestionPalette({
   questions,
@@ -88,6 +89,7 @@ export function QuestionPalette({
   onSelect,
   cameraStream,
   faceCheck,
+  aiReviewSeconds,
   instructions,
   submitDisabled,
   onSubmit,
@@ -98,6 +100,7 @@ export function QuestionPalette({
         <div className="cbt-camera">
           <CameraPreview stream={cameraStream} />
           {faceCheck && <FaceCheckStatus status={faceCheck} />}
+          {aiReviewSeconds && <AiReviewNotice seconds={aiReviewSeconds} />}
         </div>
       )}
       <Legend counts={countStates(states)} />
