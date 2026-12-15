@@ -227,6 +227,8 @@ Response item: `{ "id": 1, "name": "BCA Semester 5", "studentIds": [3, 4] }`.
   an active student (`400` otherwise).
 - The responses list **active** students only. A member whose account was deactivated stays in the group, also when a
   `PUT` leaves them out, because the sender could not see them; they are listed again once the account is active.
+- Two `PUT` requests for one group at the same time run one after the other, and the later one decides the name and the
+  members. They are never mixed.
 
 **An exam keeps its own list of students.** Adding a group to an exam adds the students who are in the group at that
 moment: the web app ticks them and sends their ids as the exam's `studentIds`. Changing or deleting the group later does
