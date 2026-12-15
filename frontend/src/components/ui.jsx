@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 
 // Small shared building blocks used by every page.
 
@@ -70,6 +70,7 @@ export function Badge({ children, tone }) {
 /** Accessible modal built on the native <dialog> element (focus handling and Esc for free). */
 export function Modal({ open, title, onClose, children, footer }) {
   const dialogRef = useRef(null);
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -81,9 +82,9 @@ export function Modal({ open, title, onClose, children, footer }) {
   }, [open]);
 
   return (
-    <dialog ref={dialogRef} className="modal" onClose={onClose} aria-labelledby="modal-title">
+    <dialog ref={dialogRef} className="modal" onClose={onClose} aria-labelledby={titleId}>
       <div className="modal-header">
-        <h2 id="modal-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">
           ✕
         </button>

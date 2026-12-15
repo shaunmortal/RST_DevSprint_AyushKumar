@@ -1,6 +1,160 @@
-import { PageHeader } from "../components/ui.jsx";
+import { useState } from "react";
 
-// Placeholder: replaced by the real page.
+import { api } from "../api/client.js";
+import { useAuth } from "../auth/authContext.js";
+import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
+import { useApi } from "../hooks/useApi.js";
+import { formatDateTime } from "../utils/format.js";
+import { UserFormModal } from "./admin/UserFormModal.jsx";
+import { useAction, withQuery } from "./admin/helpers.js";
+
+const ROLE_FILTERS = [
+  ["", "All roles"],
+  ["Admin", "Admins"],
+  ["Examiner", "Examiners"],
+  ["Student", "Students"],
+];
+
+function UserRow({ user, isSelf, busy, onEdit, onToggleActive }) {
+  return (
+    <tr>
+      <td>
+        {user.fullName} {isSelf && <span className="muted small">(you)</span>}
+      </td>
+      <td>{user.email}</td>
+      <td>
+        <Badge>{user.role}</Badge>
+      </td>
+      <td>
+        {user.isActive ? (
+          <Badge tone="success">Active</Badge>
+        ) : (
+          <Badge tone="danger">Inactive</Badge>
+        )}
+      </td>
+      <td>{formatDateTime(user.createdAtUtc)}</td>
+      <td>
+        <button type="button" className="btn btn-sm" onClick={onEdit}>
+          Edit
+        </button>{" "}
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={onToggleActive}
+          disabled={busy || isSelf}
+          title={isSelf ? "You cannot deactivate your own account." : undefined}
+        >
+          {user.isActive ? "Deactivate" : "Activate"}
+        </button>
+      </td>
+    </tr>
+  );
+}
+
 export default function UsersPage() {
-  return <PageHeader title="Users" />;
+  const { user: currentUser } = useAuth();
+  const [role, setRole] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  // null = closed, { user: null } = new user, { user } = edit that user
+  const [dialog, setDialog] = useState(null);
+  const { data: users, error, loading, reload } = useApi(withQuery("/users", { role, search }));
+  const status = useAction();
+
+  function handleSearch(event) {
+    event.preventDefault();
+    setSearch(searchInput.trim());
+  }
+
+  function toggleActive(target) {
+    status.run(async () => {
+      await api(`/users/${target.id}/status`, {
+        method: "PATCH",
+        body: { isActive: !target.isActive },
+      });
+      reload();
+    });
+  }
+
+  function handleSaved() {
+    setDialog(null);
+    reload();
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Users"
+        subtitle="Create accounts, change roles and activate or deactivate users."
+      >
+        <button type="button" className="btn btn-primary" onClick={() => setDialog({ user: null })}>
+          New user
+        </button>
+      </PageHeader>
+
+      <form className="toolbar" onSubmit={handleSearch}>
+        <div className="field">
+          <label htmlFor="users-role">Role</label>
+          <select id="users-role" value={role} onChange={(event) => setRole(event.target.value)}>
+            {ROLE_FILTERS.map(([value, label]) => (
+              <option key={label} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="users-search">Search</label>
+          <input
+            id="users-search"
+            type="search"
+            placeholder="Name or email"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+          />
+        </div>
+        <button type="submit" className="btn">
+          Search
+        </button>
+      </form>
+
+      <ErrorAlert error={error || status.error} />
+      {loading && <Loading />}
+      {users && users.length === 0 && (
+        <EmptyState title="No users found">Try a different role or search.</EmptyState>
+      )}
+      {users && users.length > 0 && (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Email</th>
+                <th scope="col">Role</th>
+                <th scope="col">Status</th>
+                <th scope="col">Created</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((user) => (
+                <UserRow
+                  key={user.id}
+                  user={user}
+                  isSelf={user.id === currentUser.id}
+                  busy={status.busy}
+                  onEdit={() => setDialog({ user })}
+                  onToggleActive={() => toggleActive(user)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {dialog && (
+        <UserFormModal user={dialog.user} onClose={() => setDialog(null)} onSaved={handleSaved} />
+      )}
+    </>
+  );
 }
