@@ -49,14 +49,14 @@ Copy the template and fill in your own values (the file is git-ignored):
 cp backend/.env.example backend/.env
 ```
 
-| Variable                     | Required | Example / notes                                                                                    |
-| ---------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| Variable                     | Required | Example / notes                                                                                  |
+| ---------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
 | `DATABASE_CONNECTION_STRING` | Yes      | `Host=localhost;Port=5432;Database=invigilo;Username=postgres;Password=<your-postgres-password>` |
-| `JWT_SECRET`                 | Yes      | At least 32 random characters, e.g. the output of `openssl rand -base64 48`                        |
-| `API_PORT`                   | No       | Default `5080`                                                                                     |
-| `FRONTEND_ORIGIN`            | No       | Default `http://localhost:5173` (CORS)                                                             |
-| `ANTHROPIC_API_KEY`          | No       | Turns on the optional AI webcam review (see the README); leave it empty to keep it off             |
-| `RateLimits__LoginPerMinute` | No       | Default `10` logins per IP; the other limits: [Rate limits](API-DOCUMENTATION.md#rate-limits)      |
+| `JWT_SECRET`                 | Yes      | At least 32 random characters, e.g. the output of `openssl rand -base64 48`                      |
+| `API_PORT`                   | No       | Default `5080`                                                                                   |
+| `FRONTEND_ORIGIN`            | No       | Default `http://localhost:5173` (CORS)                                                           |
+| `ANTHROPIC_API_KEY`          | No       | Turns on the optional AI webcam review (see the README); leave it empty to keep it off           |
+| `RateLimits__LoginPerMinute` | No       | Default `10` logins per IP; the other limits: [Rate limits](API-DOCUMENTATION.md#rate-limits)    |
 
 Real environment variables always win over the `.env` file. Instead of a `.env` file you can also use .NET user secrets:
 
@@ -98,8 +98,8 @@ Vite reads these when `npm run dev` or `npm run build` starts, so restart it aft
 
 Open `http://localhost:5173` and log in with a demo account:
 
-| Role     | Email                      | Password       |
-| -------- | -------------------------- | -------------- |
+| Role     | Email                    | Password       |
+| -------- | ------------------------ | -------------- |
 | Admin    | `admin@invigilo.test`    | `Admin@123`    |
 | Examiner | `examiner@invigilo.test` | `Examiner@123` |
 | Student  | `student1@invigilo.test` | `Student@123`  |
@@ -191,7 +191,7 @@ default for either value: Compose stops with `required variable ... is missing a
 | ---------- | ----------------------- | ----------------------------------------------------------------------------------------- |
 | `web`      | `http://localhost:3000` | `frontend/Dockerfile`: the Vite build served by unprivileged nginx, with an SPA fallback  |
 | `api`      | `http://localhost:8080` | `backend/Dockerfile`: ASP.NET Core runtime, non-root `app` user; Swagger UI at `/swagger` |
-| `postgres` | not published           | `postgres:18-alpine`; the data lives in the `invigilo_postgres-data` volume             |
+| `postgres` | not published           | `postgres:18-alpine`; the data lives in the `invigilo_postgres-data` volume               |
 
 - `--wait` returns once everything is up: Compose starts the API after `pg_isready` succeeds and the web app after the
   API's `GET /health/ready` returns `200`. The API image's own `HEALTHCHECK` probes `/health/live`.
@@ -239,7 +239,7 @@ depends on those keys.
 | System check: the camera or microphone is in use              | Close other apps or tabs that use it (video calls, a second exam tab), then reload the page.                      |
 | Camera and microphone never start on another computer         | Browsers allow them only on `https://` or `http://localhost`: serve the app over HTTPS.                           |
 | Integration tests are reported as skipped                     | Set `TEST_DATABASE_CONNECTION_STRING` (step 7, Integration tests).                                                |
-| An `invigilo_it_...` database was left behind               | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                |
+| An `invigilo_it_...` database was left behind                 | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                |
 | A user reports an error                                       | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.      |
 | Docker: `required variable ... is missing a value`            | Create `.env` in the repository root with both secrets (section 11).                                              |
 | Docker: `dependency failed to start`                          | `docker compose logs api` shows why the API stopped, e.g. a `JWT_SECRET` shorter than 32 characters.              |
