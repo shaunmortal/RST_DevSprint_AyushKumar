@@ -4,25 +4,9 @@ import { useAuth } from "../auth/authContext.js";
 import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { formatPercent } from "../utils/format.js";
+import Stat from "./exams/Stat.jsx";
+import { EVENT_GROUPS, groupTotal } from "./exams/labels.js";
 import "./DashboardPage.css";
-
-// Each tile adds up the counts of the listed event types.
-const ACTIVITY_TILES = [
-  ["Tab switches", ["TabHidden"]],
-  ["Focus lost", ["WindowBlur"]],
-  ["Fullscreen exits", ["FullscreenExit"]],
-  ["Copy / cut / paste", ["Copy", "Cut", "Paste"]],
-  ["Right-click menu", ["ContextMenu"]],
-];
-
-function Stat({ label, value }) {
-  return (
-    <div className="stat">
-      <div className="stat-value">{value}</div>
-      <div className="stat-label">{label}</div>
-    </div>
-  );
-}
 
 function resultTotals(exams) {
   const totals = { submitted: 0, passed: 0, failed: 0 };
@@ -104,7 +88,7 @@ function DashboardContent({ dashboard, isExaminer }) {
 
   return (
     <>
-      <section className="dashboard-section" aria-labelledby="overview-heading">
+      <section className="card dashboard-section" aria-labelledby="overview-heading">
         <h2 id="overview-heading">Overview</h2>
         <div className="stats">
           {showExaminers && <Stat label="Examiners" value={dashboard.totalExaminers} />}
@@ -113,40 +97,40 @@ function DashboardContent({ dashboard, isExaminer }) {
             value={dashboard.totalStudents}
           />
           <Stat label="Exams" value={dashboard.totalExams} />
-          <Stat label="Upcoming" value={dashboard.upcomingExams} />
-          <Stat label="Active now" value={dashboard.activeExams} />
-          <Stat label="Completed" value={dashboard.completedExams} />
+          <Stat label="Upcoming" value={dashboard.upcomingExams} tone="info" />
+          <Stat label="Active now" value={dashboard.activeExams} tone="success" />
+          <Stat label="Completed" value={dashboard.completedExams} tone="muted" />
         </div>
       </section>
 
-      <section className="dashboard-section" aria-labelledby="results-heading">
+      <section className="card dashboard-section" aria-labelledby="results-heading">
         <h2 id="results-heading">Results</h2>
         <div className="stats">
           <Stat label="Submitted attempts" value={totals.submitted} />
-          <Stat label="Passed" value={totals.passed} />
-          <Stat label="Failed" value={totals.failed} />
+          <Stat label="Passed" value={totals.passed} tone="success" />
+          <Stat label="Failed" value={totals.failed} tone="danger" />
           <Stat label="Pass rate" value={formatPercent(totals.passRate)} />
         </div>
       </section>
 
-      <section className="dashboard-section" aria-labelledby="activity-heading">
+      <section className="card dashboard-section" aria-labelledby="activity-heading">
         <h2 id="activity-heading">Browser activity</h2>
         <p className="muted small">
           Best-effort review signals recorded during exams. They do not prove or prevent cheating
           and never change marks.
         </p>
         <div className="stats">
-          {ACTIVITY_TILES.map(([label, types]) => (
+          {EVENT_GROUPS.map((group) => (
             <Stat
-              key={label}
-              label={label}
-              value={types.reduce((sum, type) => sum + (dashboard.eventCounts[type] ?? 0), 0)}
+              key={group.key}
+              label={group.label}
+              value={groupTotal(dashboard.eventCounts, group)}
             />
           ))}
         </div>
       </section>
 
-      <section className="dashboard-section" aria-labelledby="exams-heading">
+      <section className="card dashboard-section" aria-labelledby="exams-heading">
         <h2 id="exams-heading">Participation and results by exam</h2>
         <ExamTable exams={dashboard.exams} canCreate={isExaminer} />
       </section>

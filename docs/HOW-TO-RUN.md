@@ -12,6 +12,9 @@
 
 Optional: Postman (API collection), pgAdmin (database browser).
 
+To only try the app, Docker is enough and none of the tools above are needed: see
+[11. Run with Docker](#11-run-with-docker).
+
 ## 2. Get the code
 
 ```bash
@@ -52,6 +55,7 @@ cp backend/.env.example backend/.env
 | `JWT_SECRET`                 | Yes      | At least 32 random characters, e.g. the output of `openssl rand -base64 48`                        |
 | `API_PORT`                   | No       | Default `5080`                                                                                     |
 | `FRONTEND_ORIGIN`            | No       | Default `http://localhost:5173` (CORS)                                                             |
+| `RateLimits__LoginPerMinute` | No       | Default `10` logins per IP; the other limits: [Rate limits](API-DOCUMENTATION.md#rate-limits)      |
 
 Real environment variables always win over the `.env` file. Instead of a `.env` file you can also use .NET user secrets:
 
@@ -70,6 +74,8 @@ dotnet run --launch-profile http
 
 - API: `http://localhost:5080/api`
 - Swagger UI: `http://localhost:5080/swagger`
+- Health: `http://localhost:5080/health/ready` returns `"status": "Healthy"` once the database is reachable
+  (`/health/live` only checks that the process runs).
 - On first start you will see the migration being applied and the demo data being created.
 
 ## 6. Configure and run the frontend
@@ -106,21 +112,41 @@ Quiz", 30 minutes) and one that **starts tomorrow** ("Mathematics Unit Test"), b
 ## 7. Quality checks (same as CI)
 
 ```bash
-# Backend: build with analyzers (0 warnings), formatting, unit tests
+# Backend: build with analyzers (0 warnings), formatting, unit and integration tests
 cd backend && dotnet build --warnaserror && dotnet format --verify-no-changes
 cd ../tests/ExamSphere.Api.Tests && dotnet test
+cd ../../benchmarks/ExamSphere.LoadTest && dotnet build --warnaserror && dotnet format --verify-no-changes
 
 # Frontend: lint, formatting, unit tests, production build
 cd ../../frontend && npm run lint && npm run format:check && npm test && npm run build
 ```
 
+### Integration tests
+
+`tests/ExamSphere.Api.Tests/Integration` runs the real API in memory against PostgreSQL and calls it over HTTP. The
+tests need a PostgreSQL server and a user that can create databases, given in `TEST_DATABASE_CONNECTION_STRING` (the
+database name in it does not matter). Without that variable they are reported as skipped and only the unit tests run.
+
+```bash
+export TEST_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>"
+# or reuse the connection string saved in user secrets (step 4), without printing it:
+export TEST_DATABASE_CONNECTION_STRING="$(cd backend && dotnet user-secrets list | sed -n 's/^DATABASE_CONNECTION_STRING = //p')"
+
+cd tests/ExamSphere.Api.Tests && dotnet test
+```
+
+Each run creates a new database named `examsphere_it_<random>`, applies the migrations, seeds the demo users and drops
+the database when the run ends. Your `examsphere` database is never used. A test clock replaces the server clock, so
+the timed scenarios (an exam open from 10:00 to 11:00) run in seconds; the auto-submit test waits for one tick of the
+5-second background service. CI runs the same tests against a `postgres:18` service container.
+
 ## 8. Postman
 
-Import `docs/postman/ExamSphere.postman_collection.json`. The collection uses the variable `baseUrl`
-(`http://localhost:5080/api`) and stores the tokens from the login requests automatically. Run the folders in order;
-they include the negative cases (no token, wrong role, invalid input, starting an exam before its start or after its
-end, submitting a finalized attempt). The after-the-end check signs in as `student2` and uses the ended exam from the
-demo data.
+Import `docs/postman/ExamSphere.postman_collection.json`. The collection uses the variables `baseUrl`
+(`http://localhost:5080/api`) and `healthUrl` (`http://localhost:5080/health`) and stores the tokens from the login
+requests automatically. Run the folders in order; they include the negative cases (no token, wrong role, invalid input,
+starting an exam before its start or after its end, submitting a finalized attempt). The after-the-end check signs in
+as `student2` and uses the ended exam from the demo data.
 
 ## 9. Reset the demo data
 
@@ -129,6 +155,53 @@ cd backend
 dotnet ef database drop -f
 dotnet run --launch-profile http     # recreates the schema and the demo data
 ```
+
+## 10. Load test (optional)
+
+`benchmarks/ExamSphere.LoadTest` runs a whole exam for many students at once and prints latency tables. It creates
+accounts and exams, so run it only against a throwaway database: the setup, the exact commands and the measured results
+are in [BENCHMARKS.md](BENCHMARKS.md).
+
+## 11. Run with Docker
+
+A **local demo setup, not a production deployment**: one command builds and starts PostgreSQL 18, the API and the web
+app. Only Docker with Compose v2 is needed (Docker Desktop, or Colima on macOS). In the repository root:
+
+```bash
+printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > .env
+docker compose up --build --wait
+```
+
+The first line writes two random secrets to `.env` in the repository root, which is git-ignored. On Windows, run it in
+Git Bash, or create the file from the last section of [`.env.example`](../.env.example). `docker-compose.yml` has no
+default for either value: Compose stops with `required variable ... is missing a value` until both are set.
+
+| Service    | Address                 | Image                                                                                     |
+| ---------- | ----------------------- | ----------------------------------------------------------------------------------------- |
+| `web`      | `http://localhost:3000` | `frontend/Dockerfile`: the Vite build served by unprivileged nginx, with an SPA fallback  |
+| `api`      | `http://localhost:8080` | `backend/Dockerfile`: ASP.NET Core runtime, non-root `app` user; Swagger UI at `/swagger` |
+| `postgres` | not published           | `postgres:18-alpine`; the data lives in the `examsphere_postgres-data` volume             |
+
+- `--wait` returns once everything is up: Compose starts the API after `pg_isready` succeeds and the web app after the
+  API's `GET /health/ready` returns `200`. The API image's own `HEALTHCHECK` probes `/health/live`.
+- The API runs with `ASPNETCORE_ENVIRONMENT=Development`, so on its first start it applies the migrations and creates
+  the demo accounts from section 6, and it serves Swagger UI. The login page lists the demo accounts.
+- Both ports are bound to `127.0.0.1`, so other computers on the network cannot reach the demo. If 8080 or 3000 is
+  taken, set `DOCKER_API_PORT` or `DOCKER_WEB_PORT` in `.env` and run `docker compose up --build --wait` again (the
+  web image has the API address built in).
+- Postman: set `baseUrl` to `http://localhost:8080/api` and `healthUrl` to `http://localhost:8080/health`.
+
+```bash
+docker compose ps                                           # status and health of the three containers
+docker compose logs -f api                                  # API log, one line per request
+docker compose exec postgres psql -U postgres examsphere    # SQL shell
+docker compose down                                         # stop and remove the containers; the data stays
+docker compose down -v                                      # also delete the database: fresh demo data next time
+```
+
+When the API container starts, ASP.NET Core logs two `DataProtection` warnings about keys that are not persisted
+outside the container. They are expected: the API signs its JWTs with `JWT_SECRET` and sets no cookies, so nothing
+depends on those keys.
 
 ## Troubleshooting
 
@@ -141,6 +214,15 @@ dotnet run --launch-profile http     # recreates the schema and the demo data
 | Address already in use on 5000                                | macOS AirPlay Receiver uses port 5000; the API uses 5080 by default. Change `API_PORT` if 5080 is also taken.     |
 | Browser shows "Cannot reach the server"                       | Start the API and check `REACT_APP_API_URL` in `frontend/.env`; restart `npm run dev` after changing it.          |
 | CORS error in the browser console                             | `FRONTEND_ORIGIN` must match the address of the React app exactly (scheme, host and port).                        |
-| `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute.                                                        |
+| `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute, or raise `RateLimits__LoginPerMinute`.                 |
 | Logged out right after a user was deactivated or changed role | Expected: tokens are re-checked against the database on every request.                                            |
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |
+| "Face check unavailable" on a camera exam                     | Allow `storage.googleapis.com`: the face and phone models could not download. The exam still works.               |
+| Integration tests are reported as skipped                     | Set `TEST_DATABASE_CONNECTION_STRING` (step 7, Integration tests).                                                |
+| An `examsphere_it_...` database was left behind               | A test run was stopped before its cleanup. Drop it, e.g. `dropdb -h localhost -U postgres <name>`.                |
+| A user reports an error                                       | Search the API log for the `traceId` from the error body: that line shows the path, status code and user id.      |
+| Docker: `required variable ... is missing a value`            | Create `.env` in the repository root with both secrets (section 11).                                              |
+| Docker: `dependency failed to start`                          | `docker compose logs api` shows why the API stopped, e.g. a `JWT_SECRET` shorter than 32 characters.              |
+| Docker: `password authentication failed` in the API log       | The volume keeps the first password: run `docker compose down -v` (deletes the data) and start again.             |
+| Docker: `port is already allocated`                           | Set `DOCKER_API_PORT` or `DOCKER_WEB_PORT` in `.env`, then run `docker compose up --build --wait`.                |
+| Docker: the web app cannot reach the API                      | Open `http://localhost:3000`, not `127.0.0.1`: the API allows only that origin (CORS).                            |

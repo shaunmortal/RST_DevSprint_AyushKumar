@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Data;
+using ExamSphere.Api.Diagnostics;
 using ExamSphere.Api.Errors;
 using ExamSphere.Api.Models;
 using ExamSphere.Api.Security;
@@ -9,6 +10,7 @@ using ExamSphere.Api.Services;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 
 EnvFile.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
 
@@ -42,8 +44,16 @@ builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 
 // Security
 builder.Services.AddExamSphereAuthentication(JwtOptions.FromConfiguration(builder.Configuration));
+builder.Services.AddExamSphereRateLimits();
 builder.Services.AddCors(options =>
-    options.AddDefaultPolicy(policy => policy.WithOrigins(frontendOrigin).AllowAnyHeader().AllowAnyMethod())
+    options.AddDefaultPolicy(policy =>
+        policy
+            .WithOrigins(frontendOrigin)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            // Lets the React app read the file name of CSV downloads.
+            .WithExposedHeaders(HeaderNames.ContentDisposition)
+    )
 );
 
 // Business services
@@ -52,6 +62,7 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<SubjectService>();
 builder.Services.AddScoped<QuestionService>();
+builder.Services.AddScoped<QuestionImportService>();
 builder.Services.AddScoped<ExamService>();
 builder.Services.AddScoped<ResultService>();
 builder.Services.AddScoped<AttemptFinalizer>();
@@ -68,10 +79,16 @@ builder
     .Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddExamSphereSwagger();
+builder.Services.AddExamSphereHealthChecks();
 
 var app = builder.Build();
 
+app.UseSecurityHeaders();
+// Outside the exception handler, so the line shows the final status code of errors too.
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseExceptionHandler();
+// Empty error responses (401, 403, unknown routes) also become ProblemDetails with a traceId.
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
@@ -91,6 +108,7 @@ app.UseAuthorization();
 // After authentication, so limits can be counted per logged-in user.
 app.UseRateLimiter();
 
+app.MapExamSphereHealthChecks();
 app.MapControllers();
 
 await app.RunAsync();

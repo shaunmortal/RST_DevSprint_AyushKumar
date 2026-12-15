@@ -1,5 +1,5 @@
-// Small fetch wrapper for the ExamSphere API: adds the JWT, parses JSON and turns
-// ASP.NET Core ProblemDetails responses into readable error messages.
+// Small fetch wrapper for the ExamSphere API: adds the JWT, parses JSON, downloads files and
+// turns ASP.NET Core ProblemDetails responses into readable error messages.
 
 const API_URL = (import.meta.env.REACT_APP_API_URL || "http://localhost:5080").replace(/\/+$/, "");
 // The JWT lives in sessionStorage: it survives a refresh but not closing the tab, and it is not
@@ -7,11 +7,12 @@ const API_URL = (import.meta.env.REACT_APP_API_URL || "http://localhost:5080").r
 const TOKEN_KEY = "examsphere.token";
 
 export class ApiError extends Error {
-  constructor(status, message, fieldErrors = null) {
+  /** `problem` is the ProblemDetails body of the response, if there was one. */
+  constructor(status, message, problem = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
-    this.fieldErrors = fieldErrors;
+    this.problem = problem;
   }
 }
 
@@ -42,17 +43,15 @@ function problemMessage(problem, status) {
 }
 
 /**
- * Calls the API. `path` starts after /api, e.g. api("/exams").
- * A Blob body (e.g. a camera clip) is sent as is; other bodies are sent as JSON.
- * With `responseType: "blob"` a successful response is returned as a Blob (e.g. a video).
- * Throws ApiError with a user-friendly message; status 0 means the server could not be reached.
+ * Sends a request with the JWT. A FormData body is sent as multipart/form-data, a Blob (e.g. a camera clip) as is
+ * with its own type, anything else as JSON. Returns the response, or throws ApiError if the request failed.
  */
-export async function api(path, { method = "GET", body, signal, responseType = "json" } = {}) {
+async function send(path, { method = "GET", body, signal, accept = "application/json" } = {}) {
   const token = getToken();
-  const isBlob = body instanceof Blob;
-  const headers = { Accept: responseType === "blob" ? "*/*" : "application/json" };
-  if (body !== undefined) {
-    headers["Content-Type"] = isBlob ? body.type : "application/json";
+  const headers = { Accept: accept };
+  const isRaw = body instanceof FormData || body instanceof Blob;
+  if (body !== undefined && !(body instanceof FormData)) {
+    headers["Content-Type"] = body instanceof Blob ? body.type : "application/json";
   }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -63,7 +62,7 @@ export async function api(path, { method = "GET", body, signal, responseType = "
     response = await fetch(`${API_URL}/api${path}`, {
       method,
       headers,
-      body: body === undefined || isBlob ? body : JSON.stringify(body),
+      body: body === undefined || isRaw ? body : JSON.stringify(body),
       signal,
     });
   } catch (error) {
@@ -73,18 +72,50 @@ export async function api(path, { method = "GET", body, signal, responseType = "
     throw new ApiError(0, "Cannot reach the server. Check your connection and try again.");
   }
 
-  if (response.status === 204) {
-    return null;
-  }
-  if (response.ok && responseType === "blob") {
-    return response.blob();
-  }
-  const data = await response.json().catch(() => null);
   if (!response.ok) {
+    const data = await response.json().catch(() => null);
     if (response.status === 401 && token) {
       handleUnauthorized();
     }
-    throw new ApiError(response.status, problemMessage(data, response.status), data?.errors);
+    throw new ApiError(response.status, problemMessage(data, response.status), data);
   }
-  return data;
+  return response;
+}
+
+/**
+ * Calls the API. `path` starts after /api, e.g. api("/exams").
+ * With `responseType: "blob"` a successful response is returned as a Blob (e.g. a video).
+ * Throws ApiError with a user-friendly message; status 0 means the server could not be reached.
+ */
+export async function api(path, { responseType = "json", ...options } = {}) {
+  const accept = responseType === "blob" ? "*/*" : "application/json";
+  const response = await send(path, { ...options, accept });
+  if (response.status === 204) {
+    return null;
+  }
+  return responseType === "blob" ? response.blob() : response.json().catch(() => null);
+}
+
+/** `attachment; filename=a.csv; filename*=UTF-8''a.csv` → "a.csv" (the encoded name wins). */
+function fileNameFrom(disposition) {
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition ?? "");
+  if (encoded) {
+    return decodeURIComponent(encoded[1]);
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(disposition ?? "");
+  return plain ? plain[1] : "download";
+}
+
+/** Downloads a file from the API and saves it under the name the server gives in Content-Disposition. */
+export async function download(path) {
+  const response = await send(path);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileNameFrom(response.headers.get("Content-Disposition"));
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // Revoked once the click has been handled, so the browser can still read the file.
+  setTimeout(() => URL.revokeObjectURL(url));
 }

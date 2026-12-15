@@ -1,0 +1,58 @@
+# Local demo: PostgreSQL, the API and the React app with one command (see "Run with Docker" in README.md).
+# Not a production deployment: the API runs in Development, so it applies the migrations, seeds the public demo
+# accounts and serves Swagger UI over plain HTTP. The ports are bound to 127.0.0.1 so only this computer can reach it.
+# The secrets come from the git-ignored .env file next to this one and have no defaults on purpose.
+name: examsphere
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: examsphere
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
+    volumes:
+      # PostgreSQL 18 images keep the data in a version folder below this path.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: the temporary server of the first start only listens on a socket while the database is created.
+      test: pg_isready -h 127.0.0.1 -U postgres -d examsphere || exit 1
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      DATABASE_CONNECTION_STRING: Host=postgres;Port=5432;Database=examsphere;Username=postgres;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (see .env.example)}
+      FRONTEND_ORIGIN: http://localhost:${DOCKER_WEB_PORT:-3000}
+    ports:
+      - 127.0.0.1:${DOCKER_API_PORT:-8080}:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # Readiness instead of the image's liveness check: the web app starts once the API can reach the database.
+      test: curl --fail --silent http://localhost:8080/health/ready || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        # The browser calls the API on its published port.
+        REACT_APP_API_URL: http://localhost:${DOCKER_API_PORT:-8080}
+        # Shows the demo accounts on the login page, matching the seeded data.
+        REACT_APP_ENV: development
+    ports:
+      - 127.0.0.1:${DOCKER_WEB_PORT:-3000}:8080
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

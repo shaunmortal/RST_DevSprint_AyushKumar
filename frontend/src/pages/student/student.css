@@ -53,6 +53,7 @@
   background: var(--color-bg);
 }
 
+/* Header of the pages shown after the exam (submitted, time over). */
 .exam-header {
   position: sticky;
   top: 0;
@@ -71,13 +72,46 @@
   flex-wrap: wrap;
 }
 
-.exam-title {
+/*
+ * The exam itself looks like a computer-based test (CBT) portal: flat, square, full width, and
+ * the same state colours students know from national entrance exams.
+ */
+.cbt-screen {
+  --cbt-review: #6f42c1; /* "Marked for Review" purple; the theme has no purple */
+  display: flex;
+  flex-direction: column;
+}
+
+.cbt-screen .btn,
+.cbt-screen .badge {
+  border-radius: 2px;
+}
+
+.cbt-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 2rem;
+  padding: 0.6rem 1.25rem;
+  background: var(--color-surface);
+  border-bottom: 2px solid var(--color-text);
+}
+
+.cbt-exam-name {
   flex: 1;
   min-width: 220px;
 }
 
-.exam-title h1 {
+.cbt-exam-name h1 {
   font-size: 1.15rem;
+}
+
+.cbt-exam-name .save-status {
+  font-size: 0.85rem;
+  color: var(--color-muted);
 }
 
 .save-status.offline,
@@ -86,36 +120,50 @@
   font-weight: 600;
 }
 
-.exam-timer {
+.cbt-candidate,
+.cbt-timer {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 0.3rem 1rem;
-  border-radius: 8px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
-.exam-timer strong {
-  font-size: 1.4rem;
+.cbt-caption {
+  font-size: 0.75rem;
+  color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cbt-timer {
+  align-items: center;
+  padding: 0.25rem 0.9rem;
+  border: 2px solid var(--color-text);
+}
+
+.cbt-timer strong {
+  font-size: 1.35rem;
   font-variant-numeric: tabular-nums;
 }
 
-.exam-timer.warning {
+.cbt-timer.warning {
+  border-color: var(--color-warning);
   background: var(--color-warning-soft);
   color: var(--color-warning);
 }
 
-.exam-timer.danger {
+.cbt-timer.danger {
+  border-color: var(--color-danger);
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
 
+.cbt-timer.warning .cbt-caption,
+.cbt-timer.danger .cbt-caption {
+  color: inherit;
+}
+
 .exam-alerts {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 1rem 1.5rem 0;
+  padding: 0.75rem 1.25rem 0;
 }
 
 .exam-alerts .alert {
@@ -132,13 +180,11 @@
 
 .exam-body {
   position: relative;
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 1.25rem 1.5rem;
+  flex: 1;
   display: grid;
-  grid-template-columns: 260px 1fr;
-  gap: 1.25rem;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
   user-select: none; /* copying is blocked anyway; this also stops selecting the text */
 }
 
@@ -183,165 +229,312 @@
   }
 }
 
-.exam-sidebar {
+/* ---------- Current question ---------- */
+
+.cbt-question {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
 }
 
-.exam-sidebar p {
+.cbt-question-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cbt-question-header h2 {
+  font-size: 1.05rem;
+}
+
+.cbt-marking {
+  display: flex;
+  gap: 1.25rem;
   margin: 0;
+  font-size: 0.9rem;
 }
 
-.nav-title {
-  margin-bottom: 0.6rem;
+.cbt-marking div {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.cbt-marking dt {
+  color: var(--color-muted);
+}
+
+.cbt-marking dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.cbt-marking .negative dd {
+  color: var(--color-danger);
+}
+
+/* A legend sits on the fieldset's top edge, so the space above the question is its own padding. */
+.cbt-question-body {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0 1.25rem 1.25rem;
+  border: none;
+}
+
+.cbt-question-text {
+  padding: 1.25rem 0 0;
+  margin-bottom: 1rem;
+  font-size: 1.05rem;
+  white-space: pre-line;
+}
+
+.cbt-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.cbt-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.cbt-option:hover {
+  background: var(--color-bg);
+}
+
+.cbt-option:has(input:checked) {
+  border-color: var(--color-border);
+  background: var(--color-primary-soft);
+}
+
+.cbt-option input[type="radio"] {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.15rem 0 0;
+  padding: 0;
+  accent-color: var(--color-primary);
+}
+
+.cbt-option-letter {
+  min-width: 1.25rem;
   font-weight: 600;
 }
 
-.q-nav {
+.cbt-question-body:disabled .cbt-option {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.cbt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+/* index.css can load after this file, so rules here that override it (.btn, .table, inputs) add a class. */
+.btn.cbt-btn-review {
+  border-color: var(--cbt-review);
+  color: var(--cbt-review);
+}
+
+.btn.cbt-btn-save {
+  border-color: var(--color-success);
+  background: var(--color-success);
+  color: #fff;
+}
+
+.btn.cbt-btn-save:hover {
+  background: #0e6b4c;
+}
+
+/* ---------- Right panel: camera, legend, palette, submit ---------- */
+
+.cbt-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.cbt-camera {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.cbt-legend {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(2.5rem, 1fr));
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.cbt-legend li {
+  display: flex;
+  align-items: center;
   gap: 0.4rem;
 }
 
-.q-nav-btn {
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 8px;
+.cbt-legend li:last-child {
+  grid-column: 1 / -1;
+}
+
+.cbt-legend .cbt-box {
+  flex-shrink: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.8rem;
+}
+
+.cbt-rule {
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.cbt-panel-title {
+  margin-bottom: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  background: var(--color-bg);
+  font-size: 0.9rem;
+}
+
+.cbt-palette {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 2.5rem);
+  gap: 0.5rem;
+}
+
+/* One square per question; the colour is its state. */
+.cbt-box {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
   border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  background: var(--color-bg);
   color: var(--color-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cbt-palette .cbt-box {
+  width: 2.5rem;
+  height: 2.5rem;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
-.q-nav-btn.answered,
-.swatch.answered {
-  background: var(--color-success-soft);
-  border-color: #a6dcc4;
-  color: var(--color-success);
+.cbt-palette .cbt-box.current {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--color-text);
 }
 
-.q-nav-btn.current,
-.swatch.current {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
-}
-
-.q-legend {
-  list-style: none;
-  padding: 0;
-  margin: 0.9rem 0 0;
-  display: flex;
-  gap: 0.9rem;
-  flex-wrap: wrap;
-}
-
-.swatch {
-  display: inline-block;
-  width: 0.8rem;
-  height: 0.8rem;
-  margin-right: 0.35rem;
-  border-radius: 3px;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  vertical-align: -1px;
-}
-
-.exam-instructions-box summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.exam-instructions-box p {
-  margin: 0.5rem 0 0;
-  white-space: pre-line;
-}
-
-.question {
-  border: none;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-
-.question legend {
-  padding: 0;
-  margin-bottom: 1rem;
-}
-
-.question-meta {
-  display: block;
-  margin-bottom: 0.35rem;
-  color: var(--color-muted);
-  font-size: 0.85rem;
-}
-
-.question-text {
-  display: block;
-  font-size: 1.1rem;
-  font-weight: 600;
-  white-space: pre-line;
-}
-
-.options {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface);
-  cursor: pointer;
-}
-
-.option:hover,
-.option:focus-within {
-  border-color: var(--color-primary);
-}
-
-.option.selected {
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-}
-
-.option-letter {
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 1.7rem;
-  height: 1.7rem;
-  border-radius: 50%;
-  background: var(--color-bg);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.option.selected .option-letter {
-  background: var(--color-primary);
+.cbt-not-answered {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
   color: #fff;
 }
 
-.question:disabled .option {
-  cursor: not-allowed;
-  opacity: 0.7;
+.cbt-answered {
+  border-color: var(--color-success);
+  background: var(--color-success);
+  color: #fff;
 }
 
-.question-actions {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 1.25rem;
-  flex-wrap: wrap;
+.cbt-marked,
+.cbt-answered-marked {
+  border-color: var(--cbt-review);
+  background: var(--cbt-review);
+  color: #fff;
+}
+
+/* The green marker: this marked question is answered, so it is evaluated. */
+.cbt-answered-marked::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 30%;
+  height: 30%;
+  border: 1px solid var(--color-surface);
+  background: var(--color-success);
+}
+
+.cbt-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.cbt-help ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.82rem;
+  color: var(--color-muted);
+}
+
+.cbt-exam-instructions {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  white-space: pre-line;
+}
+
+.cbt-submit {
+  margin-top: auto;
+  width: 100%;
+}
+
+.cbt-summary {
+  margin-bottom: 1rem;
+  border: 1px solid var(--color-border);
+}
+
+.cbt-summary caption {
+  padding-bottom: 0.4rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.table.cbt-summary th {
+  background: none;
+  color: var(--color-text);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.table.cbt-summary td {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .exam-message {
@@ -359,7 +552,7 @@
   margin: 0;
 }
 
-@media (width <= 800px) {
+@media (width <= 900px) {
   .exam-body {
     grid-template-columns: 1fr;
   }
@@ -368,6 +561,7 @@
 /* Paper lock: the whole exam is blurred behind the dialog until the student returns. */
 .modal.paper-lock::backdrop {
   background: rgb(16 24 40 / 35%);
+  -webkit-backdrop-filter: blur(14px); /* Safari before 18 */
   backdrop-filter: blur(14px);
 }
 
@@ -395,12 +589,11 @@
   color: var(--color-danger);
 }
 
-/* The student's own camera next to the timer, so it is clear what is recorded. */
+/* The student's own camera in place of a candidate photo, so it is clear what is recorded. */
 .camera-preview {
   position: relative;
-  width: 96px;
-  height: 72px;
-  border-radius: 8px;
+  width: 128px;
+  height: 96px;
   overflow: hidden;
   background: #000;
 }
@@ -417,7 +610,6 @@
   top: 4px;
   left: 4px;
   padding: 0 0.3rem;
-  border-radius: 4px;
   background: rgb(180 35 24 / 85%);
   color: #fff;
   font-size: 0.65rem;

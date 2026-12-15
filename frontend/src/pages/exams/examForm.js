@@ -10,8 +10,8 @@ const MAX_DURATION_MINUTES = 1440;
 const MAX_PENALTY = 100;
 
 /**
- * A new exam starts in about an hour, stays open for two hours, records the webcam and has no
- * negative marking.
+ * A new exam starts in about an hour, stays open for two hours, records the webcam, has no
+ * negative marking and shows every student the same order.
  */
 export function emptyExamValues(now = Date.now()) {
   const start = Math.ceil((now + HOUR_MS) / MINUTE_MS) * MINUTE_MS;
@@ -29,6 +29,8 @@ export function emptyExamValues(now = Date.now()) {
     studentIds: [],
     isPublished: false,
     requireCamera: true,
+    shuffleQuestions: false,
+    shuffleOptions: false,
   };
 }
 
@@ -50,6 +52,8 @@ export function examValuesFrom(detail, activeStudents) {
     studentIds: detail.students.map((student) => student.id).filter((id) => activeIds.has(id)),
     isPublished: detail.exam.isPublished,
     requireCamera: detail.exam.requireCamera,
+    shuffleQuestions: detail.exam.shuffleQuestions,
+    shuffleOptions: detail.exam.shuffleOptions,
   };
 }
 
@@ -130,5 +134,7 @@ export function toExamRequest(values) {
     studentIds: values.studentIds,
     isPublished: values.isPublished,
     requireCamera: values.requireCamera,
+    shuffleQuestions: values.shuffleQuestions,
+    shuffleOptions: values.shuffleOptions,
   };
 }

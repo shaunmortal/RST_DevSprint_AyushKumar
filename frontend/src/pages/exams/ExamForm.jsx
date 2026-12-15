@@ -215,6 +215,34 @@ export default function ExamForm({ exam, subjects, students }) {
             </span>
           </span>
         </label>
+        <label className="checkbox-item">
+          <input
+            type="checkbox"
+            checked={values.shuffleQuestions}
+            onChange={(event) => setField("shuffleQuestions", event.target.checked)}
+          />
+          <span>
+            Shuffle the questions for each student
+            <span className="hint">
+              {" "}
+              — every student gets their own order, which stays the same after a page refresh.
+            </span>
+          </span>
+        </label>
+        <label className="checkbox-item">
+          <input
+            type="checkbox"
+            checked={values.shuffleOptions}
+            onChange={(event) => setField("shuffleOptions", event.target.checked)}
+          />
+          <span>
+            Shuffle the options of each question
+            <span className="hint">
+              {" "}
+              — option A for one student can be option C for another; marking is not affected.
+            </span>
+          </span>
+        </label>
       </section>
 
       <section className="card form">

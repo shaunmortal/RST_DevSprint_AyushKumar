@@ -2,6 +2,8 @@ import { useSearchParams } from "react-router";
 
 import { EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
+import { DownloadButton } from "./admin/DownloadButton.jsx";
+import { withQuery } from "./admin/helpers.js";
 import ActivityLogTable from "./exams/ActivityLogTable.jsx";
 import { countByType, EVENT_GROUPS, groupTotal, REVIEW_NOTE } from "./exams/labels.js";
 import Stat from "./exams/Stat.jsx";
@@ -55,7 +57,13 @@ export default function ActivityLogsPage() {
       <PageHeader
         title="Activity logs"
         subtitle="Browser events recorded while students took exams."
-      />
+      >
+        {logs.data?.length > 0 && (
+          <DownloadButton path={withQuery("/monitoring/logs/export", { examId, studentId })}>
+            Export CSV
+          </DownloadButton>
+        )}
+      </PageHeader>
       <p className="alert alert-info">{REVIEW_NOTE}</p>
       <div className="toolbar">
         <div className="field">

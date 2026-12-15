@@ -1,6 +1,7 @@
 using ExamSphere.Api.Dtos;
 using ExamSphere.Api.Security;
 using ExamSphere.Api.Services;
+using ExamSphere.Api.Services.Csv;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -30,6 +31,25 @@ public sealed class MonitoringController(
         [FromQuery] int? attemptId,
         CancellationToken cancellationToken
     ) => monitoringService.LogsAsync(User.GetCurrentUser(), examId, studentId, attemptId, cancellationToken);
+
+    /// <summary>The entries of GET monitoring/logs (same filters, same limit) as a CSV file for spreadsheets.</summary>
+    [HttpGet("monitoring/logs/export")]
+    public async Task<FileContentResult> ExportLogs(
+        [FromQuery] int? examId,
+        [FromQuery] int? studentId,
+        [FromQuery] int? attemptId,
+        CancellationToken cancellationToken
+    )
+    {
+        var logs = await monitoringService.LogsAsync(
+            User.GetCurrentUser(),
+            examId,
+            studentId,
+            attemptId,
+            cancellationToken
+        );
+        return File(CsvExports.ActivityLogs(logs), CsvWriter.ContentType, "activity-logs.csv");
+    }
 
     [HttpGet("monitoring/exams/{examId:int}")]
     public Task<List<StudentMonitorDto>> ExamMonitor(int examId, CancellationToken cancellationToken) =>

@@ -1,3 +1,4 @@
+using ExamSphere.Api.Models;
 using ExamSphere.Api.Services;
 
 namespace ExamSphere.Api.Tests;
@@ -87,6 +88,29 @@ public class ScoringTests
         var score = Scoring.Evaluate(Questions, answers, passingMarks: 4, new MarkingRules(3, 3));
 
         Assert.Equal(new ScoreSummary(10, 0, 0m, false, 0, 2, 1), score);
+    }
+
+    [Fact]
+    public void ReviewMarks_DoNotChangeTheScore()
+    {
+        // Question 1 wrong and marked (-1), question 2 only marked (unanswered, -1), question 3 correct and marked (+5).
+        StudentAnswer[] marked =
+        [
+            new() { QuestionId = 1, SelectedOptionId = 12, MarkedForReview = true },
+            new() { QuestionId = 2, MarkedForReview = true },
+            new() { QuestionId = 3, SelectedOptionId = 31, MarkedForReview = true },
+        ];
+        var unmarked = Array.ConvertAll(
+            marked,
+            a => new StudentAnswer { QuestionId = a.QuestionId, SelectedOptionId = a.SelectedOptionId }
+        );
+        var rules = new MarkingRules(WrongAnswerPenalty: 1, UnansweredPenalty: 1);
+
+        var markedScore = Scoring.Evaluate(Questions, Scoring.SelectedOptions(marked), passingMarks: 3, rules);
+        var unmarkedScore = Scoring.Evaluate(Questions, Scoring.SelectedOptions(unmarked), passingMarks: 3, rules);
+
+        Assert.Equal(new ScoreSummary(10, 3, 30m, true, 1, 1, 1), markedScore);
+        Assert.Equal(unmarkedScore, markedScore);
     }
 
     [Fact]

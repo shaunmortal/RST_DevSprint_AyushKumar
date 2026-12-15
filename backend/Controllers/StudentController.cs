@@ -30,8 +30,12 @@ public sealed class StudentController(
     public Task<AttemptDto> StartOrResume(int examId, CancellationToken cancellationToken) =>
         attemptService.StartOrResumeAsync(examId, User.GetUserId(), cancellationToken);
 
-    /// <summary>Saves or changes answers. Send selectedOptionId = null to clear an answer.</summary>
+    /// <summary>
+    /// Saves or changes answers and review marks. Send selectedOptionId = null to clear an answer, or leave it
+    /// out to change only the mark.
+    /// </summary>
     [HttpPut("attempts/{attemptId:int}/answers")]
+    [EnableRateLimiting(RateLimitSetup.AnswerSavesPolicy)]
     public Task<SaveAnswersResponse> SaveAnswers(
         int attemptId,
         SaveAnswersRequest request,
@@ -47,6 +51,7 @@ public sealed class StudentController(
     /// Best-effort review signal only; it never changes marks.
     /// </summary>
     [HttpPost("attempts/{attemptId:int}/activity")]
+    [EnableRateLimiting(RateLimitSetup.ActivityEventsPolicy)]
     public async Task<IActionResult> RecordActivity(
         int attemptId,
         ActivityRequest request,
@@ -59,11 +64,12 @@ public sealed class StudentController(
 
     /// <summary>
     /// Uploads one webcam clip. The body is the video itself (video/webm or video/mp4, at most 3 MB).
-    /// Accepted during the attempt and up to 10 minutes after the submit, for clips that arrive late.
+    /// Only for exams that require the camera; accepted during the attempt and up to 10 minutes after the
+    /// submit, for clips that arrive late.
     /// </summary>
     [HttpPost("attempts/{attemptId:int}/camera-clips")]
     [RequestSizeLimit(CameraClipRules.MaxClipBytes)]
-    [EnableRateLimiting(AuthenticationSetup.CameraClipRateLimitPolicy)]
+    [EnableRateLimiting(RateLimitSetup.CameraClipsPolicy)]
     public async Task<ActionResult<UploadCameraClipResponse>> UploadCameraClip(
         int attemptId,
         [FromQuery, Required] DateTimeOffset? startedAt,
