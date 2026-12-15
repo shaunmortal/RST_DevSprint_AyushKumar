@@ -141,6 +141,36 @@ public sealed class PagingTests(ApiFactory api) : IntegrationTest(api)
     }
 
     [DatabaseFact]
+    public async Task ResultsAndEventsOfAnotherExaminersExam_AreNeitherShownNorCounted()
+    {
+        // Arrange: one result and at least one event in an exam of the demo examiner.
+        var student = await StudentAsync(1);
+        var exam = await CreateExamAsync([student]);
+        Clock.Set(At("10:10"));
+        var attempt = await StartAttemptAsync(student, exam.Id).ReadAsync<AttemptDto>();
+        using var submitted = await SubmitAsync(student, attempt.AttemptId);
+        await AddLogsAsync(attempt.AttemptId, count: 1);
+        var owner = await ExaminerAsync();
+        var colleague = await NewUserAsync(UserRole.Examiner);
+        var resultsUrl = "api/results?page=1";
+        var logsUrl = $"api/monitoring/logs?attemptId={attempt.AttemptId}&page=1";
+
+        // Act
+        var ownerResults = await GetListAsync<ResultDto>(owner, resultsUrl);
+        var ownerLogs = await GetListAsync<ActivityLogDto>(owner, logsUrl);
+        var colleagueResults = await GetListAsync<ResultDto>(colleague, resultsUrl);
+        var colleagueLogs = await GetListAsync<ActivityLogDto>(colleague, logsUrl);
+
+        // Assert
+        Assert.Contains(attempt.AttemptId, ownerResults.Items.Select(result => result.AttemptId));
+        Assert.True(ownerLogs.Total > 0);
+        Assert.Empty(colleagueResults.Items);
+        Assert.Equal(0, colleagueResults.Total);
+        Assert.Empty(colleagueLogs.Items);
+        Assert.Equal(0, colleagueLogs.Total);
+    }
+
+    [DatabaseFact]
     public async Task WithoutPagingParameters_TheWholeListIsReturned_AndAPageHoldsFiftyRowsByDefault()
     {
         // Arrange
