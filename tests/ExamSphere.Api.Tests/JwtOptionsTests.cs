@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 using ExamSphere.Api.Security;
 
 using Microsoft.Extensions.Configuration;
@@ -19,7 +21,9 @@ public class JwtOptionsTests
     [Fact]
     public void FromConfiguration_AcceptsARandomSecret()
     {
-        var options = JwtOptions.FromConfiguration(WithSecret("k3J9vQ2mX8pL5tR7wY1zN4bC6dF0gH2jS8aE5uI9oP3q"));
+        var secret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+
+        var options = JwtOptions.FromConfiguration(WithSecret(secret));
 
         Assert.NotNull(options.SigningKey);
     }
