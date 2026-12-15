@@ -513,8 +513,8 @@ clip and identity photo rules, review priority, activity event validation, enum 
 early ends, live monitor signal throttling, answer items and per-student shuffling, CSV reading, writing and question
 import, rate limits, security headers, request logging, `.env` parsing, and the AI webcam review's settings, snapshot
 checks, Claude answers, flags and worker) and **28 integration tests** (`tests/Invigilo.Api.Tests/Integration`).
-`npm test` in `frontend/` runs **57 tests** for the face, head pose and voice check rules, the question palette states,
-the offline backup of review marks and the time zone conversion.
+`npm test` in `frontend/` runs **61 tests** for the face, head pose and voice check rules, the question palette states,
+the offline backup of review marks and monitoring events, and the time zone conversion.
 
 The integration tests run the real API in memory against a new PostgreSQL database and call it over HTTP, with a test
 clock in place of the server clock, on an exam open from 10:00 to 11:00:
