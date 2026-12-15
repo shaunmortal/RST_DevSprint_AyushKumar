@@ -8,6 +8,7 @@ flowchart LR
         UI["Pages per role<br/>Admin · Examiner · Student"]
         Monitor["useExamMonitor<br/>visibility · focus · fullscreen · clipboard"]
         Face["useFaceMonitor<br/>AI face · phone checks (on device)"]
+        Snap["useAiSnapshots<br/>webcam snapshot every 30 s (optional)"]
         Backup["Answer backup<br/>(localStorage)"]
     end
 
@@ -16,15 +17,23 @@ flowchart LR
         Ctrl["Controllers<br/>(thin, DTOs in/out)"]
         Svc["Services<br/>business rules"]
         Auto["AutoSubmitService<br/>(BackgroundService, every 5 s)"]
+        Queue["Snapshot queue<br/>(bounded Channel, in memory)"]
+        AiWorker["AiSnapshotWorker<br/>(BackgroundService)"]
         Db["AppDbContext<br/>(EF Core)"]
         Hub["MonitorHub (SignalR)<br/>change signals · examiner messages"]
     end
 
     PG[("PostgreSQL")]
+    Claude["Anthropic API<br/>(Claude)"]
 
     UI -- "HTTPS JSON + Bearer JWT" --> MW --> Ctrl --> Svc --> Db --> PG
     Monitor -- "activity events" --> MW
     Face -- "face / phone events" --> MW
+    Snap -- "JPEG snapshot" --> MW
+    Svc -- "queue" --> Queue --> AiWorker
+    AiWorker -- "Messages API" --> Claude
+    AiWorker -- "AiFlag events" --> Db
+    AiWorker -- "after save" --> Hub
     Backup -. "re-sync after refresh / offline" .-> MW
     Auto --> Db
     Svc -- "after commit" --> Hub
@@ -37,19 +46,20 @@ flowchart LR
 
 ## Backend layers
 
-| Layer         | Folder                       | Responsibility                                                                                     |
-| ------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
-| Controllers   | `backend/Controllers`        | Routing, `[Authorize(Roles = ...)]`, model validation, HTTP status codes. No business logic.       |
-| DTOs          | `backend/Dtos`               | Request/response records with validation attributes. Entities are never returned directly.         |
-| Services      | `backend/Services`           | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.          |
-| Data access   | `backend/Data`               | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                   |
-| Models        | `backend/Models`             | EF Core entities and enums.                                                                        |
-| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, configurable rate limits.        |
-| Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails. |
-| Hubs          | `backend/Hubs`               | SignalR hub of the live monitor: who may listen to which exam or attempt.                          |
-| Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                  |
-| Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform, one structured log line per request.      |
-| Tests         | `tests/ExamSphere.Api.Tests` | Unit tests for the pure rules, and integration tests that run the API against PostgreSQL.          |
+| Layer         | Folder                       | Responsibility                                                                                                                    |
+| ------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Controllers   | `backend/Controllers`        | Routing, `[Authorize(Roles = ...)]`, model validation, HTTP status codes. No business logic.                                      |
+| DTOs          | `backend/Dtos`               | Request/response records with validation attributes. Entities are never returned directly.                                        |
+| Services      | `backend/Services`           | Business rules: ownership, scheduling, attempts, scoring, results, monitoring, dashboard.                                         |
+| Data access   | `backend/Data`               | `AppDbContext` (EF Core model, indexes, constraints) and `DbSeeder` (demo data).                                                  |
+| Models        | `backend/Models`             | EF Core entities and enums.                                                                                                       |
+| AI proctoring | `backend/AiProctoring`       | Optional AI webcam review: settings, upload rules, snapshot queue, worker and Claude client.                                      |
+| Security      | `backend/Security`           | JWT options and validation, role constants, current-user helpers, configurable rate limits.                                       |
+| Errors        | `backend/Errors`             | `ApiException` and the central `IExceptionHandler` that turns errors into RFC 7807 ProblemDetails.                                |
+| Hubs          | `backend/Hubs`               | SignalR hub of the live monitor: who may listen to which exam or attempt.                                                         |
+| Configuration | `backend/Configuration`      | `.env` loading and Swagger setup.                                                                                                 |
+| Diagnostics   | `backend/Diagnostics`        | Health checks for a load balancer or container platform, one structured log line per request.                                     |
+| Tests         | `tests/ExamSphere.Api.Tests` | Unit tests for the pure rules, the AI review worker and Claude client, and integration tests that run the API against PostgreSQL. |
 
 All services are registered with **dependency injection** in `Program.cs` (scoped per request). Every database call is
 **asynchronous** and receives the request's `CancellationToken`.
@@ -80,9 +90,10 @@ limiter runs after authentication so it can count requests per logged-in user.
   `UseStatusCodePages` turns empty error responses (401, 403, unknown routes) into ProblemDetails as well, so every
   error carries a `traceId`.
 - **Rate limiting**: per-minute limits from `RateLimitOptions` (the `RateLimits` configuration section, validated at
-  startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per student,
-  and the examiner's warnings and early ends (20) per examiner or admin. The defaults are far above what the exam page
-  and the live monitor send. A refused request gets 429 ProblemDetails with `Retry-After`.
+  startup): login per IP address (default 10), answer saves (120), activity events (60) and camera clips (12) per
+  student, and the examiner's warnings and early ends (20) per examiner or admin. The defaults are far above what the
+  exam page and the live monitor send. AI review snapshots are limited per student to twice the snapshot rate, derived
+  from `AiProctoring:SnapshotIntervalSeconds` (4 a minute at the default 30 seconds). A refused request gets 429 ProblemDetails with `Retry-After`.
 
 ## Key design decisions
 
@@ -218,12 +229,12 @@ events, and are sent when the connection returns.
   the reason is recorded, the student sees "Face check unavailable" and the exam continues. A blocked download must
   never cost a student their exam.
 - **Review priority on the server.** `IntegrityReview` is a pure static class that weighs an attempt's event counts
-  (5 points: phone, second person, tampered page; 2: missing face, tab switch, full-screen exit, camera off, face check
-  off, voice, microphone off; 1: looking away, focus loss, copy/cut/paste, right-click; 0: lost connection and the examiner's own warnings
-  and early ends, which are not signals from the student) into `None`, `Low` (from 1),
+  (5 points: phone, second person, tampered page, AI review flag; 2: missing face, tab switch, full-screen exit, camera
+  off, face check off, voice, microphone off; 1: looking away, focus loss, copy/cut/paste, right-click; 0: lost connection
+  and the examiner's own warnings and early ends, which are not signals from the student) into `None`, `Low` (from 1),
   `Medium` (from 5) or `High` (from 10), with the three event types that weighed most. The live monitor computes it on
-  every read and never stores it, so the weights can change without a migration. Like every other signal, it never
-  changes marks.
+  every read and never stores it, so the weights can change without a migration. Like every other signal, it never changes
+  marks.
 
 ### 8. Editing rules that protect results
 
@@ -252,9 +263,9 @@ uploaded again.
 ### 11. Live monitor: the hub signals, the REST API answers
 
 The live monitor updates as soon as something changes, over SignalR (`/hubs/monitor`). The hub carries **signals, not
-data**: after an attempt starts, answers are saved, an event or camera clip arrives, or an attempt is submitted,
-auto-submitted, warned or ended, `MonitorNotifier` sends `MonitorChanged(examId)` to the examiners watching that exam,
-and the page re-reads `GET /api/monitoring/exams/{examId}`.
+data**: after an attempt starts, answers are saved, an event (an AI review flag included) or camera clip arrives, or an
+attempt is submitted, auto-submitted, warned or ended, `MonitorNotifier` sends `MonitorChanged(examId)` to the
+examiners watching that exam, and the page re-reads `GET /api/monitoring/exams/{examId}`.
 
 - **One source of truth.** Rows are built by one query with one set of ownership rules; the hub never repeats them,
   and nothing about students travels over it.
@@ -275,18 +286,53 @@ and the page re-reads `GET /api/monitoring/exams/{examId}`.
 - **Limit.** SignalR groups live in one API process. With several instances behind a load balancer, add a backplane
   (Redis or Azure SignalR Service); polling still works without one.
 
-### 12. Pre-exam check, identity photos and voice detection
+### 12. AI webcam review runs in a background queue
+
+When `ANTHROPIC_API_KEY` is set, exams with `RequireCamera` also get an optional server-side review: the exam page
+(`useAiSnapshots`) posts one 320 × 240 JPEG every 30 seconds to `POST /student/attempts/{id}/ai-snapshots`, and Claude
+looks at it for a phone, another person, notes, another screen and similar.
+
+- **Asynchronous on purpose.** A Claude call takes seconds. Holding the upload request open for it would keep a
+  connection per student busy and let a slow AI service slow down the exam page. Instead, `AiSnapshotService` only
+  checks the upload (own attempt, in progress, camera exam, size limit, JPEG signature, per-user rate limit), writes it
+  to a bounded `System.Threading.Channels` queue with `TryWrite` and answers `202 Accepted`.
+- **Bounded load.** `AiSnapshotWorker` (a `BackgroundService`) reads the queue with `Parallel.ForEachAsync`, at most
+  `MaxConcurrentRequests` calls at a time, whatever the number of students. When the queue is full (`QueueCapacity`),
+  the upload gets `503` with `Retry-After` and the snapshot is skipped: a stale snapshot has no value later, and memory
+  stays bounded (at most 150 KB per queued snapshot).
+- **One call, one verdict.** `ClaudeSnapshotClassifier` sends the image with the official Anthropic C# SDK: a fixed
+  system prompt that treats any text in the picture as part of the scene, low effort, and a structured output JSON
+  schema (`SnapshotVerdict.Schema`, `additionalProperties: false`), so the answer always parses into a record. A
+  declined request is answered by the server-side refusal fallback (`fallbacks: "default"`); the verdict keeps the name
+  of the model that actually answered. Token usage is logged for every call.
+- **Pure rules decide what to record.** `AiFlagRules` (unit tested) records a flag only with medium or high confidence
+  and builds the `AiFlag` details, cut to the 500-character column. The event time is when the snapshot arrived, not
+  when the review finished, so it lines up with the camera clips. Each job opens its own DI scope and `AppDbContext`.
+- **Failures cost one snapshot, never the exam.** A timeout (`RequestTimeoutSeconds`), a rate limit, a server error, a
+  lost connection, a refusal or an unreadable answer skips that snapshot and is logged with the attempt id only, never
+  the image or the key. The SDK already retries rate limits and server errors twice, so there is no retry loop. If the
+  API rejects the key (401/403), one error is logged and the classifier stops calling the API until the next restart;
+  the queue keeps draining without calls. On shutdown the worker stops and the queued snapshots are dropped.
+- **Shows up live.** After saving an `AiFlag`, the worker signals the live monitor through `MonitorNotifier` with the
+  same per-attempt throttle as the activity endpoint ([section 11](#11-live-monitor-the-hub-signals-the-rest-api-answers)),
+  so the flag appears at once even though it was recorded outside any HTTP request.
+- **Server-only evidence.** `AiFlag` events can only come from the worker: the activity endpoint refuses them, so a
+  browser cannot forge or imitate an AI verdict. Snapshots are never written to disk or the database.
+
+### 13. Pre-exam check, identity photos and voice detection
 
 Camera exams open with a system check, like a computer-based test centre, before the paper is shown.
 
-- **On the device.** The camera and microphone start when the pre-exam screen opens; the browser's permission prompt
-  is the only prompt. The face count and the head pose for the identity photos come from the same BlazeFace detector
-  as the face checks, and the voice check measures the speech band (about 300-3400 Hz) with a Web Audio
-  `AnalyserNode`. No video or audio is sent anywhere for analysis: the server receives only activity events, the
-  camera clips and the three identity photos. The pose and voice episode rules are pure modules
-  (`proctoring/poseRules.js`, `proctoring/voiceRules.js`) tested with `node --test`, like `faceRules.js`.
+- **On the device.** The camera and microphone start when the pre-exam screen opens; the browser's permission prompt is
+  the only prompt. The face count and the head pose for the identity photos come from the same BlazeFace detector as the
+  face checks, and the voice check measures the speech band (about 300-3400 Hz) with a Web Audio `AnalyserNode`. These
+  checks send no video or audio anywhere for analysis: the server receives activity events, the camera clips and the
+  three identity photos, plus the snapshots of the optional AI webcam review (section 12) when it is on. The pose and
+  voice episode rules are pure modules (`proctoring/poseRules.js`, `proctoring/voiceRules.js`) tested with
+  `node --test`, like `faceRules.js`.
 - **One stream from the check to the paper.** The stream opened by the check is handed to the exam session, so the
-  camera is never switched off between the check and the paper and the student is not asked for permission twice.
+  camera is never switched off between the check and the paper and the student is not asked for permission twice. The
+  camera clips, the face and voice checks and, when it is on, the AI webcam review all use this one stream.
 - **Why identity photos are stored.** Clips show who sat the exam; the three photos (centre, left, right), taken before
   the paper opens, show who started it, so the examiner can compare them. The server does not trust the browser for
   them: it checks the owner, that the exam records the camera, that the attempt is in progress, the JPEG signature
@@ -301,22 +347,24 @@ Camera exams open with a system check, like a computer-based test centre, before
 
 ## Design patterns used
 
-| Pattern                          | Where                                                                                                     |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Layered architecture             | Controllers → Services → `AppDbContext`                                                                   |
-| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                                            |
-| DTO pattern                      | `backend/Dtos` (records), mapping in services                                                             |
-| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes                  |
-| Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`)                                               |
-| Publish/subscribe                | SignalR groups per exam and per attempt (`MonitorHub`, `MonitorNotifier`)                                 |
-| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                                           |
-| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                                              |
-| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `ExaminerActionRules`, `faceRules.js` (no I/O, unit tested) |
-| Throttle (first and last change) | `SignalThrottle.Next`, unit tested with an injected clock                                                 |
-| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks                    |
-| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                                    |
-| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                                        |
-| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`, `useLiveMonitor`                  |
+| Pattern                          | Where                                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Layered architecture             | Controllers → Services → `AppDbContext`                                                                                  |
+| Dependency injection             | All services, `TimeProvider`, `IPasswordHasher<User>`, options                                                           |
+| DTO pattern                      | `backend/Dtos` (records), mapping in services                                                                            |
+| Unit of work                     | `AppDbContext.SaveChangesAsync` per operation, explicit transactions for attempt changes                                 |
+| Background worker                | `AutoSubmitService` (`BackgroundService` + `PeriodicTimer`), `AiSnapshotWorker` (queue reader)                           |
+| Producer/consumer queue          | Bounded `Channel<SnapshotJob>`: the upload writes, `AiSnapshotWorker` reads                                              |
+| Interface at a service boundary  | `ISnapshotClassifier`: Claude in production, a stub in the worker tests                                                  |
+| Publish/subscribe                | SignalR groups per exam and per attempt (`MonitorHub`, `MonitorNotifier`)                                                |
+| Pessimistic + optimistic locking | `SELECT ... FOR UPDATE` plus the `xmin` row version on attempts                                                          |
+| Centralized error handling       | `ApiExceptionHandler` (`IExceptionHandler`) → ProblemDetails                                                             |
+| Pure functions for rules         | `Scoring`, `ExamSchedule`, `IntegrityReview`, `ExaminerActionRules`, `AiFlagRules`, `faceRules.js` (no I/O, unit tested) |
+| Throttle (first and last change) | `SignalThrottle.Next`, unit tested with an injected clock                                                                |
+| State machine                    | Face check episodes in `faceRules.js`: start after some time, end after 3 clean checks                                   |
+| Lazy loading                     | MediaPipe loaded with `import()`, only on camera exams                                                                   |
+| Injected clock                   | `TimeProvider`; the integration tests swap in a clock they can set                                                       |
+| React context + hooks            | `AuthProvider`/`useAuth`, `useApi`, `useExamMonitor`, `useFaceMonitor`, `useAiSnapshots`, `useLiveMonitor`               |
 
 ## Security measures
 
@@ -332,6 +380,8 @@ Camera exams open with a system check, like a computer-based test centre, before
 - No secrets in the repository: `.env` files are git-ignored; only `.env.example` templates are committed.
 - EF Core parameterizes every query (the one raw SQL lock uses `FromSql` with an interpolated parameter, not string concatenation).
 - CORS allows only the configured frontend origin.
+- The optional `ANTHROPIC_API_KEY` is read from the environment like the other secrets and never logged. Webcam
+  snapshots for the AI review are never stored, and text inside a snapshot is never treated as an instruction.
 - A token in the URL is accepted on the SignalR hub path only; every other endpoint needs the `Authorization` header.
 - Students cannot post the examiner's event types (or undefined ones) as activity; those are written by the server.
 - Uploads are limited to 1 MB (`[RequestSizeLimit]`), must be `.csv` files with valid UTF-8 and at most 500 questions.
@@ -366,29 +416,30 @@ Camera exams open with a system check, like a computer-based test centre, before
 
 ## Frontend structure
 
-| Folder / file           | Purpose                                                                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `src/api/client.js`     | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message           |
-| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                              |
-| `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                          |
-| `src/hooks/`            | `useApi` data loading, exam hooks (monitoring, face checks, answers, review marks, countdown), live monitor hub            |
-| `src/proctoring/`       | Face, phone and voice checks: the MediaPipe loader, pure rules (`faceRules.js`, `poseRules.js`, `voiceRules.js`) and tests |
-| `src/pages/`            | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                                       |
-| `src/utils/timeZone.js` | Configured time zone; UTC ↔ exam form date-time inputs, unit tested in `timeZone.test.js`                                  |
-| `src/utils/format.js`   | Date, time and number formatting in the configured time zone                                                               |
+| Folder / file           | Purpose                                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `src/api/client.js`     | `fetch` wrapper: JWT header, JSON, file uploads and downloads, ProblemDetails → readable errors, offline message              |
+| `src/auth/`             | `AuthProvider` (session restore via `/auth/me`) and `useAuth`                                                                 |
+| `src/components/`       | Layout with role-based navigation, route guard, shared UI (badges, modal, alerts)                                             |
+| `src/hooks/`            | `useApi` data loading, exam hooks (monitoring, face checks, AI snapshots, answers, review marks, countdown), live monitor hub |
+| `src/proctoring/`       | Face, phone and voice checks: the MediaPipe loader, pure rules (`faceRules.js`, `poseRules.js`, `voiceRules.js`) and tests    |
+| `src/pages/`            | One page per screen; sub-components in `pages/admin`, `pages/exams`, `pages/student`                                          |
+| `src/utils/timeZone.js` | Configured time zone; UTC ↔ exam form date-time inputs, unit tested in `timeZone.test.js`                                     |
+| `src/utils/format.js`   | Date, time and number formatting in the configured time zone                                                                  |
 
 The route guard only improves the user experience; hiding a page is never relied on for security because every API
 endpoint checks the role and ownership itself.
 
 ## Technical choices
 
-| Choice                                              | Reason                                                                     |
-| --------------------------------------------------- | -------------------------------------------------------------------------- |
-| .NET 10 + ASP.NET Core Web API                      | Required stack; long-term-support release                                  |
-| PostgreSQL + Npgsql EF Core                         | Required database family; `timestamptz`, row locks and `xmin` row versions |
-| JWT bearer                                          | Stateless API authentication, as required                                  |
-| React + Vite                                        | Fast development build; `REACT_APP_*` variables kept via Vite `envPrefix`  |
-| Plain CSS design system                             | No UI framework needed; small bundle                                       |
-| Oxlint + Prettier, .NET analyzers + `dotnet format` | Enforced in CI on every pull request                                       |
-| MediaPipe Tasks Vision, pinned to `0.10.35`         | Runs in the browser: no server GPU, no extra uploads, no usage metrics     |
-| Node's built-in test runner                         | Tests the pure face check rules with no extra dependency                   |
+| Choice                                              | Reason                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------- |
+| .NET 10 + ASP.NET Core Web API                      | Required stack; long-term-support release                                       |
+| PostgreSQL + Npgsql EF Core                         | Required database family; `timestamptz`, row locks and `xmin` row versions      |
+| JWT bearer                                          | Stateless API authentication, as required                                       |
+| React + Vite                                        | Fast development build; `REACT_APP_*` variables kept via Vite `envPrefix`       |
+| Plain CSS design system                             | No UI framework needed; small bundle                                            |
+| Oxlint + Prettier, .NET analyzers + `dotnet format` | Enforced in CI on every pull request                                            |
+| MediaPipe Tasks Vision, pinned to `0.10.35`         | Runs in the browser: no server GPU, no extra uploads, no usage metrics          |
+| Node's built-in test runner                         | Tests the pure face check rules with no extra dependency                        |
+| Anthropic C# SDK, Claude Opus 5.5 by default        | Official client: typed requests, structured output, retries; model is a setting |

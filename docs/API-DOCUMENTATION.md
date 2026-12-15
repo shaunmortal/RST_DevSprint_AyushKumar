@@ -72,18 +72,19 @@ Validation error (400) lists the invalid fields:
 }
 ```
 
-| Status | When                                                                                                             |
-| ------ | ---------------------------------------------------------------------------------------------------------------- |
-| 400    | Invalid input (validation attributes or business validation such as "end must be after start")                   |
-| 401    | Not authenticated / wrong email or password                                                                      |
-| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                                   |
-| 404    | Resource not found or not visible to the caller                                                                  |
-| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner                      |
-| 413    | Camera clip larger than 3 MB, identity photo larger than 150 KB                                                  |
-| 415    | Camera clip that is not `video/webm` or `video/mp4`, identity photo that is not a JPEG                           |
-| 422    | Camera clip refused because the attempt reached its recording limit                                              |
-| 429    | A rate limit was reached (login, answer saves, activity events, camera clips, identity photos, examiner actions) |
-| 500    | Unexpected error (logged on the server; no internal details are returned)                                        |
+| Status | When                                                                                                                                  |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Invalid input (validation attributes or business validation such as "end must be after start")                                        |
+| 401    | Not authenticated / wrong email or password                                                                                           |
+| 403    | Wrong role, deactivated account at login, or exam outside its scheduled window                                                        |
+| 404    | Resource not found or not visible to the caller                                                                                       |
+| 409    | Conflict with current state: duplicate, already submitted, time over, ended by the examiner                                           |
+| 413    | Camera clip larger than 3 MB, identity photo or AI review snapshot larger than 150 KB                                                 |
+| 415    | Camera clip that is not `video/webm` or `video/mp4`, identity photo that is not a JPEG                                                |
+| 422    | Camera clip refused because the attempt reached its recording limit                                                                   |
+| 429    | A rate limit was reached (login, answer saves, activity events, camera clips, identity photos, AI review snapshots, examiner actions) |
+| 500    | Unexpected error (logged on the server; no internal details are returned)                                                             |
+| 503    | AI review queue full: the snapshot is skipped (`Retry-After` says when to send the next one)                                          |
 
 ## Health checks
 
@@ -113,20 +114,23 @@ connection details.
 Each limit counts requests in a fixed one-minute window. Change them in the `RateLimits` configuration section, e.g. with
 the environment variable `RateLimits__LoginPerMinute=60`. The API refuses to start if a value is not a positive number.
 
-| Endpoint                                          | Counted per       | Setting                    | Default |
-| ------------------------------------------------- | ----------------- | -------------------------- | ------- |
-| `POST /auth/login`                                | Client IP         | `LoginPerMinute`           | 10      |
-| `PUT /student/attempts/{id}/answers`              | Student           | `AnswerSavesPerMinute`     | 120     |
-| `POST /student/attempts/{id}/activity`            | Student           | `ActivityEventsPerMinute`  | 60      |
-| `POST /student/attempts/{id}/camera-clips`        | Student           | `CameraClipsPerMinute`     | 12      |
-| `POST /student/attempts/{id}/identity-photos`     | Student           | `CameraClipsPerMinute`     | 12      |
-| `POST /monitoring/attempts/{id}/warnings`, `/end` | Examiner or admin | `ExaminerActionsPerMinute` | 20      |
+| Endpoint                                          | Counted per       | Setting                                | Default |
+| ------------------------------------------------- | ----------------- | -------------------------------------- | ------- |
+| `POST /auth/login`                                | Client IP         | `LoginPerMinute`                       | 10      |
+| `PUT /student/attempts/{id}/answers`              | Student           | `AnswerSavesPerMinute`                 | 120     |
+| `POST /student/attempts/{id}/activity`            | Student           | `ActivityEventsPerMinute`              | 60      |
+| `POST /student/attempts/{id}/camera-clips`        | Student           | `CameraClipsPerMinute`                 | 12      |
+| `POST /student/attempts/{id}/identity-photos`     | Student           | `CameraClipsPerMinute`                 | 12      |
+| `POST /monitoring/attempts/{id}/warnings`, `/end` | Examiner or admin | `ExaminerActionsPerMinute`             | 20      |
+| `POST /student/attempts/{id}/ai-snapshots`        | Student           | `AiProctoring:SnapshotIntervalSeconds` | 4       |
 
 The exam page autosaves at most about 75 times a minute even when a student clicks non-stop, and an honest student
 causes only a few activity events in a whole exam, so the student limits only stop scripts and floods. Identity photo
 uploads use the camera clip policy and are counted together with the clips (one upload per attempt is accepted). A whole class
 behind one network address (a school lab) shares the login limit: raise `LoginPerMinute` before a large exam. Warnings
-and early ends count together, per examiner or admin.
+and early ends count together, per examiner or admin. The AI review snapshot limit is not in `RateLimits`: it
+follows `AiProctoring:SnapshotIntervalSeconds` at twice the page's snapshot rate (4 a minute at the default 30
+seconds), so a page that retries a refused snapshot is never cut off.
 
 A refused request gets `429 Too Many Requests` with a `Retry-After` header (seconds) and a ProblemDetails body:
 
@@ -412,6 +416,7 @@ results work as before, and staff views keep the examiner's order.
 | POST   | `/student/attempts/{attemptId}/activity`        | Record a browser activity event (`204`)                   |
 | POST   | `/student/attempts/{attemptId}/camera-clips`    | Upload a webcam clip (`201`)                              |
 | POST   | `/student/attempts/{attemptId}/identity-photos` | Upload the three identity photos, once (`201`)            |
+| POST   | `/student/attempts/{attemptId}/ai-snapshots`    | Send a webcam snapshot for the optional AI review (`202`) |
 | GET    | `/student/results`                              | My results for exams whose results are published          |
 
 ### Start or resume
@@ -429,6 +434,7 @@ results work as before, and staff views keep the examiner's order.
   "deadlineUtc": "2026-12-15T07:05:33.758Z",
   "serverNowUtc": "2026-12-15T06:35:33.811Z",
   "requireCamera": false,
+  "aiSnapshotIntervalSeconds": null,
   "identityPhotosTaken": false,
   "wrongAnswerPenalty": 1,
   "unansweredPenalty": 0,
@@ -461,6 +467,9 @@ results work as before, and staff views keep the examiner's order.
   order.
 - `requireCamera`: the exam page records the webcam (also on every `/student/exams` item, so the browser can ask for the
   camera before the attempt starts).
+- `aiSnapshotIntervalSeconds`: how often the exam page sends a webcam snapshot for the [AI webcam
+  review](#ai-webcam-review), or `null` when the review is off (no API key on the server, or no camera). Also on every
+  `/student/exams` item, so the pre-exam check page can tell the student in its instructions and declaration.
 - Calling it again resumes the same attempt, also when two calls arrive at the same moment (two tabs): both get `200`
   with the same `attemptId`.
 - `identityPhotosTaken`: the three identity photos of this attempt are stored. The pre-exam screen skips the photo
@@ -538,11 +547,12 @@ webcam stopped or could not be started), `ConnectionLost` (the device had no con
 it lasted, sent once it is back online), `PaperTampered` (the exam page was changed outside the app, e.g. the watermark
 or the paper lock removed; `details` says what), and from the AI face and phone checks of camera exams: `FaceMissing`,
 `MultipleFaces`, `LookingAway`, `PhoneDetected` and `FaceCheckOff` (the checks could not run on the device; `details`
-gives the reason), and from the microphone check of camera exams: `VoiceDetected` (speech-level sound for a few
-seconds) and `MicrophoneOff` (the microphone track ended or was muted). Only for your own attempt while it is in progress (`404` / `409` otherwise). The server stores its
-own receive time. `ExaminerWarning` and `ExaminerEndedAttempt` are written by the server for the examiner's actions;
-posting them returns `400`, as does any value that is not an event type name (a number such as `99`, or a list of names
-such as `"Cut, Paste"`).
+gives the reason), and from the microphone check of camera exams: `VoiceDetected` (speech-level sound for a few seconds)
+and `MicrophoneOff` (the microphone track ended or was muted). Only for your own attempt while it is in progress (`404`
+/ `409` otherwise). The server stores its own receive time. `ExaminerWarning` and `ExaminerEndedAttempt` are written by
+the server for the examiner's actions, and `AiFlag` by its [AI webcam review](#ai-webcam-review); posting any of them
+returns `400`, as does any value that is not an event type name (a number such as `99`, or a list of names such as
+`"Cut, Paste"`).
 
 The face and phone checks run in the browser and send one event when an episode starts, with `durationSeconds` = how
 long the condition had lasted by then. No picture is sent:
@@ -651,6 +661,33 @@ the attempt starts, so the examiner can compare the person in the camera clips w
   request larger than the three photos allow), `415` a file that is not a JPEG, `429` too many uploads (counted with the
   camera clips).
 
+### AI webcam review
+
+Optional: on only when the server has an `ANTHROPIC_API_KEY` (see the README). For exams with `requireCamera`, the exam
+page then sends one webcam snapshot every `aiSnapshotIntervalSeconds` seconds.
+
+`POST /student/attempts/1/ai-snapshots` with a `multipart/form-data` body holding one JPEG file in the field
+`snapshot` → `202 Accepted` with an empty body
+
+```bash
+curl -X POST http://localhost:5080/api/student/attempts/1/ai-snapshots \
+  -H "Authorization: Bearer <student token>" \
+  -F "snapshot=@frame.jpg;type=image/jpeg"
+```
+
+- The snapshot waits in an in-memory queue until Claude reviews it in the background, and it is never stored. When the
+  review flags something with medium or high confidence, an `AiFlag` activity event is recorded at the time the
+  snapshot arrived, with details such as
+  `AI review (claude-opus-5-5, high confidence): phone visible - A phone is on the desk.` The live monitor is signalled
+  over the [live monitor hub](#live-monitor-hub-signalr) like for any other event, so the flag shows up at once.
+- Limits: 150 KB per snapshot, and the file must start with the JPEG signature `FF D8 FF` (the declared content type is
+  not trusted). Uploads per minute per student: twice the configured rate, so 4 at the default 30-second interval.
+- Errors: `400` no `snapshot` file, not a JPEG, or a request body above 200 KB ("Request body too large"), `404` "AI
+  webcam review is not enabled on this server." or another student's attempt, `409` the attempt is no longer in
+  progress (submitted, ended by the examiner or past its deadline) or the exam does not use the camera, `413` a
+  snapshot above 150 KB, `429` too many uploads, `503` the review queue is full (with `Retry-After: 30`; this snapshot
+  is skipped).
+
 ## Results
 
 | Method | Path                      | Role                              | Description                      |
@@ -746,6 +783,7 @@ Examiners only see their own exams and the students assigned to them; admins see
     "FaceCheckOff": 0,
     "ExaminerWarning": 0,
     "ExaminerEndedAttempt": 0,
+    "AiFlag": 0,
     "VoiceDetected": 0,
     "MicrophoneOff": 0
   },
@@ -806,6 +844,7 @@ Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Dev
     "FaceCheckOff": 0,
     "ExaminerWarning": 0,
     "ExaminerEndedAttempt": 0,
+    "AiFlag": 0,
     "VoiceDetected": 0,
     "MicrophoneOff": 0
   },
@@ -821,11 +860,11 @@ Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Dev
 
 `reviewPriority` (`None`, `Low`, `Medium`, `High`) tells an examiner whose clips and log to check first, and
 `reviewReasons` lists up to 3 event types that weighed most. Each event scores 5 points (`PhoneDetected`,
-`MultipleFaces`, `PaperTampered`), 2 (`FaceMissing`, `TabHidden`, `FullscreenExit`, `CameraOff`, `FaceCheckOff`,
-`VoiceDetected`, `MicrophoneOff`), 1
-(`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`, `ContextMenu`) or 0 (`ConnectionLost`, and the examiner's own
-`ExaminerWarning` and `ExaminerEndedAttempt`); `Low` starts at 1 point,
-`Medium` at 5 and `High` at 10. The example scores 12. The priority is a review aid only and never changes marks.
+`MultipleFaces`, `PaperTampered`, `AiFlag`), 2 (`FaceMissing`, `TabHidden`, `FullscreenExit`, `CameraOff`,
+`FaceCheckOff`, `VoiceDetected`, `MicrophoneOff`), 1 (`LookingAway`, `WindowBlur`, `Copy`, `Cut`, `Paste`,
+`ContextMenu`) or 0 (`ConnectionLost`, and the examiner's own `ExaminerWarning` and `ExaminerEndedAttempt`); `Low`
+starts at 1 point, `Medium` at 5 and `High` at 10. The example scores 12. The priority is a review aid only and never
+changes marks.
 
 `lastCameraClipAtUtc` is when the latest clip arrived and `serverNowUtc` is when the response was made (the same on
 every row), both by the server clock. The page compares the two, so a camera that stopped uploading is easy to spot and
@@ -924,16 +963,16 @@ authorization and query as the REST endpoint.
 | `WatchExam(examId)`      | Examiner (own), Admin | Receive `MonitorChanged` for this exam. Another examiner's exam is refused |
 | `JoinAttempt(attemptId)` | Student (own attempt) | Receive the examiner's warnings and the end of this attempt                |
 
-| Event                      | Sent to                    | When                                                                                                                     |
-| -------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `MonitorChanged(examId)`   | Examiners watching an exam | An attempt starts, answers are saved, an event or clip arrives, an attempt is submitted, auto-submitted, warned or ended |
-| `ExaminerWarning(message)` | The student's attempt      | The examiner sent a warning                                                                                              |
-| `AttemptEnded(reason)`     | The student's attempt      | The examiner ended the attempt; also sent on `JoinAttempt` if it ended while disconnected                                |
+| Event                      | Sent to                    | When                                                                                                                                                    |
+| -------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MonitorChanged(examId)`   | Examiners watching an exam | An attempt starts, answers are saved, an event or clip arrives, an AI review flag is recorded, an attempt is submitted, auto-submitted, warned or ended |
+| `ExaminerWarning(message)` | The student's attempt      | The examiner sent a warning                                                                                                                             |
+| `AttemptEnded(reason)`     | The student's attempt      | The examiner ended the attempt; also sent on `JoinAttempt` if it ended while disconnected                                                               |
 
 A refused call fails with a `HubException` ("Exam 5 was not found.") and the connection stays open.
 
-**Load:** answer saves, events and clips signal at most once every 3 seconds per attempt (the last change in a window is
-always signaled at its end), and the page re-reads the table at most once a second. The page also re-reads after every
+**Load:** answer saves, events (AI review flags included) and clips signal at most once every 3 seconds per attempt
+(the last change in a window is always signaled at its end), and the page re-reads the table at most once a second. The page also re-reads after every
 (re)connect and every 30 seconds as a fallback, so a lost signal only delays an update.
 
 Example with the JavaScript client:

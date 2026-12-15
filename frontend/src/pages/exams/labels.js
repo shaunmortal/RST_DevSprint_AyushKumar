@@ -20,12 +20,17 @@ export const EVENT_LABELS = {
   FaceCheckOff: "Face check off",
   ExaminerWarning: "Examiner warning",
   ExaminerEndedAttempt: "Ended by examiner",
+  AiFlag: "AI review flag",
   VoiceDetected: "Voice heard",
   MicrophoneOff: "Microphone off",
 };
 
-/** Events from the in-browser face, phone and voice checks, listed together in the live monitor. */
+/**
+ * Events from the camera and microphone checks (the browser's face, phone and voice checks and the
+ * server's AI review), listed together in the live monitor, most serious first.
+ */
 export const FACE_EVENT_TYPES = [
+  "AiFlag",
   "PhoneDetected",
   "MultipleFaces",
   "VoiceDetected",
@@ -73,7 +78,7 @@ export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
 });
 
 export const REVIEW_NOTE =
-  "Monitoring is best-effort. Browser events, face, phone and voice checks and the review priority are review signals only: they never change marks and do not prove cheating.";
+  "Monitoring is best-effort. Browser events, face, phone and voice checks, AI review flags and the review priority are review signals only: they never change marks and do not prove cheating.";
 
 /** { TabHidden: 2, Copy: 1, ... } from a list of activity logs. */
 export function countByType(logs) {

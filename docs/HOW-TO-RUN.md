@@ -55,6 +55,7 @@ cp backend/.env.example backend/.env
 | `JWT_SECRET`                 | Yes      | At least 32 random characters, e.g. the output of `openssl rand -base64 48`                        |
 | `API_PORT`                   | No       | Default `5080`                                                                                     |
 | `FRONTEND_ORIGIN`            | No       | Default `http://localhost:5173` (CORS)                                                             |
+| `ANTHROPIC_API_KEY`          | No       | Turns on the optional AI webcam review (see the README); leave it empty to keep it off             |
 | `RateLimits__LoginPerMinute` | No       | Default `10` logins per IP; the other limits: [Rate limits](API-DOCUMENTATION.md#rate-limits)      |
 
 Real environment variables always win over the `.env` file. Instead of a `.env` file you can also use .NET user secrets:
@@ -199,6 +200,8 @@ default for either value: Compose stops with `required variable ... is missing a
 - Both ports are bound to `127.0.0.1`, so other computers on the network cannot reach the demo. If 8080 or 3000 is
   taken, set `DOCKER_API_PORT` or `DOCKER_WEB_PORT` in `.env` and run `docker compose up --build --wait` again (the
   web image has the API address built in).
+- The optional [AI webcam review](../README.md#ai-webcam-review-optional) is off unless `.env` also has
+  `ANTHROPIC_API_KEY=<your key>`: Compose passes it to the API container and leaves it empty otherwise.
 - Postman: set `baseUrl` to `http://localhost:8080/api` and `healthUrl` to `http://localhost:8080/health`.
 
 ```bash
@@ -227,6 +230,8 @@ depends on those keys.
 | `429 Too Many Requests` on login                              | More than 10 logins per minute from one IP. Wait a minute, or raise `RateLimits__LoginPerMinute`.                 |
 | Logged out right after a user was deactivated or changed role | Expected: tokens are re-checked against the database on every request.                                            |
 | `dotnet ef` not found                                         | Run `dotnet tool restore` in the repository root.                                                                 |
+| `ANTHROPIC_API_KEY is not set` on start                       | Set `ANTHROPIC_API_KEY` in `backend/.env`, or remove the `AiProctoring__Enabled` setting.                         |
+| `The Anthropic API rejected the API key` in the log           | Check `ANTHROPIC_API_KEY`, then restart the API: the AI review pauses until a restart. Exams are not affected.    |
 | "Face check unavailable" on a camera exam                     | Allow `storage.googleapis.com`: the face and phone models could not download. The exam still works.               |
 | System check: camera or microphone "permission denied"        | Allow both for the site (the icon left of the address bar, or the browser's site settings), then reload the page. |
 | macOS: the browser is never allowed the camera or microphone  | System Settings > Privacy & Security > Camera (and Microphone): turn the browser on, then restart the browser.    |

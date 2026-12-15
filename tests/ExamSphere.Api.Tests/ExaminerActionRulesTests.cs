@@ -70,6 +70,7 @@ public class ExaminerActionRulesTests
     [InlineData(ActivityType.PaperTampered, true)]
     [InlineData(ActivityType.ExaminerWarning, false)] // only the server records the examiner's actions
     [InlineData(ActivityType.ExaminerEndedAttempt, false)]
+    [InlineData(ActivityType.AiFlag, false)] // nor the AI review's flags
     public void StudentCanReport_OnlyBrowserEvents(ActivityType type, bool expected)
     {
         Assert.Equal(expected, ExaminerActionRules.StudentCanReport(type));

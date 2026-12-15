@@ -76,6 +76,12 @@ public enum ActivityType
     /// <summary>An examiner or admin ended the student's exam early; the reason is in WarningShown.</summary>
     ExaminerEndedAttempt,
 
+    /// <summary>
+    /// The server's AI review flagged a webcam snapshot (a phone, another person, notes...). Recorded only by the
+    /// server; the details name the model, its confidence and what it saw.
+    /// </summary>
+    AiFlag,
+
     /// <summary>The browser's microphone check heard speech-level sound for a few seconds.</summary>
     VoiceDetected,
 

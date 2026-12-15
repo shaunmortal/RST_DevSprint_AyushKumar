@@ -1,4 +1,4 @@
-import { CameraPreview, FaceCheckStatus, MicrophoneStatus } from "./Proctoring.jsx";
+import { AiReviewNotice, CameraPreview, FaceCheckStatus, MicrophoneStatus } from "./Proctoring.jsx";
 import {
   countStates,
   paletteLabel,
@@ -78,8 +78,9 @@ function ExamHelp({ instructions }) {
 }
 
 /**
- * The candidate's camera and microphone status (on camera exams, in place of a photo), the legend with counts, the
- * numbered palette, the instructions and the Submit button. `states[i]` belongs to `questions[i]`.
+ * The candidate's camera and microphone status (on camera exams, in place of a photo, with the AI
+ * review notice when `aiReviewSeconds` is set), the legend with counts, the numbered palette, the
+ * instructions and the Submit button. `states[i]` belongs to `questions[i]`.
  */
 export function QuestionPalette({
   questions,
@@ -89,6 +90,7 @@ export function QuestionPalette({
   cameraStream,
   faceCheck,
   voice,
+  aiReviewSeconds,
   instructions,
   submitDisabled,
   onSubmit,
@@ -102,6 +104,7 @@ export function QuestionPalette({
             {faceCheck && <FaceCheckStatus status={faceCheck} />}
             {voice && <MicrophoneStatus voice={voice} />}
           </div>
+          {aiReviewSeconds && <AiReviewNotice seconds={aiReviewSeconds} />}
         </div>
       )}
       <Legend counts={countStates(states)} />

@@ -27,6 +27,8 @@ services:
       DATABASE_CONNECTION_STRING: Host=postgres;Port=5432;Database=examsphere;Username=postgres;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (see .env.example)}
       FRONTEND_ORIGIN: http://localhost:${DOCKER_WEB_PORT:-3000}
+      # Optional: turns on the AI webcam review; empty keeps it off.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - 127.0.0.1:${DOCKER_API_PORT:-8080}:8080
     depends_on:

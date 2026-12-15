@@ -47,7 +47,18 @@ function CandidateDetails({ exam }) {
   );
 }
 
+/**
+ * The AI review notice, or null when the exam has no AI review. It is in both the instructions and
+ * the declaration, so ticking the declaration agrees to it.
+ */
+function aiReviewText(exam) {
+  return exam.aiSnapshotIntervalSeconds
+    ? `A webcam snapshot is checked by an AI service every ${exam.aiSnapshotIntervalSeconds} seconds and noted for your examiner. ExamSphere does not keep the snapshots.`
+    : null;
+}
+
 function Instructions({ exam }) {
+  const aiReview = aiReviewText(exam);
   return (
     <ul className="rules">
       <li>
@@ -77,6 +88,13 @@ function Instructions({ exam }) {
           and the microphone for speech. Talking is not permitted. These checks run on your device;
           anything unusual is recorded for your examiner to review and never changes your marks by
           itself.
+        </li>
+      )}
+      {aiReview && (
+        <li>
+          {aiReview} The AI service (Claude, by Anthropic) looks for a phone, another person, notes
+          or another screen; anything it flags is for your examiner to review and never changes your
+          marks by itself.
         </li>
       )}
       <li>
@@ -125,6 +143,7 @@ export function PreExamCheck({ exam, media, photosNeeded, entering, error, onEnt
   const identity = useIdentityCapture({ stream: cameraStream, photosNeeded });
   const missing = missingStep({ declared, exam, media, mic, identity, photosNeeded });
   const resuming = exam.attemptStatus === "InProgress";
+  const aiReview = aiReviewText(exam);
 
   return (
     <ExamShell>
@@ -151,6 +170,7 @@ export function PreExamCheck({ exam, media, photosNeeded, entering, error, onEnt
               onChange={(event) => setDeclared(event.target.checked)}
             />
             {DECLARATION}
+            {aiReview && ` ${aiReview}`}
           </label>
         </section>
         <section className="card stack pre-exam-start" aria-label="Start">

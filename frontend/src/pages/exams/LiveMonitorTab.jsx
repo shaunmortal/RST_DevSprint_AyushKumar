@@ -100,7 +100,7 @@ function CameraCell({ row, onWatch }) {
   );
 }
 
-/** What the face, phone and voice checks recorded, most serious first. */
+/** What the camera and microphone checks (face, phone, voice and AI review) recorded, most serious first. */
 function FaceCell({ counts }) {
   const seen = FACE_EVENT_TYPES.filter((type) => counts[type] > 0);
   return (
