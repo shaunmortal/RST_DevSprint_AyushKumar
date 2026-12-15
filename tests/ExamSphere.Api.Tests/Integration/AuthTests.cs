@@ -54,6 +54,25 @@ public sealed class AuthTests(ApiFactory api) : IntegrationTest(api)
     }
 
     [DatabaseFact]
+    public async Task Token_IsRefusedOnTheNextRequest_OnceTheAccountIsDeactivated()
+    {
+        // Arrange
+        var student = await NewUserAsync(UserRole.Student);
+        var admin = await AdminAsync();
+        using var before = await student.Client.GetAsync("api/student/exams");
+
+        // Act
+        await admin
+            .Client.PatchAsJsonAsync($"api/users/{student.Id}/status", new UpdateUserStatusRequest(false))
+            .ReadAsync<UserDto>();
+        using var after = await student.Client.GetAsync("api/student/exams");
+
+        // Assert: the token has not expired, but the account behind it is no longer active.
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+    }
+
+    [DatabaseFact]
     public async Task Examiner_CannotSeeAnotherExaminersExam()
     {
         // Arrange: an exam of the demo examiner, and a second examiner added by the admin.
