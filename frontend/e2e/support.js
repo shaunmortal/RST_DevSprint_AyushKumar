@@ -35,6 +35,7 @@ export async function enterPaper(page) {
   await page.getByRole("checkbox", { name: /I have read the instructions/ }).check();
   await page.getByRole("button", { name: /^(Start|Resume) exam$/ }).click();
   await expect(page.getByRole("heading", { name: "Question No. 1" })).toBeVisible();
+  await expect(page.locator("html:fullscreen")).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Paper locked" })).toBeHidden();
 }
 
