@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client.js";
+import { readMarkBackup, restoreMarks, writeMarkBackup } from "./markBackup.js";
 
 const RETRY_DELAY_MS = 5000;
 
 /**
  * Sends review marks one batch at a time, so an older batch can never overwrite a newer mark, and
- * retries until the server has them. Only the mark is sent, never the answer: the answer has its
+ * retries until the server has them. Unsent marks are also kept on the device, so a mark made
+ * offline survives closing the tab. Only the mark is sent, never the answer: the answer has its
  * own autosave, and leaving it out of the request means the two can never overwrite each other.
  */
-function createMarkSender({ attemptId, onClosed }) {
-  let unsent = {}; // { [questionId]: marked } not confirmed by the server yet
+function createMarkSender({ attemptId, restored, onClosed }) {
+  let unsent = restored; // { [questionId]: marked } not confirmed by the server yet
   let timer = null;
   let chain = Promise.resolve();
   let stopped = false;
@@ -30,6 +32,7 @@ function createMarkSender({ attemptId, onClosed }) {
       unsent = Object.fromEntries(
         Object.entries(unsent).filter(([questionId, marked]) => batch[questionId] !== marked),
       );
+      writeMarkBackup(attemptId, unsent);
     } catch (error) {
       if (stopped) {
         return;
@@ -37,6 +40,7 @@ function createMarkSender({ attemptId, onClosed }) {
       if (error.status === 409) {
         // Time is over or the exam was submitted: the server no longer accepts changes.
         stopped = true;
+        writeMarkBackup(attemptId, {});
         onClosed(error);
         return;
       }
@@ -54,6 +58,7 @@ function createMarkSender({ attemptId, onClosed }) {
     set(questionId, marked) {
       if (!stopped) {
         unsent = { ...unsent, [questionId]: marked };
+        writeMarkBackup(attemptId, unsent);
         flush();
       }
     },
@@ -76,9 +81,7 @@ function createMarkSender({ attemptId, onClosed }) {
  * finished (409).
  */
 export function useReviewMarks({ attemptId, questions, onClosed }) {
-  const [marked, setMarked] = useState(
-    () => new Set(questions.filter((q) => q.markedForReview).map((q) => q.questionId)),
-  );
+  const [marked, setMarked] = useState(() => restoreMarks(questions, readMarkBackup(attemptId)));
   const senderRef = useRef(null);
   const onClosedRef = useRef(onClosed);
 
@@ -89,9 +92,11 @@ export function useReviewMarks({ attemptId, questions, onClosed }) {
   useEffect(() => {
     const sender = createMarkSender({
       attemptId,
+      restored: readMarkBackup(attemptId),
       onClosed: (error) => onClosedRef.current(error),
     });
     senderRef.current = sender;
+    sender.retry();
     window.addEventListener("online", sender.retry);
     return () => {
       window.removeEventListener("online", sender.retry);
