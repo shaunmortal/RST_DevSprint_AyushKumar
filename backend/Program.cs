@@ -50,6 +50,8 @@ builder.Services.AddCors(options =>
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<SubjectService>();
+builder.Services.AddScoped<QuestionService>();
 
 // API plumbing: centralized errors, JSON enums as text, Swagger
 builder.Services.AddProblemDetails();

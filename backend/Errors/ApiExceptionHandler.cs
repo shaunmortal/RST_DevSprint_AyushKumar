@@ -33,6 +33,10 @@ public sealed partial class ApiExceptionHandler(
                 StatusCodes.Status409Conflict,
                 "A record with the same unique value already exists."
             ),
+            DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } } => (
+                StatusCodes.Status409Conflict,
+                "This record is still used by other data, so the change was not allowed."
+            ),
             _ => (StatusCodes.Status500InternalServerError, "Something went wrong on the server. Please try again."),
         };
 
