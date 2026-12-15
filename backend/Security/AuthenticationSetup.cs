@@ -2,16 +2,20 @@ using System.Globalization;
 using System.Security.Claims;
 
 using ExamSphere.Api.Data;
+using ExamSphere.Api.Hubs;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Primitives;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ExamSphere.Api.Security;
 
 public static class AuthenticationSetup
 {
-    /// <summary>JWT bearer authentication and role authorization.</summary>
+    private const string HubAccessTokenParameter = "access_token";
+
+    /// <summary>JWT bearer authentication (also for the live monitor hub) and role authorization.</summary>
     public static IServiceCollection AddExamSphereAuthentication(this IServiceCollection services, JwtOptions jwt)
     {
         services.AddSingleton(jwt);
@@ -30,11 +34,29 @@ public static class AuthenticationSetup
                     RoleClaimType = AppClaims.Role,
                     ClockSkew = TimeSpan.FromSeconds(30),
                 };
-                options.Events = new JwtBearerEvents { OnTokenValidated = RejectInactiveOrChangedUsersAsync };
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = ReadHubTokenFromQuery,
+                    OnTokenValidated = RejectInactiveOrChangedUsersAsync,
+                };
             });
         services.AddAuthorization();
 
         return services;
+    }
+
+    /// <summary>
+    /// Browsers cannot send headers with a WebSocket, so the SignalR client passes the JWT as ?access_token=.
+    /// Accepted on the live monitor hub only: anywhere else a token in a URL would just end up in logs.
+    /// </summary>
+    private static Task ReadHubTokenFromQuery(MessageReceivedContext context)
+    {
+        var token = context.Request.Query[HubAccessTokenParameter];
+        if (!StringValues.IsNullOrEmpty(token) && context.Request.Path.StartsWithSegments(MonitorHub.Path))
+        {
+            context.Token = token;
+        }
+        return Task.CompletedTask;
     }
 
     /// <summary>

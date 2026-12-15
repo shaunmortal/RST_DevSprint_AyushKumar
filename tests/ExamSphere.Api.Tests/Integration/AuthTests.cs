@@ -64,7 +64,8 @@ public sealed class AuthTests(ApiFactory api) : IntegrationTest(api)
         await admin
             .Client.PostAsJsonAsync(
                 "api/users",
-                new CreateUserRequest("Second Examiner", otherEmail, otherPassword, UserRole.Examiner)
+                new CreateUserRequest("Second Examiner", otherEmail, otherPassword, UserRole.Examiner),
+                ApiJson.Options
             )
             .ReadAsync<UserDto>();
         var otherExaminer = await Api.LoginAsync(otherEmail, otherPassword);

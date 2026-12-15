@@ -4,7 +4,10 @@ using System.Text.Json.Serialization;
 
 namespace ExamSphere.Api.Tests.Integration;
 
-/// <summary>Reads API responses in the format the API writes them: camelCase, enums as text.</summary>
+/// <summary>
+/// The API's JSON format: camelCase, enums as text. Send every request body that holds an enum with these options:
+/// the default ones write enums as numbers, which the API refuses (400).
+/// </summary>
 public static class ApiJson
 {
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)

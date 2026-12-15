@@ -1,7 +1,12 @@
 // Small fetch wrapper for the ExamSphere API: adds the JWT, parses JSON, downloads files and
 // turns ASP.NET Core ProblemDetails responses into readable error messages.
 
-const API_URL = (import.meta.env.REACT_APP_API_URL || "http://localhost:5080").replace(/\/+$/, "");
+export const API_URL = (import.meta.env.REACT_APP_API_URL || "http://localhost:5080").replace(
+  /\/+$/,
+  "",
+);
+// The JWT lives in sessionStorage: it survives a refresh but not closing the tab, and it is not
+// shared between tabs, so each tab can be signed in as a different user.
 const TOKEN_KEY = "examsphere.token";
 
 export class ApiError extends Error {
@@ -15,15 +20,15 @@ export class ApiError extends Error {
 }
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY);
+  return sessionStorage.getItem(TOKEN_KEY);
 }
 
 export function setToken(token) {
-  localStorage.setItem(TOKEN_KEY, token);
+  sessionStorage.setItem(TOKEN_KEY, token);
 }
 
 export function clearToken() {
-  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
 }
 
 let handleUnauthorized = () => {};

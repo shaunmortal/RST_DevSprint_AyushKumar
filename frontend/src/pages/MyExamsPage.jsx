@@ -4,16 +4,12 @@ import { Link } from "react-router";
 import { Badge, EmptyState, ErrorAlert, Loading, PageHeader } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { countLabel, formatDateTime } from "../utils/format.js";
+import { FINISHED_ATTEMPT_BADGES } from "./exams/labels.js";
 import "./student/student.css";
 
 // Exams open at their start time on the server without anyone doing anything;
 // refreshing the list regularly makes the "Start exam" button appear on time.
 const REFRESH_INTERVAL_MS = 30_000;
-
-const FINISHED_ATTEMPTS = {
-  Submitted: ["Submitted", "success"],
-  AutoSubmitted: ["Auto-submitted", "warning"],
-};
 
 // Start and Resume both open the pre-exam screen: details, instructions, declaration and, for
 // camera exams, the system check with the identity photos.
@@ -29,7 +25,7 @@ function ExamAction({ exam }) {
       </>
     );
   }
-  const finished = FINISHED_ATTEMPTS[exam.attemptStatus];
+  const finished = FINISHED_ATTEMPT_BADGES[exam.attemptStatus];
   if (finished) {
     const [label, tone] = finished;
     return (

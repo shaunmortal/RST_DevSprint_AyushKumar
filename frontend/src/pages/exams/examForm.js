@@ -1,6 +1,6 @@
 // Exam form values, validation (same rules as the API's ExamService) and the request body.
 
-import { fromLocalInputValue, toLocalInputValue } from "../../utils/format.js";
+import { fromZonedInputValue, toZonedInputValue } from "../../utils/timeZone.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -11,16 +11,18 @@ const MAX_PENALTY = 100;
 
 /**
  * A new exam starts in about an hour, stays open for two hours, records the webcam, has no
- * negative marking and shows every student the same order.
+ * negative marking and shows every student the same order. examinerId stays empty unless an admin
+ * picks the examiner the exam is for.
  */
 export function emptyExamValues(now = Date.now()) {
   const start = Math.ceil((now + HOUR_MS) / MINUTE_MS) * MINUTE_MS;
   return {
     title: "",
     description: "",
+    examinerId: "",
     subjectId: "",
-    startAt: toLocalInputValue(new Date(start).toISOString()),
-    endAt: toLocalInputValue(new Date(start + 2 * HOUR_MS).toISOString()),
+    startAt: toZonedInputValue(new Date(start).toISOString()),
+    endAt: toZonedInputValue(new Date(start + 2 * HOUR_MS).toISOString()),
     durationMinutes: "30",
     passingMarks: "",
     wrongAnswerPenalty: "0",
@@ -40,9 +42,10 @@ export function examValuesFrom(detail, activeStudents) {
   return {
     title: detail.exam.title,
     description: detail.description ?? "",
+    examinerId: String(detail.exam.createdById),
     subjectId: String(detail.subjectId),
-    startAt: toLocalInputValue(detail.exam.startAtUtc),
-    endAt: toLocalInputValue(detail.exam.endAtUtc),
+    startAt: toZonedInputValue(detail.exam.startAtUtc),
+    endAt: toZonedInputValue(detail.exam.endAtUtc),
     durationMinutes:
       detail.exam.durationMinutes === null ? "" : String(detail.exam.durationMinutes),
     passingMarks: String(detail.exam.passingMarks),
@@ -61,8 +64,11 @@ function isWholeNumber(value) {
   return value.trim() !== "" && Number.isInteger(Number(value));
 }
 
-/** Returns { field: message } for every invalid field; empty when the form can be sent. */
-export function validateExam(values, totalMarks, now) {
+/**
+ * Returns { field: message } for every invalid field; empty when the form can be sent.
+ * `requireExaminer` is true for an admin creating an exam, who must choose the examiner it is for.
+ */
+export function validateExam(values, totalMarks, now, requireExaminer = false) {
   const errors = {};
   const title = values.title.trim();
   if (title.length < 3 || title.length > MAX_TITLE_LENGTH) {
@@ -71,13 +77,16 @@ export function validateExam(values, totalMarks, now) {
   if (values.description.length > MAX_DESCRIPTION_LENGTH) {
     errors.description = "Instructions can be at most 2000 characters.";
   }
+  if (requireExaminer && !values.examinerId) {
+    errors.examinerId = "Choose the examiner who will own this exam.";
+  }
   if (!values.subjectId) {
     errors.subjectId = "Choose a subject.";
   }
 
-  // datetime-local values have no offset, so they are parsed as local time.
-  const start = Date.parse(values.startAt);
-  const end = Date.parse(values.endAt);
+  // datetime-local values have no offset: they are times in the configured time zone.
+  const start = fromZonedInputValue(values.startAt).getTime();
+  const end = fromZonedInputValue(values.endAt).getTime();
   if (Number.isNaN(start)) {
     errors.startAt = "Choose a start date and time.";
   }
@@ -128,13 +137,14 @@ export function toExamRequest(values) {
     passingMarks: Number(values.passingMarks),
     wrongAnswerPenalty: Number(values.wrongAnswerPenalty),
     unansweredPenalty: Number(values.unansweredPenalty),
-    startAt: fromLocalInputValue(values.startAt),
-    endAt: fromLocalInputValue(values.endAt),
+    startAt: fromZonedInputValue(values.startAt).toISOString(),
+    endAt: fromZonedInputValue(values.endAt).toISOString(),
     durationMinutes: values.durationMinutes.trim() === "" ? null : Number(values.durationMinutes),
     studentIds: values.studentIds,
     isPublished: values.isPublished,
     requireCamera: values.requireCamera,
     shuffleQuestions: values.shuffleQuestions,
     shuffleOptions: values.shuffleOptions,
+    examinerId: values.examinerId === "" ? null : Number(values.examinerId),
   };
 }

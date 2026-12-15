@@ -83,18 +83,19 @@ public class CsvExportsTests
             WarningShown: null,
             DurationSeconds: null,
             RecordedAtUtc: Started,
-            ClientTimeUtc: null
+            ClientTimeUtc: null,
+            ExaminerName: null
         );
 
         var lines = Lines(CsvExports.ActivityLogs([log]));
 
         Assert.Equal(
-            "Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Device time (UTC)",
+            "Recorded (UTC),Exam,Student,Email,Event,Details,Warning shown,Away (seconds),Device time (UTC),Examiner",
             lines[0]
         );
         Assert.Equal(
             "2026-12-15T06:35:33Z,C# and Web Basics Quiz,Rahul Verma,student1@examsphere.test,Paste,"
-                + "\"'=HYPERLINK(\"\"http://example.com\"\")\",,,",
+                + "\"'=HYPERLINK(\"\"http://example.com\"\")\",,,,",
             lines[1]
         );
     }

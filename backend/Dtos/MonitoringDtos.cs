@@ -6,9 +6,9 @@ using ExamSphere.Api.Services;
 namespace ExamSphere.Api.Dtos;
 
 /// <summary>
-/// A browser event reported by the exam page. The server time of receipt is what counts. EnumDataType is
-/// needed because the JSON enum converter also accepts numbers and comma-joined names (99, "Cut, PaperTampered"):
-/// such a value is no event type, and storing it would break the live monitor and the dashboard for the examiner.
+/// A browser event reported by the exam page. The server time of receipt is what counts. The JSON converter refuses
+/// numbers and lists of names (Configuration/EnumSetup.cs), and EnumDataType refuses any other value that is no event
+/// type: storing one would break the live monitor and the dashboard for the examiner.
 /// </summary>
 public sealed record ActivityRequest(
     [Required, EnumDataType(typeof(ActivityType))] ActivityType? EventType,
@@ -31,8 +31,17 @@ public sealed record ActivityLogDto(
     string? WarningShown,
     int? DurationSeconds,
     DateTime RecordedAtUtc,
-    DateTime? ClientTimeUtc
+    DateTime? ClientTimeUtc,
+    string? ExaminerName
 );
+
+/// <summary>A warning from the examiner, shown on the student's exam page until they acknowledge it.</summary>
+public sealed record ExaminerWarningRequest(
+    [Required, StringLength(ExaminerActionRules.MaxTextLength)] string? Message
+);
+
+/// <summary>Why the examiner ends the attempt early. Shown to the student and kept in the attempt's timeline.</summary>
+public sealed record EndAttemptRequest([Required, StringLength(ExaminerActionRules.MaxTextLength)] string? Reason);
 
 /// <summary>
 /// One assigned student in the live exam monitor. LastCameraClipAtUtc is when the latest clip arrived and

@@ -1,7 +1,12 @@
+import { TIME_ZONE } from "../../utils/timeZone.js";
 import { EVENT_LABELS } from "./labels.js";
 
 // Activity needs seconds, so this uses its own format instead of formatDateTime.
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+const timeFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "medium",
+  timeZone: TIME_ZONE,
+});
 
 function formatTime(utc) {
   return utc ? timeFormat.format(new Date(utc)) : "—";
@@ -40,7 +45,9 @@ export default function ActivityLogTable({ logs, showExam = false }) {
               </td>
               {showExam && <td>{log.examTitle}</td>}
               <td>{EVENT_LABELS[log.eventType] ?? log.eventType}</td>
-              <td className="small">{log.details ?? "—"}</td>
+              <td className="small">
+                {log.details ?? (log.examinerName ? `By ${log.examinerName}` : "—")}
+              </td>
               <td className="small">{log.warningShown ?? "—"}</td>
               <td className="num">
                 {log.durationSeconds === null ? "—" : `${log.durationSeconds} s`}

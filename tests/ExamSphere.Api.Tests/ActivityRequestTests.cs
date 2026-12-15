@@ -35,7 +35,7 @@ public class ActivityRequestTests
 
     [Theory]
     [InlineData(99)] // {"eventType": 99}
-    [InlineData(26)] // {"eventType": "FaceMissing, MicrophoneOff"}, the two values OR-ed together
+    [InlineData(29)] // {"eventType": "PhoneDetected, ExaminerEndedAttempt"}, the two values OR-ed together
     public void EventType_RejectsValuesThatAreNoActivityType(int value)
     {
         var valid = IsValidEventType((ActivityType)value);

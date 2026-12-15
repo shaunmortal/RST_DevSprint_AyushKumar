@@ -87,6 +87,14 @@ npm ci
 npm run dev
 ```
 
+| Variable              | Required | Example / notes                                                                                                  |
+| --------------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `REACT_APP_API_URL`   | No       | Default `http://localhost:5080` (no trailing slash)                                                              |
+| `REACT_APP_ENV`       | No       | `development` shows the demo-account buttons on the login page                                                   |
+| `REACT_APP_TIME_ZONE` | No       | IANA name such as `Asia/Kolkata`; times are shown and entered in this zone. Empty or invalid: the browser's zone |
+
+Vite reads these when `npm run dev` or `npm run build` starts, so restart it after a change.
+
 Open `http://localhost:5173` and log in with a demo account:
 
 | Role     | Email                      | Password       |
@@ -98,8 +106,18 @@ Open `http://localhost:5173` and log in with a demo account:
 
 These are demo-only accounts created by `backend/Data/DbSeeder.cs` for local development.
 
-Demo data: subjects _Computer Science_ and _Mathematics_, 8 questions, an exam that is **active now** ("C# and Web Basics
-Quiz", 30 minutes) and one that **starts tomorrow** ("Mathematics Unit Test"), both assigned to both students.
+Demo data: subjects _Computer Science_ and _Mathematics_, 15 questions and four exams, all assigned to both students:
+
+| Exam                      | State                                   | What it shows                                                                                                                         |
+| ------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| C# and Web Basics Quiz    | Active now, 30 minutes, **no webcam**   | The whole student flow on any laptop, even one without a camera                                                                       |
+| Aptitude Quiz with Webcam | Active now, 15 minutes, webcam required | Camera recording, and the clips in the examiner's live monitor                                                                        |
+| Mathematics Unit Test     | Starts tomorrow                         | A student cannot start before the scheduled time (`403`)                                                                              |
+| Data Structures Mock Test | Ended an hour ago, results published    | `student1` was auto-submitted at the deadline and scored 5/10 (passed); `student2` never started, and starting now is refused (`403`) |
+
+The demo data is written only into an empty database (no users yet), so restarting the API never duplicates it. Exam
+times are set from the moment of that first start (the active exams stay open for 7 days); to get fresh times, see
+[Reset the demo data](#9-reset-the-demo-data).
 
 ## 7. Quality checks (same as CI)
 
@@ -137,7 +155,8 @@ the timed scenarios (an exam open from 10:00 to 11:00) run in seconds; the auto-
 Import `docs/postman/ExamSphere.postman_collection.json`. The collection uses the variables `baseUrl`
 (`http://localhost:5080/api`) and `healthUrl` (`http://localhost:5080/health`) and stores the tokens from the login
 requests automatically. Run the folders in order; they include the negative cases (no token, wrong role, invalid input,
-starting an exam outside its window, submitting a finalized attempt).
+starting an exam before its start or after its end, submitting a finalized attempt). The after-the-end check signs in
+as `student2` and uses the ended exam from the demo data.
 
 ## 9. Reset the demo data
 

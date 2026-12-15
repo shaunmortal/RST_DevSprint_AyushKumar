@@ -1,9 +1,8 @@
-using System.Text.Json.Serialization;
-
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Data;
 using ExamSphere.Api.Diagnostics;
 using ExamSphere.Api.Errors;
+using ExamSphere.Api.Hubs;
 using ExamSphere.Api.Models;
 using ExamSphere.Api.Security;
 using ExamSphere.Api.Services;
@@ -70,15 +69,18 @@ builder.Services.AddScoped<AttemptService>();
 builder.Services.AddScoped<MonitoringService>();
 builder.Services.AddScoped<CameraClipService>();
 builder.Services.AddScoped<IdentityPhotoService>();
+builder.Services.AddScoped<ExaminerActionService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
 
-// API plumbing: centralized errors, JSON enums as text, Swagger
+// Real-time live monitor
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<MonitorNotifier>();
+
+// API plumbing: centralized errors, enums as text (defined names only), Swagger
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
-builder
-    .Services.AddControllers()
-    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddControllers().AddEnumsAsNames();
 builder.Services.AddExamSphereSwagger();
 builder.Services.AddExamSphereHealthChecks();
 
@@ -111,5 +113,7 @@ app.UseRateLimiter();
 
 app.MapExamSphereHealthChecks();
 app.MapControllers();
+// A connection stays open after its JWT expires unless closed; the page then reconnects with a valid token.
+app.MapHub<MonitorHub>(MonitorHub.Path, options => options.CloseOnAuthenticationExpiration = true);
 
 await app.RunAsync();

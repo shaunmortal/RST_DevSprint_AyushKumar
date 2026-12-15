@@ -95,7 +95,9 @@ public sealed record AnswerItem
 }
 
 /// <summary>One or more answers. Several at once lets the browser sync answers saved while offline.</summary>
-public sealed record SaveAnswersRequest([Required, MinLength(1), MaxLength(200)] IReadOnlyList<AnswerItem> Answers);
+public sealed record SaveAnswersRequest(
+    [Required, MinLength(1), MaxLength(ExamLimits.MaxQuestions)] IReadOnlyList<AnswerItem> Answers
+);
 
 public sealed record SaveAnswersResponse(int SavedCount, DateTime ServerNowUtc, DateTime DeadlineUtc);
 

@@ -60,10 +60,10 @@ dotnet run -c Release -- --students 500
 psql -h localhost -U postgres -d postgres -c "DROP DATABASE examsphere_bench WITH (FORCE)"
 ```
 
-Options: `--students` (default 50) and `--questions` (default 20), or `LOADTEST_STUDENTS` and
-`LOADTEST_QUESTIONS`. A run takes about a minute, most of it the 45-second wait of the auto-submit scenario. The exit
-code is 0 only when every student submitted and every open attempt was auto-submitted. Never point the load test at a
-database with real data: it creates accounts and exams.
+Options: `--students` (default 50, at most 500: the most students one exam can be assigned to) and `--questions`
+(default 20), or `LOADTEST_STUDENTS` and `LOADTEST_QUESTIONS`. A run takes about a minute, most of it the 45-second
+wait of the auto-submit scenario. The exit code is 0 only when every student submitted and every open attempt was
+auto-submitted. Never point the load test at a database with real data: it creates accounts and exams.
 
 ## Results
 

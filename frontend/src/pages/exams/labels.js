@@ -1,5 +1,7 @@
 // Display labels and small helpers shared by the exam, results and activity pages.
 
+import { TIME_ZONE } from "../../utils/timeZone.js";
+
 export const EVENT_LABELS = {
   TabHidden: "Tab switch",
   WindowBlur: "Focus lost",
@@ -16,6 +18,8 @@ export const EVENT_LABELS = {
   LookingAway: "Looking away",
   PhoneDetected: "Phone in view",
   FaceCheckOff: "Face check off",
+  ExaminerWarning: "Examiner warning",
+  ExaminerEndedAttempt: "Ended by examiner",
   VoiceDetected: "Voice heard",
   MicrophoneOff: "Microphone off",
 };
@@ -46,12 +50,27 @@ export const EVENT_GROUPS = [
   { key: "tamper", label: "Paper tampered", types: ["PaperTampered"] },
 ];
 
-export const ATTEMPT_TONES = { InProgress: "info", Submitted: "success", AutoSubmitted: "warning" };
+export const ATTEMPT_TONES = {
+  InProgress: "info",
+  Submitted: "success",
+  AutoSubmitted: "warning",
+  EndedByExaminer: "danger",
+};
+
+/** Badge text and tone of a finished attempt, as students see it. */
+export const FINISHED_ATTEMPT_BADGES = {
+  Submitted: ["Submitted", "success"],
+  AutoSubmitted: ["Auto-submitted", "warning"],
+  EndedByExaminer: ["Ended by examiner", "danger"],
+};
 
 export const DIFFICULTY_TONES = { Easy: "success", Medium: "warning", Hard: "danger" };
 
 /** Time of day with seconds ("10:42:30 AM") for the live monitor and camera clips. */
-export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+export const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
+  timeStyle: "medium",
+  timeZone: TIME_ZONE,
+});
 
 export const REVIEW_NOTE =
   "Monitoring is best-effort. Browser events, face, phone and voice checks and the review priority are review signals only: they never change marks and do not prove cheating.";

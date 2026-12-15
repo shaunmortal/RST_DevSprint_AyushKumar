@@ -6,17 +6,22 @@ using ExamSphere.Api.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
+using Npgsql;
+
 namespace ExamSphere.Api.Services;
 
 /// <summary>
 /// The student side of an exam: list assigned exams, start or resume, save answers, submit.
 /// Every time check uses the server clock. Each change locks the attempt row first, so it
-/// cannot overlap with the auto-submit service.
+/// cannot overlap with the auto-submit service or an examiner ending the attempt.
+/// Committed changes are signaled to the live monitor.
 /// </summary>
 public sealed class AttemptService(
     AppDbContext db,
     AttemptFinalizer finalizer,
     ResultService results,
+    ExaminerActionService examinerActions,
+    MonitorNotifier notifier,
     TimeProvider clock
 )
 {
@@ -69,6 +74,26 @@ public sealed class AttemptService(
     /// <summary>Starts the attempt, or resumes it after a refresh. Only one attempt per student per exam.</summary>
     public async Task<AttemptDto> StartOrResumeAsync(int examId, int studentId, CancellationToken cancellationToken)
     {
+        try
+        {
+            return await StartOrResumeOnceAsync(examId, studentId, cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Two tabs started at once and the unique (exam, student) index refused the second insert. The
+            // other start has committed its attempt by then, so a second pass finds it and resumes it.
+            db.ChangeTracker.Clear();
+            return await StartOrResumeOnceAsync(examId, studentId, cancellationToken);
+        }
+    }
+
+    private async Task<AttemptDto> StartOrResumeOnceAsync(
+        int examId,
+        int studentId,
+        CancellationToken cancellationToken
+    )
+    {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // Shared lock on the exam row from the window check to the insert. Starts do not block each
         // other; an examiner edit (FOR UPDATE, see ExamService.EnsureNoAttemptsAsync) waits for it.
@@ -114,9 +139,9 @@ public sealed class AttemptService(
             ShuffleSeed = AttemptShuffle.NewSeed(),
         };
         db.ExamAttempts.Add(attempt);
-        // Two tabs starting at once: the unique (exam, student) index rejects the second with 409.
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        notifier.ExamChanged(examId);
         return await BuildAttemptDtoAsync(attempt.Id, cancellationToken);
     }
 
@@ -157,6 +182,7 @@ public sealed class AttemptService(
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        notifier.AttemptUpdated(attempt.ExaminationId, attemptId);
         return new SaveAnswersResponse(request.Answers.Count, now, attempt.DeadlineUtc);
     }
 
@@ -167,12 +193,13 @@ public sealed class AttemptService(
         var attempt = await LockAsync(attemptId, studentId, cancellationToken);
         if (attempt.Status != AttemptStatus.InProgress)
         {
-            throw ApiException.Conflict(AlreadySubmittedMessage);
+            throw ApiException.Conflict(await ClosedMessageAsync(attempt, cancellationToken));
         }
 
         var status = Now >= attempt.DeadlineUtc ? AttemptStatus.AutoSubmitted : AttemptStatus.Submitted;
         await finalizer.FinalizeAsync(attempt, status, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        notifier.ExamChanged(attempt.ExaminationId);
 
         var resultsPublished = await db
             .Examinations.Where(e => e.Id == attempt.ExaminationId)
@@ -205,16 +232,23 @@ public sealed class AttemptService(
         var attempt = await LockAsync(attemptId, studentId, cancellationToken);
         if (attempt.Status != AttemptStatus.InProgress)
         {
-            throw ApiException.Conflict(AlreadySubmittedMessage);
+            throw ApiException.Conflict(await ClosedMessageAsync(attempt, cancellationToken));
         }
         if (Now >= attempt.DeadlineUtc)
         {
             await finalizer.FinalizeAsync(attempt, AttemptStatus.AutoSubmitted, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            notifier.ExamChanged(attempt.ExaminationId);
             throw ApiException.Conflict(TimeOverMessage);
         }
         return attempt;
     }
+
+    /// <summary>Why a finished attempt cannot be changed, with the examiner's reason if they ended it.</summary>
+    private async Task<string> ClosedMessageAsync(ExamAttempt attempt, CancellationToken cancellationToken) =>
+        attempt.Status == AttemptStatus.EndedByExaminer
+            ? ExaminerActionRules.EndedMessage(await examinerActions.EndReasonAsync(attempt.Id, cancellationToken))
+            : AlreadySubmittedMessage;
 
     private async Task ValidateAnswersAsync(
         int examId,
