@@ -1,0 +1,7 @@
+<Project>
+  <!-- Backend linter: .NET code analyzers + .editorconfig style rules enforced on every build. -->
+  <PropertyGroup>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+</Project>
