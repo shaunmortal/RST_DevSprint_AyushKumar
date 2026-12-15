@@ -93,7 +93,7 @@ To run without Docker, follow the steps below.
 
 ### Prerequisites
 
-.NET SDK 10, PostgreSQL 14+, Node.js 20+ and npm, Git.
+.NET SDK 10, PostgreSQL 14+, Node.js 22.22+ and npm, Git.
 
 ### Run the backend
 
