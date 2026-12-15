@@ -67,8 +67,8 @@ function Instructions({ exam }) {
       {exam.requireCamera && (
         <li>
           Your camera and microphone are recorded in short clips from start to submit, and the three
-          identity photos below are stored with your attempt. Only your examiner and the
-          administrators can see them.
+          identity photos taken in this check are stored with your attempt. Only your examiner and
+          the administrators can see them.
         </li>
       )}
       {exam.requireCamera && (
