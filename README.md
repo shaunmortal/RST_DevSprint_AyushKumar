@@ -8,8 +8,7 @@ takes three identity photos, and in-browser AI face, phone and voice checks flag
 phone in view or speech. Optionally, the server also has Claude review a webcam snapshot every 30 seconds.
 
 The problem statement calls the product **ExamSphere**. This project is named **Invigilo** (from _invigilate_) so it
-is easy to tell apart from other submissions; the features follow the problem statement as written. The screenshots
-were taken before the rename and still show the problem statement's name.
+is easy to tell apart from other submissions; the features follow the problem statement as written.
 
 Built for **RST DevSprint 2026** (RICR, Raj School of Technology, Bhopal) by **Ayush Kumar**.
 
@@ -41,8 +40,8 @@ Invigilo solves this with a server-authoritative exam engine and role-specific w
 
 Created automatically on the first start of the API (development seed data only):
 
-| Role     | Email                      | Password       |
-| -------- | -------------------------- | -------------- |
+| Role     | Email                    | Password       |
+| -------- | ------------------------ | -------------- |
 | Admin    | `admin@invigilo.test`    | `Admin@123`    |
 | Examiner | `examiner@invigilo.test` | `Examiner@123` |
 | Student  | `student1@invigilo.test` | `Student@123`  |
@@ -278,7 +277,7 @@ Pages refer to the problem statement PDF; — marks additions beyond it.
 | ------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Role-based access on the backend                                    | p. 3, p. 6            | `[Authorize(Roles = ...)]` on every controller + ownership checks in services (`ExamAccess.VisibleTo`, `QuestionService`, `AttemptService`)                                                    |
 | Not available before start, opens by itself, cannot start after end | p. 4 rules 1–3, p. 13 | `AttemptService.StartOrResumeAsync` with `ExamSchedule.StatusAt` on the server clock                                                                                                           |
-| Duration = earliest of (start + duration) and exam end              | p. 4 rule 5           | `ExamSchedule.AttemptDeadline`, stored on the attempt; unit tested in `tests/Invigilo.Api.Tests/ExamScheduleTests.cs`                                                                        |
+| Duration = earliest of (start + duration) and exam end              | p. 4 rule 5           | `ExamSchedule.AttemptDeadline`, stored on the attempt; unit tested in `tests/Invigilo.Api.Tests/ExamScheduleTests.cs`                                                                          |
 | Auto-finalize at the deadline, even if the browser closed           | p. 4 rule 4, p. 13    | `backend/Services/AutoSubmitService.cs` (background service, every 5 s) + finalize-on-request after the deadline                                                                               |
 | Server time is authoritative                                        | p. 4 rule 6, p. 13    | Deadlines and event times use `TimeProvider` on the server; the React countdown is corrected with `serverNowUtc`, cannot gain time from a changed device clock and is display only             |
 | An edit cannot change a running attempt's window                    | —                     | Exam row lock: edits take `FOR UPDATE`, starts take `FOR SHARE` (`ExamService.EnsureNoAttemptsAsync`, `AttemptService.StartOrResumeAsync`)                                                     |
