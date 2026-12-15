@@ -1,0 +1,69 @@
+using ExamSphere.Api.Services;
+
+namespace ExamSphere.Api.Tests;
+
+public class ScoringTests
+{
+    // Three questions worth 2, 3 and 5 marks; the correct option ids are 11, 21 and 31.
+    private static readonly List<ScoringQuestion> Questions =
+    [
+        new(QuestionId: 1, Marks: 2, CorrectOptionId: 11),
+        new(QuestionId: 2, Marks: 3, CorrectOptionId: 21),
+        new(QuestionId: 3, Marks: 5, CorrectOptionId: 31),
+    ];
+
+    [Fact]
+    public void AllCorrect_GivesFullMarksAndPass()
+    {
+        var answers = new Dictionary<int, int?> { [1] = 11, [2] = 21, [3] = 31 };
+
+        var score = Scoring.Evaluate(Questions, answers, passingMarks: 4);
+
+        Assert.Equal(new ScoreSummary(10, 10, 100m, true, 3, 0, 0), score);
+    }
+
+    [Fact]
+    public void WrongAndUnanswered_GiveZeroMarks()
+    {
+        // Question 1 correct, question 2 wrong, question 3 cleared (null).
+        var answers = new Dictionary<int, int?> { [1] = 11, [2] = 22, [3] = null };
+
+        var score = Scoring.Evaluate(Questions, answers, passingMarks: 4);
+
+        Assert.Equal(2, score.ObtainedMarks);
+        Assert.Equal(1, score.CorrectCount);
+        Assert.Equal(1, score.WrongCount);
+        Assert.Equal(1, score.UnansweredCount);
+        Assert.False(score.IsPassed);
+    }
+
+    [Fact]
+    public void NoAnswersSaved_CountsEveryQuestionAsUnanswered()
+    {
+        var score = Scoring.Evaluate(Questions, new Dictionary<int, int?>(), passingMarks: 4);
+
+        Assert.Equal(new ScoreSummary(10, 0, 0m, false, 0, 0, 3), score);
+    }
+
+    [Fact]
+    public void ExactlyPassingMarks_Passes()
+    {
+        var answers = new Dictionary<int, int?> { [3] = 31 };
+
+        var score = Scoring.Evaluate(Questions, answers, passingMarks: 5);
+
+        Assert.True(score.IsPassed);
+    }
+
+    [Fact]
+    public void Percentage_IsRoundedToTwoDecimals()
+    {
+        // 2 out of 15 = 13.333...%
+        List<ScoringQuestion> questions = [new(1, 2, 11), new(2, 13, 21)];
+        var answers = new Dictionary<int, int?> { [1] = 11 };
+
+        var score = Scoring.Evaluate(questions, answers, passingMarks: 6);
+
+        Assert.Equal(13.33m, score.Percentage);
+    }
+}

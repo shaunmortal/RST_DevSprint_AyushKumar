@@ -7,7 +7,7 @@ on:
 
 jobs:
   backend:
-    name: Backend (build, analyzers, format)
+    name: Backend (build, analyzers, format, tests)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -19,6 +19,11 @@ jobs:
           global-json-file: global.json
       - run: dotnet build --warnaserror
       - run: dotnet format --verify-no-changes
+      - name: Unit tests
+        working-directory: tests/ExamSphere.Api.Tests
+        run: |
+          dotnet format --verify-no-changes
+          dotnet test -p:TreatWarningsAsErrors=true
 
   frontend:
     name: Frontend (lint, prettier, build)
