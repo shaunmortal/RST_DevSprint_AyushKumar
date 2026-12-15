@@ -141,23 +141,17 @@ public sealed class AttemptService(
         }
         foreach (var item in request.Answers)
         {
-            if (saved.TryGetValue(item.QuestionId, out var answer))
+            if (!saved.TryGetValue(item.QuestionId, out var answer))
+            {
+                answer = new StudentAnswer { AttemptId = attemptId, QuestionId = item.QuestionId };
+                db.StudentAnswers.Add(answer);
+            }
+            if (item.ChangesAnswer)
             {
                 answer.SelectedOptionId = item.SelectedOptionId;
-                answer.UpdatedAtUtc = now;
             }
-            else
-            {
-                db.StudentAnswers.Add(
-                    new StudentAnswer
-                    {
-                        AttemptId = attemptId,
-                        QuestionId = item.QuestionId,
-                        SelectedOptionId = item.SelectedOptionId,
-                        UpdatedAtUtc = now,
-                    }
-                );
-            }
+            answer.MarkedForReview = item.MarkedForReview ?? answer.MarkedForReview;
+            answer.UpdatedAtUtc = now;
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -238,6 +232,12 @@ public sealed class AttemptService(
             .ToDictionaryAsync(x => x.QuestionId, x => x.OptionIds, cancellationToken);
         foreach (var answer in answers)
         {
+            if (!answer.ChangesAnswer && answer.MarkedForReview is null)
+            {
+                throw ApiException.BadRequest(
+                    $"Send selectedOptionId, markedForReview or both for question {answer.QuestionId}."
+                );
+            }
             if (!optionsByQuestion.TryGetValue(answer.QuestionId, out var optionIds))
             {
                 throw ApiException.BadRequest($"Question {answer.QuestionId} is not part of this exam.");
@@ -256,7 +256,7 @@ public sealed class AttemptService(
             .Include(a => a.Examination)
             .Include(a => a.Answers)
             .FirstAsync(a => a.Id == attemptId, cancellationToken);
-        var selected = attempt.Answers.ToDictionary(a => a.QuestionId, a => a.SelectedOptionId);
+        var saved = attempt.Answers.ToDictionary(a => a.QuestionId);
 
         var questions = await db
             .ExamQuestions.AsNoTracking()
@@ -286,14 +286,19 @@ public sealed class AttemptService(
             Now,
             attempt.Examination.RequireCamera,
             attempt.Examination.UnansweredPenalty,
-            questions.ConvertAll(q => new AttemptQuestionDto(
-                q.QuestionId,
-                q.DisplayOrder,
-                q.Text,
-                q.Marks,
-                q.Options,
-                selected.GetValueOrDefault(q.QuestionId)
-            ))
+            questions.ConvertAll(q =>
+            {
+                var answer = saved.GetValueOrDefault(q.QuestionId);
+                return new AttemptQuestionDto(
+                    q.QuestionId,
+                    q.DisplayOrder,
+                    q.Text,
+                    q.Marks,
+                    q.Options,
+                    answer?.SelectedOptionId,
+                    answer?.MarkedForReview ?? false
+                );
+            })
         );
     }
 }

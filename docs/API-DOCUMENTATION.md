@@ -307,7 +307,8 @@ are also on every `/student/exams` item, so students see the rules before they s
         { "id": 3, "text": "abstract" },
         { "id": 4, "text": "readonly" }
       ],
-      "selectedOptionId": null
+      "selectedOptionId": null,
+      "markedForReview": false
     }
   ]
 }
@@ -316,6 +317,7 @@ are also on every `/student/exams` item, so students see the rules before they s
 - Options never include the correct answer.
 - `deadlineUtc` = earlier of (start + duration) and the exam's end time, calculated by the server.
 - `serverNowUtc` lets the browser correct its countdown for a wrong device clock.
+- `selectedOptionId` and `markedForReview` are the student's saved answer and review mark, so a refresh shows them again.
 - `requireCamera`: the exam page records the webcam (also on every `/student/exams` item, so the browser can ask for the
   camera before the attempt starts).
 - Errors: `403` "This exam has not started yet." / "This exam has ended. It can no longer be started.",
@@ -329,14 +331,23 @@ are also on every `/student/exams` item, so students see the rules before they s
 {
   "answers": [
     { "questionId": 1, "selectedOptionId": 2 },
-    { "questionId": 2, "selectedOptionId": null }
+    { "questionId": 2, "selectedOptionId": null },
+    { "questionId": 3, "markedForReview": true }
   ]
 }
 ```
 
-`200 OK` → `{ "savedCount": 2, "serverNowUtc": "...", "deadlineUtc": "..." }`. `null` clears an answer.
-Errors: `400` question not in the exam / option of another question / same question twice / empty list,
-`404` another student's attempt, `409` already submitted or time over (the attempt is finalized at that moment).
+`200 OK` → `{ "savedCount": 3, "serverNowUtc": "...", "deadlineUtc": "..." }`.
+
+- `selectedOptionId`: the chosen option; `null` clears the answer. Leave it out to keep the saved answer, e.g. when only
+  marking the question.
+- `markedForReview` (optional): `true` marks the question for review and `false` removes the mark; left out or `null`
+  keeps the saved mark. A question can be marked without an answer. The mark never changes the score: an answered
+  question is evaluated with or without it, and a question with only a mark counts as unanswered.
+
+Errors: `400` question not in the exam / option of another question / same question twice / empty list / an item with
+neither `selectedOptionId` nor `markedForReview`, `404` another student's attempt, `409` already submitted or time over
+(the attempt is finalized at that moment).
 
 ### Submit
 
@@ -358,7 +369,7 @@ every 5 seconds), even if the browser is closed. `submittedAtUtc` is then the de
 
 ### Evaluation
 
-Correct answer = the question's marks; a wrong answer and an unanswered question lose the exam's `wrongAnswerPenalty` and `unansweredPenalty` (both 0 by default, so they get zero marks). The total never goes below 0.
+Correct answer = the question's marks; a wrong answer and an unanswered question lose the exam's `wrongAnswerPenalty` and `unansweredPenalty` (both 0 by default, so they get zero marks). The total never goes below 0. Review marks are ignored.
 Percentage = obtained / total × 100 (2 decimals). Passed when obtained ≥ passing marks.
 
 ### Activity event

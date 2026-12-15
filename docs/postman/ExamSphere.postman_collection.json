@@ -1739,7 +1739,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"answers\": [\n    { \"questionId\": {{questionId}}, \"selectedOptionId\": {{correctOptionId}} },\n    { \"questionId\": {{questionId2}}, \"selectedOptionId\": null }\n  ]\n}"
+              "raw": "{\n  \"answers\": [\n    { \"questionId\": {{questionId}}, \"selectedOptionId\": {{correctOptionId}}, \"markedForReview\": true },\n    { \"questionId\": {{questionId2}}, \"selectedOptionId\": null, \"markedForReview\": true }\n  ]\n}"
             }
           },
           "event": [
@@ -1750,6 +1750,105 @@
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"Two answers saved\", () => pm.expect(pm.response.json().savedCount).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove a review mark, keep the answer",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/student/attempts/{{attemptId}}/answers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "student",
+                "attempts",
+                "{{attemptId}}",
+                "answers"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": [ { \"questionId\": {{questionId}}, \"markedForReview\": false } ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"One item saved\", () => pm.expect(pm.response.json().savedCount).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resume keeps answers and review marks",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/student/exams/{{examId}}/attempt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "student",
+                "exams",
+                "{{examId}}",
+                "attempt"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Answers and review marks kept\", () => {",
+                  "  const byId = Object.fromEntries(pm.response.json().questions.map(q => [q.questionId, q]));",
+                  "  const answered = byId[pm.collectionVariables.get(\"questionId\")];",
+                  "  const markedOnly = byId[pm.collectionVariables.get(\"questionId2\")];",
+                  "  pm.expect(answered.selectedOptionId).to.eql(Number(pm.collectionVariables.get(\"correctOptionId\")));",
+                  "  pm.expect(answered.markedForReview).to.eql(false);",
+                  "  pm.expect(markedOnly.selectedOptionId).to.eql(null);",
+                  "  pm.expect(markedOnly.markedForReview).to.eql(true);",
+                  "});"
                 ]
               }
             }

@@ -143,7 +143,8 @@ Authorization: Bearer <student token>
       "text": "Which C# keyword stops a class from being inherited?",
       "marks": 2,
       "options": [{ "id": 2, "text": "sealed" }],
-      "selectedOptionId": null
+      "selectedOptionId": null,
+      "markedForReview": false
     }
   ]
 }

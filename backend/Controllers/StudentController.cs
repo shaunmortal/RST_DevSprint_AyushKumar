@@ -30,7 +30,10 @@ public sealed class StudentController(
     public Task<AttemptDto> StartOrResume(int examId, CancellationToken cancellationToken) =>
         attemptService.StartOrResumeAsync(examId, User.GetUserId(), cancellationToken);
 
-    /// <summary>Saves or changes answers. Send selectedOptionId = null to clear an answer.</summary>
+    /// <summary>
+    /// Saves or changes answers and review marks. Send selectedOptionId = null to clear an answer, or leave it
+    /// out to change only the mark.
+    /// </summary>
     [HttpPut("attempts/{attemptId:int}/answers")]
     public Task<SaveAnswersResponse> SaveAnswers(
         int attemptId,

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 using ExamSphere.Api.Models;
 using ExamSphere.Api.Services;
@@ -36,7 +37,8 @@ public sealed record AttemptQuestionDto(
     string Text,
     int Marks,
     IReadOnlyList<AttemptOptionDto> Options,
-    int? SelectedOptionId
+    int? SelectedOptionId,
+    bool MarkedForReview
 );
 
 /// <summary>
@@ -57,7 +59,35 @@ public sealed record AttemptDto(
     IReadOnlyList<AttemptQuestionDto> Questions
 );
 
-public sealed record AnswerItem([Range(1, int.MaxValue)] int QuestionId, int? SelectedOptionId);
+/// <summary>
+/// One question in a save request. <see cref="SelectedOptionId"/> sets the answer and null clears it; leave it
+/// out to keep the saved answer, e.g. when only marking for review. <see cref="MarkedForReview"/> null or left
+/// out keeps the saved mark.
+/// </summary>
+public sealed record AnswerItem
+{
+    [Range(1, int.MaxValue)]
+    public int QuestionId { get; init; }
+
+    public int? SelectedOptionId
+    {
+        get;
+        init
+        {
+            field = value;
+            ChangesAnswer = true;
+        }
+    }
+
+    public bool? MarkedForReview { get; init; }
+
+    /// <summary>
+    /// True when the request contained selectedOptionId, even as null. The JSON reader only sets properties
+    /// that are present, which is how "keep the answer" differs from "clear the answer".
+    /// </summary>
+    [JsonIgnore]
+    public bool ChangesAnswer { get; private init; }
+}
 
 /// <summary>One or more answers. Several at once lets the browser sync answers saved while offline.</summary>
 public sealed record SaveAnswersRequest([Required, MinLength(1), MaxLength(200)] IReadOnlyList<AnswerItem> Answers);
