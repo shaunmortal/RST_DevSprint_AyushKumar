@@ -142,7 +142,8 @@ erDiagram
 ## Tables
 
 All timestamps are `timestamp with time zone` and are always written in **UTC**; the React app shows them in the
-browser's local time zone. Enums are stored as readable text (`varchar(30)`), not numbers.
+configured time zone (`REACT_APP_TIME_ZONE`, or the browser's zone when it is unset). Enums are stored as readable
+text (`varchar(30)`), not numbers.
 
 | Table              | Purpose                                                 | Key columns / rules                                                                                                                      |
 | ------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
