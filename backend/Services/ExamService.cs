@@ -122,6 +122,10 @@ public sealed class ExamService(AppDbContext db, TimeProvider clock)
         {
             throw ApiException.BadRequest("Assign at least one student before publishing the exam.");
         }
+        else if (exam.EndAtUtc <= Now)
+        {
+            throw ApiException.BadRequest("This exam has already ended. Change its end time before publishing it.");
+        }
 
         exam.IsPublished = isPublished;
         await db.SaveChangesAsync(cancellationToken);

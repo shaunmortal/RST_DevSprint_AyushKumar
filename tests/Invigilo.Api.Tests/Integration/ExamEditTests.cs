@@ -90,4 +90,21 @@ public sealed class ExamEditTests(ApiFactory api) : IntegrationTest(api)
         // Assert: an exam holds questions of its own subject only, so it could not be saved again.
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
+
+    [DatabaseFact]
+    public async Task PublishingADraft_AfterItsEndTime_IsRefused()
+    {
+        // Arrange
+        var exam = await CreateExamAsync([await StudentAsync(1)]);
+        var examiner = (await ExaminerAsync()).Client;
+        var path = $"api/exams/{exam.Id}/publish";
+        await examiner.PatchAsJsonAsync(path, new PublishRequest(false)).ReadAsync<ExamDetailDto>();
+        Clock.Set(At("11:00"));
+
+        // Act
+        using var response = await examiner.PatchAsJsonAsync(path, new PublishRequest(true));
+
+        // Assert: no student could start it any more.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }
