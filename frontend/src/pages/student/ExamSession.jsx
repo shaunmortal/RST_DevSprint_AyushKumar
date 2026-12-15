@@ -119,6 +119,7 @@ export function ExamSession({ attempt, onFinished }) {
   const [timeUp, setTimeUp] = useState(false);
   const submittingRef = useRef(false);
   const finishedRef = useRef(false);
+  const timeUpRef = useRef(false);
   const isFullscreen = useIsFullscreen();
 
   const { remainingMs, syncClock } = useServerCountdown(
@@ -156,12 +157,15 @@ export function ExamSession({ attempt, onFinished }) {
   }
 
   function handleTimeUp() {
+    timeUpRef.current = true;
     setTimeUp(true);
     setConfirmOpen(false);
-    submitExam(true);
+    submitExam();
   }
 
-  async function submitExam(auto) {
+  // Also finishes a manual submit that was still running when the time ran out: after the
+  // deadline the server has submitted the attempt, so the student must not be left waiting.
+  async function submitExam() {
     if (submittingRef.current || finishedRef.current) {
       return;
     }
@@ -172,7 +176,7 @@ export function ExamSession({ attempt, onFinished }) {
     if (finishedRef.current) {
       return; // the server closed the attempt while the answers were being saved
     }
-    if (!auto && sync.hasPending()) {
+    if (!timeUpRef.current && sync.hasPending()) {
       submittingRef.current = false;
       setSubmitting(false);
       setSubmitError(NOT_SAVED_MESSAGE);
@@ -183,8 +187,9 @@ export function ExamSession({ attempt, onFinished }) {
       finish({ kind: "submitted", response });
     } catch (error) {
       // 409: the server has already finalized the attempt (deadline passed or already submitted).
-      if (error.status === 409 || auto) {
-        finish({ kind: "closed", message: auto ? timeOverMessage(error) : error.message });
+      if (error.status === 409 || timeUpRef.current) {
+        const message = timeUpRef.current ? timeOverMessage(error) : error.message;
+        finish({ kind: "closed", message });
         return;
       }
       submittingRef.current = false;
@@ -282,7 +287,7 @@ export function ExamSession({ attempt, onFinished }) {
         submitting={submitting}
         error={submitError}
         onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => submitExam(false)}
+        onConfirm={submitExam}
       />
     </div>
   );

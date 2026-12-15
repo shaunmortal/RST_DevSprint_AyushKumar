@@ -11,10 +11,15 @@ export const isAnswered = (optionId) => (optionId ?? null) !== null;
 const backupKey = (attemptId) => `examsphere.attempt.${attemptId}.pending`;
 
 function writeBackup(attemptId, pending) {
-  if (Object.keys(pending).length === 0) {
-    localStorage.removeItem(backupKey(attemptId));
-  } else {
-    localStorage.setItem(backupKey(attemptId), JSON.stringify(pending));
+  try {
+    if (Object.keys(pending).length === 0) {
+      localStorage.removeItem(backupKey(attemptId));
+    } else {
+      localStorage.setItem(backupKey(attemptId), JSON.stringify(pending));
+    }
+  } catch {
+    // Storage is full or blocked (e.g. private mode): the answers are still sent to the server,
+    // only the copy kept on this device is skipped.
   }
 }
 
