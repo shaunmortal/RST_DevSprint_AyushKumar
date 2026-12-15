@@ -1,5 +1,17 @@
 # Invigilo – Online Examination & Monitoring System
 
+![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
+![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-20232A?logo=react)
+![Node.js 24 and 26](https://img.shields.io/badge/Node.js-24_%7C_26-5FA04E?logo=nodedotjs&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
+**Start here:** [Prerequisites and versions](#prerequisites-and-versions) · [Run with Docker](#run-with-docker) · [Run it locally](#run-it-locally) ·
+[Check that it works](#check-that-it-works) · [Demo accounts](#2-demo-credentials) · [Screenshots](#6-screenshots)
+
+**Documentation:** [How to run and troubleshooting](docs/HOW-TO-RUN.md) · [API](docs/API-DOCUMENTATION.md) ·
+[Architecture](docs/ARCHITECTURE.md) · [Database](docs/ER-DIAGRAM.md) · [Load test](docs/BENCHMARKS.md)
+
 A full-stack online examination platform built with **ASP.NET Core 10**, **Entity Framework Core**, **PostgreSQL** and
 **React**. Administrators manage users and subjects, examiners build question banks and schedule exams, and students
 take timed MCQ exams that the **server** starts, times, auto-submits and evaluates. Browser activity is recorded during
@@ -11,6 +23,10 @@ The problem statement calls the product **ExamSphere**. This project is named **
 is easy to tell apart from other submissions; the features follow the problem statement as written.
 
 Built for **RST DevSprint 2026** (RICR, Raj School of Technology, Bhopal) by **Ayush Kumar**.
+
+| Student: exam screen                                                | Examiner: live monitor                                |
+| ------------------------------------------------------------------- | ----------------------------------------------------- |
+| ![Student exam screen](docs/screenshots/09-student-exam-screen.png) | ![Live monitor](docs/screenshots/06-live-monitor.png) |
 
 ---
 
@@ -72,55 +88,115 @@ The seed also creates two subjects, 15 questions and four exams, all assigned to
 
 ## 4. Installation
 
-Full guide with troubleshooting: **[docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md)**.
+There are two ways to run Invigilo. **Docker** is the shortest and needs only Docker and Git. The **local** way is
+for reading and changing the code. Full guide with troubleshooting: **[docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md)**.
+
+### Prerequisites and versions
+
+| Tool       | Needed                                                                      | Tested with                                  | Check                    |
+| ---------- | --------------------------------------------------------------------------- | -------------------------------------------- | ------------------------ |
+| .NET SDK   | 10.0.405 or a newer 10.0 SDK (set in `global.json`)                         | 10.0.405                                     | `dotnet --version`       |
+| PostgreSQL | 14 or newer                                                                 | 18.4                                         | `psql --version`         |
+| Node.js    | 22.22 or newer                                                              | 26.8.1, and 24 in the Docker image           | `node --version`         |
+| npm        | 10 or newer                                                                 | 11.19.0                                      | `npm --version`          |
+| Git        | Any recent version                                                          | 2.55.0                                       | `git --version`          |
+| Docker     | Only for the Docker way: any version with Compose v2 or newer               | Engine 29.5.2, Compose 5.8.1 (Colima 0.10.3) | `docker compose version` |
+| Browser    | A current desktop browser; camera exams also need a webcam and a microphone | Chrome 159                                   |                          |
+
+Tested on macOS 27 (Apple M1). The commands are for a Unix shell: the terminal on macOS or Linux, or Git Bash on
+Windows. The exact package versions are in [`backend/Invigilo.Api.csproj`](backend/Invigilo.Api.csproj) and
+[`frontend/package-lock.json`](frontend/package-lock.json).
 
 ### Run with Docker
 
-Needs only Docker with Compose v2 (Docker Desktop, or Colima on macOS). In the repository root:
-
 ```bash
+git clone https://github.com/shaunmortal/RST_DevSprint_AyushKumar.git
+cd RST_DevSprint_AyushKumar
 printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > .env
 docker compose up --build --wait
-docker compose down
 ```
 
-The first command writes random secrets to `.env` (git-ignored; the keys are explained in [`.env.example`](.env.example)).
-The second builds the images, starts PostgreSQL, the API and the web app, and returns once the API is healthy (the
-first build takes a few minutes). Open `http://localhost:3000` and sign in with a demo account; the API is on
-`http://localhost:8080` (Swagger UI at `/swagger`). The third stops everything; add `-v` to delete the database too.
+The third command writes random secrets to `.env` (git-ignored; the keys are explained in [`.env.example`](.env.example)).
+The last one builds the images, starts PostgreSQL, the API and the web app, and returns once the API is healthy (the
+first build takes a few minutes). Then open **`http://localhost:3000`** and sign in with a [demo account](#2-demo-credentials).
+
+To stop everything, run `docker compose down`; add `-v` to delete the database too.
 
 This is a **local demo setup, not a production deployment**: the API runs in Development (migrations, demo data,
-Swagger UI, plain HTTP) and both ports only accept connections from this computer. Details and troubleshooting:
+Swagger UI, plain HTTP) and both ports only accept connections from this computer. Details:
 [docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md#11-run-with-docker).
 
-To run without Docker, follow the steps below.
+### Run it locally
 
-### Prerequisites
+#### 1. Start PostgreSQL
 
-.NET SDK 10, PostgreSQL 14+, Node.js 22.22+ and npm, Git.
+You need the password of a user that can create databases, usually `postgres`. The API creates
+the `invigilo` database itself.
 
-### Run the backend
+#### 2. How to run the backend
 
 ```bash
 git clone https://github.com/shaunmortal/RST_DevSprint_AyushKumar.git
 cd RST_DevSprint_AyushKumar/backend
-cp .env.example .env        # then set DATABASE_CONNECTION_STRING and JWT_SECRET
+cp .env.example .env
+```
+
+Open `backend/.env` and set two values:
+
+- `DATABASE_CONNECTION_STRING`: replace `<your-postgres-password>` with your PostgreSQL password.
+- `JWT_SECRET`: paste the output of `openssl rand -base64 48`, or any random text of at least 32 characters.
+
+```bash
 dotnet run --launch-profile http
 ```
 
-The API listens on `http://localhost:5080`, creates the database, applies the migrations and seeds the demo data.
-Swagger UI: `http://localhost:5080/swagger`.
+On the first start the API creates the database, applies the migrations and adds the demo data.
 
-### Run the frontend
+#### 3. How to run the frontend
+
+In a second terminal, from the repository root:
 
 ```bash
 cd frontend
-cp .env.example .env        # REACT_APP_API_URL=http://localhost:5080
+cp .env.example .env
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Open **`http://localhost:5173`** and sign in with a [demo account](#2-demo-credentials).
+
+### Addresses
+
+| What       | Run locally                          | Run with Docker                      |
+| ---------- | ------------------------------------ | ------------------------------------ |
+| Web app    | `http://localhost:5173`              | `http://localhost:3000`              |
+| API        | `http://localhost:5080/api`          | `http://localhost:8080/api`          |
+| Swagger UI | `http://localhost:5080/swagger`      | `http://localhost:8080/swagger`      |
+| Health     | `http://localhost:5080/health/ready` | `http://localhost:8080/health/ready` |
+
+### Check that it works
+
+1. Open the health address: the answer contains `"status":"Healthy"`.
+2. Sign in as `student1@invigilo.test` and start **C# and Web Basics Quiz**. It needs no webcam.
+3. In a second tab, sign in as `examiner@invigilo.test`, open the same exam and choose **Live monitor**. The student's
+   progress and every tab switch appear there. Each tab keeps its own login.
+4. Submit the exam as the student. The marks are now under **Results** for the examiner, and the student sees them after
+   the examiner publishes the results.
+
+Then run the automated tests from the repository root:
+
+```bash
+export TEST_DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Username=postgres;Password=<your-postgres-password>"
+dotnet test tests/Invigilo.Api.Tests
+cd frontend && npm test
+```
+
+| Command                                | Expected result                                                                     |
+| -------------------------------------- | ----------------------------------------------------------------------------------- |
+| `dotnet test tests/Invigilo.Api.Tests` | 346 passed (314 unit, 32 integration). Without the variable: 314 passed, 32 skipped |
+| `npm test` in `frontend/`              | 70 passed                                                                           |
+
+The integration tests create their own database and drop it afterwards. What they cover: [Quality checks](#quality-checks).
 
 ### Environment variables
 
