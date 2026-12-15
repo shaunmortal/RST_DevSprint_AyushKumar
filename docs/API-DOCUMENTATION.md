@@ -618,6 +618,8 @@ microphone track are sent as `video/webm;codecs=vp8,opus`) → `201 Created`
   goes on), `429` too many uploads.
 - When the camera stream has a microphone track, the exam page records about 120 kbit/s of video and 24 kbit/s of
   Opus audio, so the examiner can listen to the clip.
+- Clips and identity photos are deleted **30 days after the exam ended**; the attempt, its marks and the activity log
+  stay. Change the number of days with `RecordingRetention__Days` (0 to 3650, `0` keeps them).
 
 ### Identity photos
 
