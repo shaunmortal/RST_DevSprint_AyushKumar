@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import { api } from "../../api/client.js";
 import { ErrorAlert, Modal } from "../../components/ui.jsx";
+import { useAiSnapshots } from "../../hooks/useAiSnapshots.js";
 import { isAnswered, useAnswerSync } from "../../hooks/useAnswerSync.js";
 import { useCameraRecorder } from "../../hooks/useCameraRecorder.js";
 import { useExamMonitor } from "../../hooks/useExamMonitor.js";
@@ -153,6 +154,11 @@ export function ExamSession({ attempt, onFinished }) {
     attemptId,
     enabled: active && attempt.requireCamera,
     stream: camera.stream,
+  });
+  const aiReview = useAiSnapshots({
+    attemptId,
+    stream: camera.stream,
+    intervalSeconds: attempt.aiSnapshotIntervalSeconds,
   });
   const cameraOff = attempt.requireCamera && camera.status !== "on";
   const paperLocked =
@@ -357,6 +363,7 @@ export function ExamSession({ attempt, onFinished }) {
           onSelect={goTo}
           cameraStream={camera.stream}
           faceCheck={faceCheck}
+          aiReviewSeconds={aiReview ? attempt.aiSnapshotIntervalSeconds : null}
           instructions={attempt.instructions}
           submitDisabled={locked}
           onSubmit={() => setConfirmOpen(true)}

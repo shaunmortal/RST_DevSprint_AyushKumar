@@ -1,3 +1,4 @@
+using ExamSphere.Api.AiProctoring;
 using ExamSphere.Api.Configuration;
 using ExamSphere.Api.Data;
 using ExamSphere.Api.Diagnostics;
@@ -71,6 +72,8 @@ builder.Services.AddScoped<CameraClipService>();
 builder.Services.AddScoped<ExaminerActionService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<AutoSubmitService>();
+// Optional: on only when ANTHROPIC_API_KEY is configured.
+builder.Services.AddExamSphereAiProctoring(builder.Configuration);
 
 // Real-time live monitor
 builder.Services.AddSignalR();

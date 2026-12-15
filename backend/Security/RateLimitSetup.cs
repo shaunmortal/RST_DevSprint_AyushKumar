@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 
+using ExamSphere.Api.AiProctoring;
 using ExamSphere.Api.Errors;
 
 using Microsoft.AspNetCore.RateLimiting;
@@ -11,8 +12,9 @@ namespace ExamSphere.Api.Security;
 
 /// <summary>
 /// Per-minute request limits from <see cref="RateLimitOptions"/>: per client IP for login, per student for the
-/// endpoints an exam page calls again and again, per examiner for warnings and early ends. A refused request gets
-/// 429 ProblemDetails with Retry-After.
+/// endpoints an exam page calls again and again, per examiner for warnings and early ends. The AI snapshot limit
+/// follows <see cref="AiProctoringOptions.MaxSnapshotsPerMinute"/> instead. A refused request gets 429
+/// ProblemDetails with Retry-After.
 /// </summary>
 public static class RateLimitSetup
 {
@@ -21,6 +23,7 @@ public static class RateLimitSetup
     public const string AnswerSavesPolicy = "answer-saves";
     public const string ActivityEventsPolicy = "activity-events";
     public const string ExaminerActionsPolicy = "examiner-actions";
+    public const string AiSnapshotsPolicy = "ai-snapshots";
 
     private const string RejectedMessage = "Too many requests. Please wait a minute and try again.";
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
@@ -40,11 +43,17 @@ public static class RateLimitSetup
         // A separate step so the policies get the bound and validated limits.
         services
             .AddOptions<RateLimiterOptions>()
-            .Configure<IOptions<RateLimitOptions>>(static (limiter, limits) => AddPolicies(limiter, limits.Value));
+            .Configure<IOptions<RateLimitOptions>, AiProctoringOptions>(
+                static (limiter, limits, aiProctoring) => AddPolicies(limiter, limits.Value, aiProctoring)
+            );
         return services;
     }
 
-    private static void AddPolicies(RateLimiterOptions limiter, RateLimitOptions limits)
+    private static void AddPolicies(
+        RateLimiterOptions limiter,
+        RateLimitOptions limits,
+        AiProctoringOptions aiProctoring
+    )
     {
         limiter.AddPolicy(LoginPolicy, context => PerMinute(ClientIp(context), limits.LoginPerMinute));
         limiter.AddPolicy(CameraClipsPolicy, context => PerMinute(UserId(context), limits.CameraClipsPerMinute));
@@ -56,6 +65,10 @@ public static class RateLimitSetup
         limiter.AddPolicy(
             ExaminerActionsPolicy,
             context => PerMinute(UserId(context), limits.ExaminerActionsPerMinute)
+        );
+        limiter.AddPolicy(
+            AiSnapshotsPolicy,
+            context => PerMinute(UserId(context), aiProctoring.MaxSnapshotsPerMinute)
         );
     }
 

@@ -22,7 +22,8 @@ public sealed record IntegrityAssessment(ReviewPriority Priority, IReadOnlyList<
 /// </summary>
 public static class IntegrityReview
 {
-    // Points per event. A phone, a second person or a changed page rarely have an innocent cause.
+    // Points per event. A phone, a second person or a changed page rarely have an innocent cause, and an AI review
+    // flag is recorded only when the AI is fairly sure of what it saw.
     public const int HeavyWeight = 5;
     public const int MediumWeight = 2;
     public const int LightWeight = 1;
@@ -38,7 +39,10 @@ public static class IntegrityReview
     public static int WeightOf(ActivityType type) =>
         type switch
         {
-            ActivityType.PhoneDetected or ActivityType.MultipleFaces or ActivityType.PaperTampered => HeavyWeight,
+            ActivityType.PhoneDetected
+            or ActivityType.MultipleFaces
+            or ActivityType.PaperTampered
+            or ActivityType.AiFlag => HeavyWeight,
             ActivityType.FaceMissing
             or ActivityType.TabHidden
             or ActivityType.FullscreenExit
